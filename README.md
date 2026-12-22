@@ -6,6 +6,8 @@
 
 A durable, horizontally scalable email scheduler with a live dashboard.
 
+**[Try the live demo](https://reachinbox.129-203-68-36.sslip.io/)** · Sign in with Google and schedule a test email. The demo uses Ethereal test inboxes.
+
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-API-000000?logo=express&logoColor=white)
 ![BullMQ](https://img.shields.io/badge/BullMQ-delayed_jobs-E5322D)
