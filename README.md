@@ -2,9 +2,7 @@
 
 # 📬 ReachInbox Scheduler
 
-**Schedule thousands of emails. Lose none. Send none twice. Break no limit.**
-
-A durable, horizontally scalable email scheduler with a live dashboard.
+ReachInbox Scheduler is a small project I built to schedule emails, control how quickly they send, and track delivery from one dashboard.
 
 **[Try the live demo](https://reachinbox.129-203-68-36.sslip.io/)** · Sign in with Google and schedule a test email. The demo uses Ethereal test inboxes.
 
