@@ -100,12 +100,16 @@ describe('reconcileDeliveryQueue', () => {
     );
   });
 
-  it('only reads rows due inside the queue horizon, never the whole table', async () => {
+  it('only reads due rows of running campaigns, never the whole table', async () => {
     mocks.getJobState.mockResolvedValue('delayed');
     await reconcileDeliveryQueue(now);
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: 'SCHEDULED', scheduledAt: { lte: new Date('2026-11-09T16:00:00.000Z') } },
+        where: {
+          status: 'SCHEDULED',
+          scheduledAt: { lte: new Date('2026-11-09T16:00:00.000Z') },
+          campaign: { status: { notIn: ['PAUSED', 'DRAFT'] } },
+        },
       }),
     );
   });

@@ -16,25 +16,98 @@ enum EmailStatus {
 }
 
 model User {
-  id              String           @id @default(cuid())
-  googleId        String?          @unique
+  id              String            @id @default(cuid())
+  googleId        String?           @unique
   passwordHash    String?
-  email           String           @unique
+  email           String            @unique
   name            String
   avatarUrl       String?
-  createdAt       DateTime         @default(now())
+  createdAt       DateTime          @default(now())
   senders         Sender[]
   emails          Email[]
   campaigns       Campaign[]
   attachments     Attachment[]
   suppressions    Suppression[]
   slackConnection SlackConnection?
+  /// Free-form preferences (theme, auto-tag, CC/BCC). Validated in routes/account.ts.
+  settings        Json              @default("{}")
+  /// A workspace is a tenant row of its own, so every query that filters by userId isolates it.
+  /// Null for a real person. Set to the owner for an extra workspace.
+  ownerId         String?
+  owner           User?             @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  workspaces      User[]            @relation("WorkspaceOwner")
+  memberships     WorkspaceMember[] @relation("Member")
+  members         WorkspaceMember[] @relation("Workspace")
+  leads           Lead[]
+  leadLists       LeadList[]
+  threads         Thread[]
+  templates       Template[]
+  signatures      Signature[]
+  webhooks        Webhook[]
+  notifications   Notification[]
+  savedSearches   SavedSearch[]
+  websites        Website[]
+  placementTests  PlacementTest[]
+  blockedDomains  BlockedDomain[]
+
+  @@index([ownerId])
+}
+
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   User     @relation("Workspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("Member", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
 }
 
 enum SuppressionReason {
   UNSUBSCRIBE
   BOUNCE
   COMPLAINT
+  MANUAL
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+/// QUICK: one-shot compose. SEQUENCE: multi-step campaign. REPLY and PLACEMENT are
+/// hidden system campaigns, so every message still goes through the one delivery path.
+enum CampaignKind {
+  QUICK
+  SEQUENCE
+  REPLY
+  PLACEMENT
+}
+
+enum CampaignLeadStatus {
+  PENDING
+  ACTIVE
+  REPLIED
+  COMPLETED
+  BOUNCED
+  UNSUBSCRIBED
+  STOPPED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum PlacementFolder {
+  PENDING
+  INBOX
+  SPAM
+  MISSING
 }
 
 /// Recipients a user must not email again. The worker checks this before every send.
@@ -59,69 +132,443 @@ model SearchOutbox {
 }
 
 model Campaign {
-  id             String    @id @default(cuid())
+  id             String           @id @default(cuid())
   userId         String
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   idempotencyKey String
   payloadHash    String
   hourlyLimit    Int?
-  subject        String    @default("")
+  subject        String           @default("")
   /// The message body is stored once per campaign, not once per recipient.
-  body           String?   @db.Text
+  body           String?          @db.Text
   /// Plain-text snippet for list views, so lists never read the body.
-  preview        String    @default("")
-  recipientCount Int       @default(0)
+  preview        String           @default("")
+  recipientCount Int              @default(0)
   startsAt       DateTime?
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime         @default(now())
   emails         Email[]
   attachments    Attachment[]
+  name           String           @default("")
+  kind           CampaignKind     @default(QUICK)
+  status         CampaignStatus   @default(ACTIVE)
+  /// Why the system paused it (for example bounce protection). Null when the user did.
+  pausedReason   String?
+  schedule       Json             @default("{}")
+  options        Json             @default("{}")
+  tags           String[]         @default([])
+  launchedAt     DateTime?
+  archivedAt     DateTime?
+  updatedAt      DateTime         @default(now()) @updatedAt
+  steps          SequenceStep[]
+  leads          CampaignLead[]
+  senders        CampaignSender[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
+  @@index([userId, kind, status])
+}
+
+model CampaignSender {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  senderId   String
+  sender     Sender   @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, senderId])
+  @@index([senderId])
+}
+
+model SequenceStep {
+  id         String        @id @default(cuid())
+  campaignId String
+  campaign   Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position   Int
+  /// Days to wait after the previous step was sent. Ignored for the first step.
+  waitDays   Int           @default(2)
+  variants   StepVariant[]
+
+  @@unique([campaignId, position])
+}
+
+model StepVariant {
+  id       String       @id @default(cuid())
+  stepId   String
+  step     SequenceStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  position Int
+  /// Empty on a follow-up means "reply in the same thread".
+  subject  String       @default("")
+  body     String       @default("") @db.Text
+  enabled  Boolean      @default(true)
+
+  @@unique([stepId, position])
+}
+
+model Lead {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  firstName String           @default("")
+  lastName  String           @default("")
+  company   String           @default("")
+  title     String           @default("")
+  location  String           @default("")
+  phone     String           @default("")
+  website   String           @default("")
+  linkedin  String           @default("")
+  /// Extra CSV columns, usable as {{variables}}.
+  custom    Json             @default("{}")
+  createdAt DateTime         @default(now())
+  lists     LeadListMember[]
+  campaigns CampaignLead[]
+  visits    Visit[]
+
+  @@unique([userId, email])
+  @@index([userId, createdAt])
+}
+
+model LeadList {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  members   LeadListMember[]
+
+  @@unique([userId, name])
+}
+
+model LeadListMember {
+  listId    String
+  list      LeadList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([listId, leadId])
+  @@index([leadId])
+}
+
+model CampaignLead {
+  id              String             @id @default(cuid())
+  campaignId      String
+  campaign        Campaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId          String
+  lead            Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  /// One lead keeps one sender for the whole sequence, so follow-ups stay in one thread.
+  senderId        String?
+  sender          Sender?            @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  status          CampaignLeadStatus @default(PENDING)
+  /// Number of steps sent.
+  stepsSent       Int                @default(0)
+  opportunity     Boolean            @default(false)
+  lastContactedAt DateTime?
+  repliedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  emails          Email[]
+  threads         Thread[]
+
+  @@unique([campaignId, leadId])
+  @@index([campaignId, status])
+  @@index([leadId])
+}
+
+/// Durable daily counters. One row per charged email, so a retry never counts twice
+/// and a Redis wipe cannot lift a daily limit.
+model DailySend {
+  scope     String
+  day       String
+  emailId   String
+  createdAt DateTime @default(now())
+
+  @@id([scope, day, emailId])
+  @@index([emailId])
+}
+
+/// One email conversation in the Onebox.
+model Thread {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         Sender?          @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  campaignId     String?
+  campaignLeadId String?
+  campaignLead   CampaignLead?    @relation(fields: [campaignLeadId], references: [id], onDelete: SetNull)
+  contactEmail   String
+  contactName    String           @default("")
+  subject        String           @default("")
+  preview        String           @default("")
+  /// Free-form tag name: Lead, Interested, Meeting Booked, Meeting Completed, or custom.
+  tag            String?
+  unread         Boolean          @default(true)
+  done           Boolean          @default(false)
+  archived       Boolean          @default(false)
+  automatic      Boolean          @default(false)
+  /// False when the message matched no campaign. Shown under "Others".
+  primary        Boolean          @default(true)
+  remindAt       DateTime?
+  draft          String?          @db.Text
+  lastDirection  MessageDirection
+  lastMessageAt  DateTime
+  createdAt      DateTime         @default(now())
+  messages       Message[]
+  emails         Email[]
+
+  @@index([userId, lastMessageAt])
+  @@index([userId, contactEmail])
+}
+
+model Message {
+  id        String           @id @default(cuid())
+  threadId  String
+  thread    Thread           @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userId    String
+  direction MessageDirection
+  /// RFC 5322 Message-ID. Unique per user, so a second IMAP pass imports nothing twice.
+  messageId String
+  fromEmail String
+  fromName  String           @default("")
+  toEmail   String
+  subject   String           @default("")
+  html      String           @default("") @db.Text
+  text      String           @default("") @db.Text
+  automatic Boolean          @default(false)
+  sentAt    DateTime
+  createdAt DateTime         @default(now())
+
+  @@unique([userId, messageId])
+  @@index([threadId, sentAt])
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  category  String   @default("Custom")
+  subject   String   @default("")
+  body      String   @default("") @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model Signature {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  body      String   @default("") @db.Text
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Webhook {
+  id         String            @id @default(cuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url        String
+  events     String[]
+  /// AES-256-GCM ciphertext of the signing secret.
+  secret     String
+  active     Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  deliveries WebhookDelivery[]
+
+  @@index([userId])
+}
+
+model WebhookDelivery {
+  id           String    @id @default(cuid())
+  webhookId    String
+  webhook      Webhook   @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event        String
+  payload      Json
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  responseCode Int?
+  error        String?
+  createdAt    DateTime  @default(now())
+  deliveredAt  DateTime?
+
+  @@index([webhookId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String    @default("")
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  filters   Json
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model BlockedDomain {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domain    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, domain])
+}
+
+/// First-party visit tracking for a site the user owns.
+model Website {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domain    String
+  createdAt DateTime @default(now())
+  visits    Visit[]
+
+  @@unique([userId, domain])
+}
+
+model Visit {
+  id        String   @id @default(cuid())
+  websiteId String
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  visitorId String
+  path      String
+  referrer  String   @default("")
+  /// Known only when the visitor came from a link in one of the user's own emails.
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([websiteId, createdAt])
+  @@index([websiteId, visitorId])
+}
+
+/// Sends a message to the user's own connected mailboxes and checks which folder it landed in.
+model PlacementTest {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  subject   String
+  createdAt DateTime          @default(now())
+  results   PlacementResult[]
+
+  @@index([userId, createdAt])
+}
+
+model PlacementResult {
+  id        String          @id @default(cuid())
+  testId    String
+  test      PlacementTest   @relation(fields: [testId], references: [id], onDelete: Cascade)
+  emailId   String          @unique
+  email     Email           @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  seedId    String
+  seed      Sender          @relation(fields: [seedId], references: [id], onDelete: Cascade)
+  folder    PlacementFolder @default(PENDING)
+  checkedAt DateTime?
+
+  @@index([testId])
 }
 
 model Sender {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email       String
-  displayName String?
+  id              String            @id @default(cuid())
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email           String
+  displayName     String?
   /// Optional own SMTP login. Without it the sender uses the shared default account.
-  smtpUser     String?
+  smtpUser        String?
   /// AES-256-GCM ciphertext (enc:v1:...). See src/lib/crypto.ts.
-  smtpPassword String?
-  createdAt   DateTime @default(now())
-  emails      Email[]
+  smtpPassword    String?
+  createdAt       DateTime          @default(now())
+  /// Own SMTP server. Null uses the default host from the environment.
+  smtpHost        String?
+  smtpPort        Int?
+  imapHost        String?
+  imapPort        Int?
+  imapUser        String?
+  /// AES-256-GCM ciphertext (enc:v1:...).
+  imapPassword    String?
+  /// Highest imported UID, valid only for this UIDVALIDITY.
+  imapLastUid     Int               @default(0)
+  imapUidValidity String?
+  imapSyncedAt    DateTime?
+  imapError       String?
+  /// Emails per day for this account, all campaigns together. Null means no daily cap.
+  dailyLimit      Int?
+  active          Boolean           @default(true)
+  emails          Email[]
+  campaigns       CampaignSender[]
+  campaignLeads   CampaignLead[]
+  threads         Thread[]
+  placements      PlacementResult[]
 
   @@unique([userId, email])
   @@index([userId])
 }
 
 model Email {
-  id                  String      @id @default(cuid())
+  id                  String           @id @default(cuid())
   userId              String
   senderId            String
   campaignId          String
-  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sender              Sender      @relation(fields: [senderId], references: [id], onDelete: Cascade)
-  campaign            Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender              Sender           @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  campaign            Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   recipient           String
   subject             String
   /// Legacy rows only. New rows read the body from Campaign.body.
-  body                String?     @db.Text
+  body                String?          @db.Text
   scheduledAt         DateTime
   sentAt              DateTime?
-  status              EmailStatus @default(SCHEDULED)
+  status              EmailStatus      @default(SCHEDULED)
   errorMessage        String?
   idempotencyKey      String
-  attempts            Int         @default(0)
+  attempts            Int              @default(0)
   processingStartedAt DateTime?
   providerMessageId   String?
-  starred             Boolean     @default(false)
+  starred             Boolean          @default(false)
+  campaignLeadId      String?
+  campaignLead        CampaignLead?    @relation(fields: [campaignLeadId], references: [id], onDelete: Cascade)
+  /// Zero-based sequence step, and the A/Z variant used for it.
+  stepPosition        Int?
+  variantId           String?
+  /// Set for a reply written in the Onebox.
+  threadId            String?
+  thread              Thread?          @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  /// Message-ID this email answers, for threading headers.
+  inReplyTo           String?
+  openedAt            DateTime?
+  openCount           Int              @default(0)
+  clickedAt           DateTime?
+  clickCount          Int              @default(0)
+  repliedAt           DateTime?
+  bouncedAt           DateTime?
+  placement           PlacementResult?
   archivedAt          DateTime?
   deletedAt           DateTime?
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@unique([userId, idempotencyKey])
   @@index([userId, status, scheduledAt])
@@ -131,6 +578,9 @@ model Email {
   @@index([campaignId, status])
   @@index([userId, deletedAt, archivedAt])
   @@index([status, scheduledAt])
+  @@index([campaignLeadId])
+  @@index([variantId])
+  @@index([threadId])
 }
 
 model Attachment {

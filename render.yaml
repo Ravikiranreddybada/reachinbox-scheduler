@@ -17,9 +17,9 @@ services:
       - key: API_PORT
         value: 10000
       - key: RUN_WORKER
-        value: "true"
+        value: 'true'
       - key: SEARCH_ENABLED
-        value: "false"
+        value: 'false'
       - key: REDIS_URL
         fromService:
           type: keyvalue

@@ -1,10 +1,20 @@
-import type { SuppressionReason } from '@prisma/client';
+import type { CampaignLeadStatus, SuppressionReason } from '@prisma/client';
 import { publishEvent } from '../events/publisher.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { increment } from '../observability/metrics.js';
 import { enqueueSearchSync } from '../queues/emailQueue.js';
+import { emitWebhook, inBackground } from './activity.js';
 import { releaseQuota } from './deliveryGate.js';
+import { stopLeads } from './sequence.js';
+
+/** What a suppression means for the lead's sequence. */
+export const LEAD_STATUS = {
+  UNSUBSCRIBE: 'UNSUBSCRIBED',
+  BOUNCE: 'BOUNCED',
+  COMPLAINT: 'STOPPED',
+  MANUAL: 'STOPPED',
+} as const satisfies Record<SuppressionReason, CampaignLeadStatus>;
 
 export const suppressionMessage = (reason: SuppressionReason) =>
   `Skipped: the recipient is on the suppression list (${reason.toLowerCase()}).`;
@@ -26,6 +36,14 @@ export async function suppressRecipient(
     create: { userId, email, reason, note },
     update: {},
   });
+  await stopLeads(
+    { lead: { email }, campaign: { userId } },
+    LEAD_STATUS[reason],
+    suppressionMessage(reason),
+  );
+  if (reason === 'UNSUBSCRIBE') {
+    inBackground(emitWebhook(userId, 'lead.unsubscribed', { email }), 'lead.unsubscribed_event');
+  }
   const targets = await prisma.email.findMany({
     where: { userId, recipient: email, status: 'SCHEDULED' },
     select: { id: true, senderId: true, campaignId: true },

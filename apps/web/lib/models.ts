@@ -1,0 +1,220 @@
+export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+export interface CampaignStats {
+  leads: number;
+  contacted: number;
+  sent: number;
+  opened: number;
+  clicked: number;
+  replied: number;
+  bounced: number;
+  opportunities: number;
+}
+export type Progress = Record<'SCHEDULED' | 'PROCESSING' | 'SENT' | 'FAILED' | 'CANCELLED', number>;
+export interface Campaign {
+  id: string;
+  name: string;
+  kind: 'QUICK' | 'SEQUENCE';
+  status: CampaignStatus;
+  pausedReason: string | null;
+  tags: string[];
+  recipientCount: number;
+  launchedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  progress: Progress;
+  stats: CampaignStats;
+}
+export interface Variant {
+  id?: string;
+  subject: string;
+  body: string;
+  enabled: boolean;
+}
+export interface Step {
+  id?: string;
+  waitDays: number;
+  variants: Variant[];
+}
+export interface Schedule {
+  name: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  timezone: string;
+  days: number[];
+  from: string;
+  to: string;
+  gapMinutes: number;
+}
+export interface Options {
+  stopOnReply: boolean;
+  stopOnDomainReply: boolean;
+  bounceProtection: boolean;
+  bounceThreshold: number;
+  dailyLimit: number;
+  maxNewLeadsPerDay: number | null;
+  autoOptimize: 'off' | 'reply' | 'open' | 'click';
+  unsubscribeLink: boolean;
+  openTracking: boolean;
+  linkTracking: boolean;
+  textOnly: 'off' | 'all' | 'first';
+  aiReplyDrafts: boolean;
+  prospectValue: number;
+  cc: string[];
+  bcc: string[];
+}
+export interface VariantStats {
+  variantId: string;
+  sent: number;
+  opened: number;
+  clicked: number;
+  replied: number;
+}
+export interface CampaignDetail extends Campaign {
+  schedule: Schedule;
+  options: Options;
+  senderIds: string[];
+  leadCount: number;
+  steps: Array<Step & { id: string; position: number }>;
+  variantStats: VariantStats[];
+}
+export interface Lead {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  company: string;
+  title: string;
+  location: string;
+  phone: string;
+  website: string;
+  linkedin: string;
+  createdAt: string;
+  custom: Record<string, string>;
+  lists: Array<{ id: string; name: string }>;
+  campaigns: number;
+}
+export interface CampaignLead {
+  id: string;
+  status: string;
+  stepsSent: number;
+  opportunity: boolean;
+  lastContactedAt: string | null;
+  repliedAt: string | null;
+  lead: Lead;
+}
+export interface LeadList {
+  id: string;
+  name: string;
+  leads: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface Sender {
+  id: string;
+  email: string;
+  displayName: string | null;
+  active: boolean;
+  dailyLimit: number | null;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpUser: string | null;
+  smtpConfigured: boolean;
+  imapHost: string | null;
+  imapPort: number | null;
+  imapUser: string | null;
+  imapSyncedAt: string | null;
+  imapError: string | null;
+  sentToday: number;
+  bouncedToday: number;
+  sent30: number;
+  health: number | null;
+}
+export interface Thread {
+  id: string;
+  contactEmail: string;
+  contactName: string;
+  subject: string;
+  preview: string;
+  senderId: string;
+  sender: { email: string };
+  tag: string | null;
+  primary: boolean;
+  unread: boolean;
+  done: boolean;
+  archived: boolean;
+  automatic: boolean;
+  remindAt: string | null;
+  draft: string | null;
+  lastDirection: 'INBOUND' | 'OUTBOUND';
+  lastMessageAt: string;
+}
+export interface TimelineItem {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  from: string;
+  fromName: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  at: string;
+  status: string;
+}
+export interface ThreadDetail extends Thread {
+  timeline: TimelineItem[];
+  campaignLead: {
+    stepsSent: number;
+    status: string;
+    opportunity: boolean;
+    lead: Lead;
+    campaign: { id: string; name: string };
+  } | null;
+}
+export interface AccountSettings {
+  theme: 'dark' | 'light' | 'system';
+  timezone: string;
+  opportunityValue: number;
+  autoTag: boolean;
+  excludeAutomatic: boolean;
+  cc: string[];
+  bcc: string[];
+  scheduledView: boolean;
+  remindersView: boolean;
+  tags: string[];
+}
+export interface Account {
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  settings: AccountSettings;
+}
+export interface Workspace {
+  id: string;
+  name: string;
+  personal: boolean;
+  owned: boolean;
+  createdAt: string;
+  members: Array<{ id: string; name: string; email: string }>;
+}
+export interface Template {
+  id: string;
+  name: string;
+  category: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+}
+export interface Signature {
+  id: string;
+  name: string;
+  body: string;
+  isDefault: boolean;
+}
+export interface List<T> {
+  items: T[];
+}
+export interface Paged<T> extends List<T> {
+  total: number;
+  page: number;
+  limit: number;
+}

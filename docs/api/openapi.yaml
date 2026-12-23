@@ -251,6 +251,12 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/Campaign' } }
                   nextCursor: { type: [string, 'null'] }
+    post:
+      security: [{ sessionCookie: [] }]
+      summary: Create a draft campaign
+      responses:
+        '2XX': { description: OK }
+        '4XX': { description: Error }
   /api/campaigns/{id}:
     get:
       security: [{ sessionCookie: [] }]
@@ -263,6 +269,20 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Campaign' }
         '404': { description: Not found or owned by another tenant }
+    patch:
+      security: [{ sessionCookie: [] }]
+      summary: Change a campaign
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '2XX': { description: OK }
+        '4XX': { description: Error }
+    delete:
+      security: [{ sessionCookie: [] }]
+      summary: Delete a campaign
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '2XX': { description: OK }
+        '4XX': { description: Error }
   /api/campaigns/{id}/cancel:
     post:
       security: [{ sessionCookie: [] }]
@@ -300,6 +320,12 @@ paths:
                         email: { type: string }
                         displayName: { type: string, nullable: true }
                         smtpConfigured: { type: boolean }
+    post:
+      security: [{ sessionCookie: [] }]
+      summary: Connect an email account; SMTP and IMAP logins are checked first
+      responses:
+        '2XX': { description: OK }
+        '4XX': { description: Error }
   /api/senders/{id}/smtp:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
@@ -389,3 +415,923 @@ paths:
       summary: Prometheus metrics (bearer token when METRICS_TOKEN is set)
       responses:
         '200': { description: Prometheus text exposition }
+  /auth/signup:
+    post:
+      summary: 'Create an account with name, email and password'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/login:
+    post:
+      summary: 'Log in with email and password'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads:
+    get:
+      summary: 'Search leads'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add one lead'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/import:
+    post:
+      summary: 'Import leads (rows, optional listId)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/delete:
+    post:
+      summary: 'Delete leads by ids'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change a lead'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-lists:
+    get:
+      summary: 'Lead lists'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a list'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-lists/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Rename a list'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a list; the leads stay'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-lists/{id}/leads:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Add leads to a list'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-lists/{id}/leads/remove:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Remove leads from a list'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change an email account'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete an account without email history'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/{id}/sync:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Read the IMAP mailbox now'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads:
+    get:
+      summary: 'Onebox conversations'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    patch:
+      summary: 'Change many conversations'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads/counts:
+    get:
+      summary: 'Conversations per folder'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'One conversation with its timeline'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    patch:
+      summary: 'Change read, done, archive, tag, reminder or draft'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads/{id}/reply:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Queue a reply, now or at sendAt (idempotent)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads/{id}/replies/{emailId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: emailId, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Cancel a scheduled reply'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/analytics:
+    get:
+      summary: 'Totals, days and accounts between two dates'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/home:
+    get:
+      summary: 'Setup progress'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/notifications:
+    get:
+      summary: 'Notifications'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/notifications/read:
+    post:
+      summary: 'Mark as read (all, or by ids)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/templates:
+    get:
+      summary: 'Templates'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a template'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/templates/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Change a template'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a template'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/signatures:
+    get:
+      summary: 'Signatures'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a signature'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/signatures/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Change a signature'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a signature'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/saved-searches:
+    get:
+      summary: 'Saved lead searches'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Save a search'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/saved-searches/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Change a saved search'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a saved search'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/blocklist:
+    get:
+      summary: 'Blocked emails and domains'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add entries'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/blocklist/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Remove an entry'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/webhooks:
+    get:
+      summary: 'Webhooks'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a webhook; the secret is shown once'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/webhooks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change a webhook'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a webhook'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/webhooks/{id}/deliveries:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Last 50 deliveries'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/webhooks/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Send a test message'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/websites:
+    get:
+      summary: 'Tracked websites'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add a website'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/websites/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Delete a website and its visits'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/websites/{id}/visitors:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Visitors of a website'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/placement-tests:
+    get:
+      summary: 'Inbox placement tests'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Send a placement test'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/placement-tests/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Delete a test'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/workspaces:
+    get:
+      summary: 'Workspaces'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a workspace'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/workspaces/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Rename a workspace'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/workspaces/{id}/members:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Add a member by email'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/workspaces/{id}/members/{userId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Remove a member'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/workspaces/{id}/switch:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Use this workspace'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/account:
+    get:
+      summary: 'Profile and settings'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    patch:
+      summary: 'Change the profile or settings'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai:
+    get:
+      summary: 'Is AI on?'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai/sequence:
+    post:
+      summary: 'Draft one sequence step'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai/reply:
+    post:
+      summary: 'Draft a reply'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /t/o/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Open pixel (public, signed token)'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /t/c/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Click redirect (public, signed token)'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /t/s.js:
+    get:
+      summary: 'Website visitor script (public)'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /t/v/{siteId}:
+    parameters:
+      - { name: siteId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Website visit (public, origin is checked)'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/steps:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Replace steps'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/leads:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Read leads'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Run leads'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/leads/remove:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Remove leads from a campaign'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/leads/{leadId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: leadId, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change leads :leadId'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/launch:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Launch a campaign'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/pause:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Pause a campaign'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/resume:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Resume a campaign'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/duplicate:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Copy a campaign as a draft'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }

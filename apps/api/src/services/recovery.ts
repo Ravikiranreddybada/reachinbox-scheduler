@@ -57,7 +57,12 @@ export async function reconcileDeliveryQueue(now = new Date()): Promise<Recovery
   let scanned = 0;
   for (;;) {
     const rows = await prisma.email.findMany({
-      where: { status: 'SCHEDULED', scheduledAt: { lte: horizon } },
+      // A paused campaign keeps its rows but must not get its jobs back.
+      where: {
+        status: 'SCHEDULED',
+        scheduledAt: { lte: horizon },
+        campaign: { status: { notIn: ['PAUSED', 'DRAFT'] } },
+      },
       select: { id: true, scheduledAt: true },
       orderBy: { id: 'asc' },
       take: PAGE,

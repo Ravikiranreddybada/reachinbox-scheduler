@@ -1,0 +1,57 @@
+import type { IconType } from 'react-icons';
+import {
+  MdAssignmentTurnedIn,
+  MdBarChart,
+  MdInbox,
+  MdLanguage,
+  MdMail,
+  MdNotifications,
+  MdOutlineScheduleSend,
+  MdPersonSearch,
+  MdRocketLaunch,
+  MdSend,
+  MdSettings,
+  MdViewList,
+} from 'react-icons/md';
+
+export interface NavItem {
+  href: string;
+  label: string;
+  Icon: IconType;
+  /** Other paths that belong to this item. */
+  also?: string[];
+  tabBar?: boolean;
+}
+
+export const MAIN_NAV: NavItem[] = [
+  { href: '/home', label: 'Home', Icon: MdRocketLaunch },
+  { href: '/lead-finder', label: 'Lead Finder', Icon: MdPersonSearch },
+  { href: '/email-accounts', label: 'Email Accounts', Icon: MdMail, tabBar: true },
+  { href: '/campaigns', label: 'Campaigns', Icon: MdSend, also: ['/campaign/'], tabBar: true },
+  {
+    href: '/scheduled',
+    label: 'Quick Send',
+    Icon: MdOutlineScheduleSend,
+    also: ['/sent', '/compose', '/email/'],
+  },
+  { href: '/lead-list', label: 'Lead Lists', Icon: MdViewList },
+  { href: '/onebox', label: 'Onebox', Icon: MdInbox, tabBar: true },
+  { href: '/analytics', label: 'Analytics', Icon: MdBarChart, tabBar: true },
+  { href: '/website-visitor', label: 'Website Visitors', Icon: MdLanguage },
+  { href: '/inbox-placement', label: 'Inbox Placement', Icon: MdAssignmentTurnedIn },
+];
+export const FOOT_NAV: NavItem[] = [
+  { href: '/notifications', label: 'Notifications', Icon: MdNotifications, tabBar: true },
+  {
+    href: '/settings/account',
+    label: 'Settings',
+    Icon: MdSettings,
+    also: ['/settings'],
+    tabBar: true,
+  },
+];
+
+export const isActive = (item: NavItem, path: string) =>
+  path === item.href ||
+  path.startsWith(`${item.href}/`) ||
+  Boolean(item.also?.some((prefix) => path.startsWith(prefix)));

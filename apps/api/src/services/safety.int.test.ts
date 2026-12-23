@@ -110,7 +110,7 @@ describe('hard bounces', () => {
     // Same address twice in one tenant is impossible, so bounce the first and
     // check that the second recipient is still deliverable.
     const bounced = emails[0]!;
-    const shared = transportFor({ id: tenant.sender.id, smtpUser: null, smtpPassword: null });
+    const shared = await transportFor({ id: tenant.sender.id, smtpUser: null, smtpPassword: null });
     vi.spyOn(shared, 'sendMail').mockRejectedValueOnce(
       Object.assign(new Error('550 5.1.1 No such user'), { responseCode: 550 }),
     );
@@ -166,6 +166,8 @@ describe('per-sender SMTP login', () => {
 describe('search outbox', () => {
   it('publishes parked email IDs and clears the outbox', async () => {
     const { emails } = await createCampaign(await createTenant(), 3);
+    // Other test files share this schema and can leave rows here.
+    await prisma.searchOutbox.deleteMany();
     await prisma.searchOutbox.createMany({ data: emails.map((email) => ({ emailId: email.id })) });
     await searchSyncQueue.obliterate({ force: true });
 

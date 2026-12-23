@@ -32,3 +32,19 @@ export function Logo({ className = 'logo' }: { className?: string }) {
     </svg>
   );
 }
+
+/** The square mark for the rail and the loading screen: a pixel "O" that opens like an envelope. */
+export function LogoTile({ className = 'size-9' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" role="img" aria-label="ONB">
+      <rect width="32" height="32" rx="8" className="fill-neutral-950" />
+      <path
+        d="M8 10h16v13H8z M8 10l8 7 8-7"
+        className="stroke-neutral-50"
+        fill="none"
+        strokeWidth="2.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

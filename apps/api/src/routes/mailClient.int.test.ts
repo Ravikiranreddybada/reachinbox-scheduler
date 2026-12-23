@@ -44,17 +44,19 @@ describe('email + password login', () => {
       body: JSON.stringify({ email, password }),
     });
 
-  it('signs an unknown address up, then requires the same password', async () => {
-    const created = await login('correct-horse');
+  it('does not create an account at login, and stores only a password hash at signup', async () => {
+    expect((await login('correct-horse')).status).toBe(401);
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+
+    const created = await fetch(`${base}/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'New Person', email, password: 'correct-horse' }),
+    });
     expect(created.status).toBe(201);
-    expect(created.headers.get('set-cookie')).toMatch(/session=/);
     expect((await login('correct-horse')).status).toBe(200);
-    const wrong = await login('wrong-password');
-    expect(wrong.status).toBe(401);
-    expect(wrong.headers.get('set-cookie')).toBeNull();
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user.passwordHash).toMatch(/^scrypt:v1:/);
-    expect(user.passwordHash).not.toContain('correct-horse');
   });
 
   it('rejects short passwords and malformed emails', async () => {

@@ -56,6 +56,9 @@ describe('POST /api/emails (real HTTP, PostgreSQL, Redis)', () => {
     const results = await Promise.all(responses.map((r) => r.json()));
     expect(responses.map((r) => r.status).filter((s) => s === 202)).toHaveLength(1);
     expect(new Set(results.map((r) => r.campaignId)).size).toBe(1);
+    const { campaignId } = results[0];
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    expect(campaign.name).toBe('Launch');
     expect(results[0].accepted).toBe(2);
     expect(await prisma.campaign.count({ where: { idempotencyKey: 'idem-key-0001' } })).toBe(1);
     expect(await prisma.email.count({ where: { campaignId: results[0].campaignId } })).toBe(2);

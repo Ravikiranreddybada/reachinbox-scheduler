@@ -1,20 +1,91 @@
+import type { CampaignKind, Prisma } from '@prisma/client';
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import {
+  optionsSchema,
+  readOptions,
+  readSchedule,
+  scheduleSchema,
+} from '../domain/campaignConfig.js';
 import { publishEvent } from '../events/publisher.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
+import { sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueSearchSync } from '../queues/emailQueue.js';
+import { campaignDefaults } from '../services/accountSettings.js';
+import { campaignStats, variantStatsFor } from '../services/analytics.js';
 import { releaseQuota } from '../services/deliveryGate.js';
+import { importLeads, MAX_IMPORT } from '../services/leads.js';
+import {
+  activateCampaign,
+  completeIfDone,
+  pauseCampaign,
+  publishScheduled,
+  rerenderPending,
+  scheduleNewLeads,
+  stopLeads,
+} from '../services/sequence.js';
 
 const router = Router();
-const idParam = z.object({ id: z.string().cuid() });
+const nameSchema = z.string().trim().min(1).max(120);
 const listSchema = z.object({
   cursor: z.string().cuid().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED']).optional(),
+  kind: z.enum(['QUICK', 'SEQUENCE']).optional(),
+  q: z.string().trim().max(120).optional(),
+  tag: z.string().trim().max(40).optional(),
+  archived: z.enum(['true', 'false']).default('false'),
+  sort: z.enum(['newest', 'oldest', 'name']).default('newest'),
 });
+const patchSchema = z.object({
+  name: nameSchema.optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  hourlyLimit: z.number().int().min(1).max(10_000).nullable().optional(),
+  archived: z.boolean().optional(),
+  schedule: scheduleSchema.optional(),
+  options: optionsSchema.optional(),
+  senderIds: z.array(z.string().cuid()).max(100).optional(),
+});
+const stepsSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        waitDays: z.number().int().min(0).max(90).default(2),
+        variants: z
+          .array(
+            z.object({
+              id: z.string().cuid().optional(),
+              subject: z
+                .string()
+                .trim()
+                .max(998)
+                .refine((value) => !/[\r\n]/.test(value), 'Subject must be a single line')
+                .default(''),
+              body: z.string().max(100_000).default(''),
+              enabled: z.boolean().default(true),
+            }),
+          )
+          .min(1)
+          .max(26),
+      }),
+    )
+    .max(20),
+});
+const addLeadsSchema = z
+  .object({
+    leadIds: z.array(z.string().cuid()).max(MAX_IMPORT).optional(),
+    listId: z.string().cuid().optional(),
+    rows: z.array(z.record(z.string(), z.unknown())).max(MAX_IMPORT).optional(),
+  })
+  .refine((value) => [value.leadIds, value.listId, value.rows].filter(Boolean).length === 1, {
+    message: 'Send exactly one of leadIds, listId, or rows.',
+  });
 
 type Progress = Record<'SCHEDULED' | 'PROCESSING' | 'SENT' | 'FAILED' | 'CANCELLED', number>;
 const emptyProgress = (): Progress => ({
@@ -40,34 +111,104 @@ async function progressFor(campaignIds: string[]): Promise<Map<string, Progress>
   return map;
 }
 
+/** Hidden system campaigns (Onebox replies, placement tests) never show in lists. */
+const VISIBLE = { kind: { in: ['QUICK', 'SEQUENCE'] as CampaignKind[] } };
+const summarySelect = {
+  id: true,
+  name: true,
+  kind: true,
+  status: true,
+  pausedReason: true,
+  tags: true,
+  subject: true,
+  recipientCount: true,
+  hourlyLimit: true,
+  startsAt: true,
+  launchedAt: true,
+  archivedAt: true,
+  createdAt: true,
+} satisfies Prisma.CampaignSelect;
+
+const ORDER = {
+  newest: [{ createdAt: 'desc' }, { id: 'desc' }],
+  oldest: [{ createdAt: 'asc' }, { id: 'asc' }],
+  name: [{ name: 'asc' }, { id: 'asc' }],
+} satisfies Record<string, Prisma.CampaignOrderByWithRelationInput[]>;
+
+async function owned(id: string, userId: string) {
+  const campaign = await prisma.campaign.findFirst({ where: { id, userId, ...VISIBLE } });
+  if (!campaign) throw new HttpError(404, 'Campaign not found');
+  return campaign;
+}
+
+async function ownedSequence(id: string, userId: string) {
+  const campaign = await owned(id, userId);
+  if (campaign.kind !== 'SEQUENCE') {
+    throw new HttpError(409, 'A quick send cannot be edited. Create a campaign instead.');
+  }
+  return campaign;
+}
+
 router.get(
   '/',
   asyncHandler(async (req, res) => {
     const query = listSchema.parse(req.query);
     const campaigns = await prisma.campaign.findMany({
-      where: { userId: req.userId! },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      where: {
+        userId: req.userId!,
+        ...VISIBLE,
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.status ? { status: query.status } : {}),
+        archivedAt: query.archived === 'true' ? { not: null } : null,
+        ...(query.tag ? { tags: { has: query.tag } } : {}),
+        ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
+      },
+      orderBy: ORDER[query.sort],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      select: {
-        id: true,
-        subject: true,
-        recipientCount: true,
-        hourlyLimit: true,
-        startsAt: true,
-        createdAt: true,
-      },
+      select: summarySelect,
     });
     const hasMore = campaigns.length > query.limit;
     if (hasMore) campaigns.pop();
-    const progress = await progressFor(campaigns.map((campaign) => campaign.id));
+    const ids = campaigns.map((campaign) => campaign.id);
+    const [progress, stats] = await Promise.all([progressFor(ids), campaignStats(ids)]);
     res.json({
       items: campaigns.map((campaign) => ({
         ...campaign,
+        // Quick sends made before campaigns had names.
+        name: campaign.name || campaign.subject,
         progress: progress.get(campaign.id) ?? emptyProgress(),
+        stats: stats.get(campaign.id),
       })),
       nextCursor: hasMore ? campaigns.at(-1)?.id : null,
     });
+  }),
+);
+
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const { name } = z.object({ name: nameSchema }).parse(req.body);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! } });
+    const defaults = campaignDefaults.parse(user.settings);
+    const campaign = await prisma.campaign.create({
+      data: {
+        userId: req.userId!,
+        name,
+        kind: 'SEQUENCE',
+        status: 'DRAFT',
+        idempotencyKey: randomUUID(),
+        payloadHash: 'sequence',
+        schedule: scheduleSchema.parse({ timezone: defaults.timezone }),
+        options: optionsSchema.parse({
+          cc: defaults.cc,
+          bcc: defaults.bcc,
+          prospectValue: defaults.opportunityValue,
+        }),
+      },
+      select: summarySelect,
+    });
+    res.status(201).location(`/api/campaigns/${campaign.id}`).json(campaign);
   }),
 );
 
@@ -76,19 +217,315 @@ router.get(
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
     const campaign = await prisma.campaign.findFirst({
-      where: { id, userId: req.userId! },
+      where: { id, userId: req.userId!, ...VISIBLE },
       select: {
-        id: true,
-        subject: true,
-        recipientCount: true,
-        hourlyLimit: true,
-        startsAt: true,
-        createdAt: true,
+        ...summarySelect,
+        schedule: true,
+        options: true,
+        senders: { select: { senderId: true } },
+        steps: {
+          orderBy: { position: 'asc' },
+          select: {
+            id: true,
+            position: true,
+            waitDays: true,
+            variants: {
+              orderBy: { position: 'asc' },
+              select: { id: true, subject: true, body: true, enabled: true },
+            },
+          },
+        },
+        _count: { select: { leads: true } },
       },
     });
     if (!campaign) throw new HttpError(404, 'Campaign not found');
-    const progress = await progressFor([id]);
-    res.json({ ...campaign, progress: progress.get(id) ?? emptyProgress() });
+    const [progress, stats, variants] = await Promise.all([
+      progressFor([id]),
+      campaignStats([id]),
+      variantStatsFor(id),
+    ]);
+    const { _count, senders, schedule, options, ...rest } = campaign;
+    res.json({
+      ...rest,
+      schedule: readSchedule(schedule),
+      options: readOptions(options),
+      senderIds: senders.map((row) => row.senderId),
+      leadCount: _count.leads,
+      progress: progress.get(id) ?? emptyProgress(),
+      stats: stats.get(id),
+      variantStats: variants,
+    });
+  }),
+);
+
+router.patch(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const body = patchSchema.parse(req.body);
+    const campaign = await owned(id, req.userId!);
+    const { senderIds, archived, schedule, options, ...fields } = body;
+    if (senderIds || schedule || options) {
+      await ownedSequence(id, req.userId!);
+      if (campaign.status === 'ACTIVE') {
+        throw new HttpError(409, 'Pause the campaign before you change it.', 'CAMPAIGN_ACTIVE');
+      }
+    }
+    if (archived && campaign.status === 'ACTIVE') {
+      throw new HttpError(409, 'Pause the campaign before you archive it.', 'CAMPAIGN_ACTIVE');
+    }
+    if (senderIds) {
+      const count = await prisma.sender.count({
+        where: { id: { in: senderIds }, userId: req.userId! },
+      });
+      if (count !== new Set(senderIds).size) throw new HttpError(422, 'Unknown email account.');
+    }
+    await prisma.campaign.update({
+      where: { id },
+      data: {
+        ...fields,
+        ...(schedule ? { schedule } : {}),
+        ...(options ? { options } : {}),
+        ...(archived === undefined ? {} : { archivedAt: archived ? new Date() : null }),
+        ...(senderIds
+          ? {
+              senders: {
+                deleteMany: {},
+                create: [...new Set(senderIds)].map((senderId) => ({ senderId })),
+              },
+            }
+          : {}),
+      },
+    });
+    res.json({ id });
+  }),
+);
+
+/** Replaces all steps. Kept IDs stay the same, so their statistics stay too. */
+router.put(
+  '/:id/steps',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { steps } = stepsSchema.parse(req.body);
+    const campaign = await ownedSequence(id, req.userId!);
+    if (campaign.status === 'ACTIVE') {
+      throw new HttpError(409, 'Pause the campaign before you change it.', 'CAMPAIGN_ACTIVE');
+    }
+    await prisma.$transaction(async (tx) => {
+      const known = await tx.stepVariant.findMany({
+        where: { step: { campaignId: id } },
+        select: { id: true },
+      });
+      const knownIds = new Set(known.map((row) => row.id));
+      await tx.sequenceStep.deleteMany({ where: { campaignId: id } });
+      for (const [position, step] of steps.entries()) {
+        await tx.sequenceStep.create({
+          data: {
+            campaignId: id,
+            position,
+            waitDays: position === 0 ? 0 : step.waitDays,
+            variants: {
+              create: step.variants.map((variant, index) => ({
+                ...(variant.id && knownIds.has(variant.id) ? { id: variant.id } : {}),
+                position: index,
+                subject: variant.subject,
+                body: sanitizeEmailHtml(variant.body),
+                enabled: variant.enabled,
+              })),
+            },
+          },
+        });
+      }
+    });
+    if (campaign.launchedAt) await rerenderPending(id);
+    res.json({ id, steps: steps.length });
+  }),
+);
+
+router.get(
+  '/:id/leads',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    await owned(id, req.userId!);
+    const query = z
+      .object({ ...pageQuery, q: z.string().trim().max(200).optional() })
+      .parse(req.query);
+    const where: Prisma.CampaignLeadWhereInput = {
+      campaignId: id,
+      ...(query.q ? { lead: { email: { contains: query.q, mode: 'insensitive' } } } : {}),
+    };
+    const [items, total] = await Promise.all([
+      prisma.campaignLead.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        ...skipTake(query),
+        include: { lead: true },
+      }),
+      prisma.campaignLead.count({ where }),
+    ]);
+    res.json({ items, total, page: query.page, limit: query.limit });
+  }),
+);
+
+/** Adds leads by ID, from a list, or from imported rows. Duplicates are ignored. */
+router.post(
+  '/:id/leads',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const userId = req.userId!;
+    const body = addLeadsSchema.parse(req.body);
+    await ownedSequence(id, userId);
+    const imported = body.rows ? await importLeads(userId, body.rows) : null;
+    const ids = imported?.leadIds ?? body.leadIds;
+    const leads = await prisma.lead.findMany({
+      where: {
+        userId,
+        ...(ids ? { id: { in: ids } } : { lists: { some: { listId: body.listId! } } }),
+      },
+      select: { id: true },
+    });
+    const { count } = await prisma.campaignLead.createMany({
+      data: leads.map((lead) => ({ campaignId: id, leadId: lead.id })),
+      skipDuplicates: true,
+    });
+    await scheduleNewLeads(id);
+    res.status(201).json({ added: count, skipped: imported?.skipped ?? 0 });
+  }),
+);
+
+router.post(
+  '/:id/leads/remove',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { ids } = idList.parse(req.body);
+    await ownedSequence(id, req.userId!);
+    await stopLeads({ id: { in: ids }, campaignId: id }, 'STOPPED', 'The lead was removed.');
+    // Leads that already got an email stay, so the statistics stay correct.
+    const removed = await prisma.campaignLead.deleteMany({
+      where: {
+        id: { in: ids },
+        campaignId: id,
+        stepsSent: 0,
+        emails: { none: { status: { in: ['SENT', 'PROCESSING'] } } },
+      },
+    });
+    res.json({ removed: removed.count, stopped: ids.length - removed.count });
+  }),
+);
+
+router.patch(
+  '/:id/leads/:leadId',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { opportunity } = z.object({ opportunity: z.boolean() }).parse(req.body);
+    await owned(id, req.userId!);
+    const result = await prisma.campaignLead.updateMany({
+      where: { id: String(req.params.leadId), campaignId: id },
+      data: { opportunity },
+    });
+    if (!result.count) throw new HttpError(404, 'Lead not found');
+    res.json({ opportunity });
+  }),
+);
+
+router.post(
+  '/:id/launch',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    await ownedSequence(id, req.userId!);
+    await activateCampaign(id);
+    publishEvent(req.userId!, { type: 'campaign.accepted', campaignId: id, count: 0 });
+    logger.info({ event: 'campaign.launched', campaignId: id });
+    res.json({ id, status: 'ACTIVE' });
+  }),
+);
+
+router.post(
+  '/:id/pause',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    await owned(id, req.userId!);
+    if (!(await pauseCampaign(id))) throw new HttpError(409, 'Only a running campaign can pause.');
+    res.json({ id, status: 'PAUSED' });
+  }),
+);
+
+/** Quick sends can pause too, so resume handles both kinds. */
+router.post(
+  '/:id/resume',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const campaign = await owned(id, req.userId!);
+    if (campaign.kind === 'SEQUENCE') await activateCampaign(id);
+    else {
+      await prisma.campaign.updateMany({
+        where: { id, status: 'PAUSED' },
+        data: { status: 'ACTIVE' },
+      });
+      await publishScheduled(id);
+    }
+    res.json({ id, status: 'ACTIVE' });
+  }),
+);
+
+/** Copies steps, schedule, options and accounts into a new draft. Leads are not copied. */
+router.post(
+  '/:id/duplicate',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    await ownedSequence(id, req.userId!);
+    const source = await prisma.campaign.findUniqueOrThrow({
+      where: { id },
+      include: { senders: true, steps: { include: { variants: true } } },
+    });
+    const copy = await prisma.campaign.create({
+      data: {
+        userId: req.userId!,
+        name: `${source.name} (copy)`.slice(0, 120),
+        kind: 'SEQUENCE',
+        status: 'DRAFT',
+        idempotencyKey: randomUUID(),
+        payloadHash: 'sequence',
+        schedule: readSchedule(source.schedule),
+        options: readOptions(source.options),
+        tags: source.tags,
+        senders: { create: source.senders.map(({ senderId }) => ({ senderId })) },
+        steps: {
+          create: source.steps.map((step) => ({
+            position: step.position,
+            waitDays: step.waitDays,
+            variants: {
+              create: step.variants.map(({ position, subject, body, enabled }) => ({
+                position,
+                subject,
+                body,
+                enabled,
+              })),
+            },
+          })),
+        },
+      },
+      select: summarySelect,
+    });
+    res.status(201).json(copy);
+  }),
+);
+
+router.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const campaign = await owned(id, req.userId!);
+    if (campaign.status === 'ACTIVE') {
+      throw new HttpError(409, 'Pause the campaign before you delete it.', 'CAMPAIGN_ACTIVE');
+    }
+    const waiting = await prisma.email.findMany({
+      where: { campaignId: id, status: 'SCHEDULED' },
+      select: { id: true },
+    });
+    await Promise.allSettled(waiting.map((row) => emailQueue.remove(row.id)));
+    await prisma.campaign.delete({ where: { id } });
+    res.status(204).end();
   }),
 );
 
@@ -101,8 +538,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
     const userId = req.userId!;
-    const owned = await prisma.campaign.count({ where: { id, userId } });
-    if (!owned) throw new HttpError(404, 'Campaign not found');
+    await owned(id, userId);
 
     const targets = await prisma.email.findMany({
       where: { campaignId: id, userId, status: 'SCHEDULED' },
@@ -119,6 +555,8 @@ router.post(
     await releaseQuota(
       targets.map((row) => ({ userId, senderId: row.senderId, campaignId: id, emailId: row.id })),
     ).catch(() => undefined);
+    await stopLeads({ campaignId: id }, 'STOPPED', 'The campaign was cancelled.');
+    await completeIfDone(id);
     increment('emails_cancelled_total', result.count);
     publishEvent(userId, { type: 'campaign.cancelled', campaignId: id, count: result.count });
     void enqueueSearchSync(ids).catch(() => undefined);

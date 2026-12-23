@@ -13,6 +13,8 @@ export function verifyRequestOrigin(req: Request, res: Response, next: NextFunct
   // Unsubscribe links are posted by mail clients from any origin. They carry a
   // signed token and no cookie, so there is nothing for CSRF to ride on.
   if (req.path.startsWith('/unsubscribe/')) return next();
+  // Visitor beacons come from the user's own websites and carry no cookie either.
+  if (req.path.startsWith('/t/v/')) return next();
   const origin = req.get('origin');
   if (origin && origin !== env.WEB_ORIGIN) {
     return res.status(403).json({ error: 'Request origin is not allowed.' });

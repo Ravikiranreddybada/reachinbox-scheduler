@@ -1,5 +1,5 @@
 'use client';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Filter, Inbox, RotateCw, Search, Star } from 'lucide-react';
 import { ApiError, request } from '@/lib/api';
@@ -13,7 +13,6 @@ type SentFilter = 'all' | 'sent' | 'failed';
 
 export function MailList({ mailbox }: { mailbox: Mailbox }) {
   const router = useRouter();
-  const params = useSearchParams();
   const { tick, refresh, toast } = useApp();
   const [items, setItems] = useState<Email[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -27,15 +26,6 @@ export function MailList({ mailbox }: { mailbox: Mailbox }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   useDismiss(filterRef, filterOpen, () => setFilterOpen(false));
-
-  // OAuth return messages (e.g. ?slack=connected) are shown once, then removed.
-  useEffect(() => {
-    const slack = params.get('slack');
-    const slackError = params.get('slack_error');
-    if (slack === 'connected') toast('Slack notifications are connected.');
-    if (slackError) toast(slackError, 'error');
-    if (slack || slackError) router.replace(`/${mailbox}`);
-  }, [params, router, mailbox, toast]);
 
   const statuses = useMemo(() => {
     if (mailbox === 'scheduled') return 'SCHEDULED,PROCESSING';
@@ -67,7 +57,7 @@ export function MailList({ mailbox }: { mailbox: Mailbox }) {
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return;
         if (e instanceof ApiError && e.status === 401) {
-          router.replace('/login');
+          router.replace('/signin');
           return;
         }
         setError(e instanceof Error ? e.message : 'Could not load your emails.');

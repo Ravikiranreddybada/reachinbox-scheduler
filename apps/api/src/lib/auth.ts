@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
-import { redis } from './infra.js';
+import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
 
 const key = new TextEncoder().encode(env.SESSION_SECRET);
@@ -27,6 +27,20 @@ export async function issueSession(userId: string) {
     .setIssuedAt()
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
     .sign(key);
+}
+
+export const WORKSPACE_COOKIE = 'workspace';
+
+/** The chosen workspace, if this account owns it or is a member. Otherwise its own. */
+async function activeWorkspace(accountId: string, chosen: unknown): Promise<string> {
+  if (typeof chosen !== 'string' || chosen === accountId) return accountId;
+  const allowed = await prisma.user.count({
+    where: {
+      id: chosen,
+      OR: [{ ownerId: accountId }, { members: { some: { userId: accountId } } }],
+    },
+  });
+  return allowed ? chosen : accountId;
 }
 
 async function verifySession(token: string) {
@@ -54,7 +68,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (await redis.exists(keys.revokedSession(payload.jti))) {
       throw new Error('Session revoked');
     }
-    req.userId = payload.sub;
+    req.accountId = payload.sub;
+    req.userId = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
     next();
   } catch {
     res.clearCookie('session', { ...sessionCookieOptions, maxAge: undefined });

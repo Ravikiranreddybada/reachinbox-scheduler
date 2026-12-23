@@ -14,7 +14,8 @@ export type CampaignEvent = {
   campaignId: string;
   count: number;
 };
-export type DashboardEvent = EmailStatusEvent | CampaignEvent;
+export type ThreadEvent = { type: 'thread.updated'; threadId: string };
+export type DashboardEvent = EmailStatusEvent | CampaignEvent | ThreadEvent;
 
 /** Events kept per user for replay after a dropped connection. */
 export const EVENT_LOG_MAX = 500;

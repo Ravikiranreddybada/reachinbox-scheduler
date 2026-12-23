@@ -17,10 +17,23 @@ import { elastic, prisma, redis } from './lib/infra.js';
 import { logger } from './lib/logger.js';
 import { renderMetrics } from './observability/prometheus.js';
 import { emailQueue, searchSyncQueue } from './queues/emailQueue.js';
+import { webhookQueue } from './services/activity.js';
 import attachmentRoutes from './routes/attachments.js';
 import authRoutes from './routes/auth.js';
 import campaignRoutes from './routes/campaigns.js';
 import emailRoutes from './routes/emails.js';
+import leadListRoutes from './routes/leadLists.js';
+import leadRoutes from './routes/leads.js';
+import aiRoutes from './routes/ai.js';
+import blocklistRoutes from './routes/blocklist.js';
+import { analyticsRoutes, homeRoutes, notificationRoutes } from './routes/insights.js';
+import { savedSearchRoutes, signatureRoutes, templateRoutes } from './routes/library.js';
+import placementRoutes from './routes/placement.js';
+import threadRoutes from './routes/threads.js';
+import trackRoutes from './routes/track.js';
+import webhookRoutes from './routes/webhooks.js';
+import websiteRoutes from './routes/websites.js';
+import { accountRoutes, workspaceRoutes } from './routes/workspaces.js';
 import senderRoutes from './routes/senders.js';
 import suppressionRoutes from './routes/suppressions.js';
 import unsubscribeRoutes from './routes/unsubscribe.js';
@@ -136,6 +149,16 @@ export function createApp() {
     redisRateLimit({ bucket: 'suppressions', limit: 120, windowMs: 60_000, subject: perUser }),
     suppressionRoutes,
   );
+  app.use(
+    '/t',
+    redisRateLimit({
+      bucket: 'track',
+      limit: 600,
+      windowMs: 60_000,
+      subject: (req) => req.ip ?? 'ip',
+    }),
+    trackRoutes,
+  );
   // Public: the signed token in the URL is the credential.
   app.use(
     '/unsubscribe',
@@ -166,10 +189,40 @@ export function createApp() {
     campaignRoutes,
   );
 
+  for (const [path, routes] of [
+    ['leads', leadRoutes],
+    ['lead-lists', leadListRoutes],
+    ['threads', threadRoutes],
+    ['analytics', analyticsRoutes],
+    ['home', homeRoutes],
+    ['notifications', notificationRoutes],
+    ['templates', templateRoutes],
+    ['signatures', signatureRoutes],
+    ['saved-searches', savedSearchRoutes],
+    ['blocklist', blocklistRoutes],
+    ['webhooks', webhookRoutes],
+    ['websites', websiteRoutes],
+    ['placement-tests', placementRoutes],
+    ['workspaces', workspaceRoutes],
+    ['account', accountRoutes],
+    ['ai', aiRoutes],
+  ] as const) {
+    app.use(
+      `/api/${path}`,
+      requireAuth,
+      redisRateLimit({ bucket: path, limit: 240, windowMs: 60_000, subject: perUser }),
+      routes,
+    );
+  }
+
   const boardAdapter = new ExpressAdapter();
   boardAdapter.setBasePath('/admin/queues');
   createBullBoard({
-    queues: [new BullMQAdapter(emailQueue), new BullMQAdapter(searchSyncQueue)],
+    queues: [
+      new BullMQAdapter(emailQueue),
+      new BullMQAdapter(searchSyncQueue),
+      new BullMQAdapter(webhookQueue),
+    ],
     serverAdapter: boardAdapter,
   });
   const operatorEmails = new Set(
@@ -182,10 +235,11 @@ export function createApp() {
     requireAuth,
     asyncHandler(async (req, res, next) => {
       const user = await prisma.user.findUnique({
-        where: { id: req.userId! },
-        select: { email: true },
+        where: { id: req.accountId! },
+        select: { email: true, googleId: true },
       });
-      if (!user || !operatorEmails.has(user.email.toLowerCase())) {
+      // Only Google sign-in proves that the address belongs to this person.
+      if (!user?.googleId || !operatorEmails.has(user.email.toLowerCase())) {
         return res.status(403).send('Queue dashboard access is limited to configured operators.');
       }
       next();

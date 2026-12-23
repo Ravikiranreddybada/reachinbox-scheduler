@@ -1,30 +1,22 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { toast as notify } from 'sonner';
 import { API, ApiError, request } from '@/lib/api';
 import type { Stats, User } from '@/lib/types';
+import { LogoTile } from './Logo';
+import { ErrorState } from './ui/feedback';
 
-type Toast = {
-  id: number;
-  message: string;
-  kind: 'info' | 'error';
-  action?: { label: string; run: () => void };
-};
+type ToastAction = { label: string; run: () => void };
 type Ctx = {
   user: User;
   stats: Stats;
-  /** Bumps when the server pushes a change; lists re-fetch on it. */
+  /** Bumps when the server pushes a change; the quick-send lists re-fetch on it. */
   tick: number;
   refresh: () => void;
-  toast: (message: string, kind?: 'info' | 'error', action?: Toast['action']) => void;
+  reloadUser: () => Promise<void>;
+  toast: (message: string, kind?: 'info' | 'error', action?: ToastAction) => void;
   signOut: () => Promise<void>;
 };
 const AppContext = createContext<Ctx | null>(null);
@@ -35,16 +27,22 @@ export const useApp = () => {
 };
 
 const emptyStats: Stats = { scheduled: 0, processing: 0, sent: 0, failed: 0, cancelled: 0 };
+const REFRESH_GAP_MS = 1000;
 
-/** Loads the session once, guards every signed-in page, and owns toasts and live updates. */
+const toast: Ctx['toast'] = (message, kind = 'info', action) => {
+  const options = action ? { action: { label: action.label, onClick: action.run } } : undefined;
+  if (kind === 'error') notify.error(message, options);
+  else notify(message, options);
+};
+
+/** Loads the session once, guards every signed-in page, and owns live updates. */
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const client = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [stats, setStats] = useState<Stats>(emptyStats);
   const [tick, setTick] = useState(0);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [fatal, setFatal] = useState('');
-  const nextId = useRef(1);
+  const [fatal, setFatal] = useState<Error | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
@@ -53,109 +51,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       /* counts are decoration; the list shows real errors */
     }
   }, []);
+  const reloadUser = useCallback(async () => {
+    const { user } = await request('/auth/me');
+    setUser(user);
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    request('/auth/me')
-      .then(async ({ user }) => {
-        if (cancelled) return;
-        setUser(user);
-        await loadStats();
-      })
+    reloadUser()
+      .then(loadStats)
       .catch((error) => {
-        if (cancelled) return;
-        if (error instanceof ApiError && error.status === 401) router.replace('/login');
-        else setFatal(error instanceof Error ? error.message : 'Could not reach the server.');
+        if (error instanceof ApiError && error.status === 401) router.replace('/signin');
+        else setFatal(error instanceof Error ? error : new Error('Could not reach the server.'));
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [router, loadStats]);
+  }, [router, loadStats, reloadUser]);
 
   const signedIn = Boolean(user);
   useEffect(() => {
     if (!signedIn) return;
-    // The API pushes status changes; coalesce so a burst causes one refresh per second.
+    // The API pushes changes; coalesce so a burst causes one refresh per second.
     const source = new EventSource(`${API}/api/events`, { withCredentials: true });
     let timer: ReturnType<typeof setTimeout> | null = null;
     source.onmessage = () => {
-      if (timer) return;
-      timer = setTimeout(() => {
+      timer ??= setTimeout(() => {
         timer = null;
         setTick((value) => value + 1);
         void loadStats();
-      }, 1000);
+        void client.invalidateQueries();
+      }, REFRESH_GAP_MS);
     };
     return () => {
       source.close();
       if (timer) clearTimeout(timer);
     };
-  }, [signedIn, loadStats]);
-
-  const toast = useCallback<Ctx['toast']>((message, kind = 'info', action) => {
-    const id = nextId.current++;
-    setToasts((list) => [...list.slice(-2), { id, message, kind, action }]);
-    setTimeout(
-      () => setToasts((list) => list.filter((item) => item.id !== id)),
-      action ? 7000 : 4500,
-    );
-  }, []);
+  }, [signedIn, loadStats, client]);
 
   const refresh = useCallback(() => {
     setTick((value) => value + 1);
     void loadStats();
-  }, [loadStats]);
+    void client.invalidateQueries();
+  }, [loadStats, client]);
 
   const signOut = useCallback(async () => {
-    await request('/auth/logout', { method: 'POST' }).catch(() => undefined);
-    router.replace('/login');
-  }, [router]);
+    try {
+      await request('/auth/logout', { method: 'POST' });
+      client.clear();
+      router.replace('/signin');
+    } catch {
+      toast('Could not log out. Try again.', 'error');
+    }
+  }, [router, client]);
 
   const value = useMemo(
-    () => (user ? { user, stats, tick, refresh, toast, signOut } : null),
-    [user, stats, tick, refresh, toast, signOut],
+    () => (user ? { user, stats, tick, refresh, reloadUser, toast, signOut } : null),
+    [user, stats, tick, refresh, reloadUser, signOut],
   );
 
-  if (fatal) {
+  if (fatal) return <ErrorState error={fatal} retry={() => location.reload()} />;
+  if (!value) {
     return (
-      <div className="empty" role="alert" style={{ minHeight: 'calc(100dvh / 0.9)' }}>
-        <strong>Can’t reach the server</strong>
-        <span>{fatal}</span>
-        <button className="btn" onClick={() => location.reload()}>
-          Try again
-        </button>
+      <div role="status" aria-label="Loading" className="grid min-h-dvh place-items-center">
+        <LogoTile className="size-12 animate-pulse" />
       </div>
     );
   }
-  if (!value)
-    return (
-      <div className="login-page" role="status" aria-busy="true" aria-label="Loading">
-        <div style={{ display: 'grid', justifyItems: 'center' }}>
-          <span className="boot-spinner" aria-hidden="true" />
-          <span className="boot-text">Loading your mailbox…</span>
-        </div>
-      </div>
-    );
-  return (
-    <AppContext.Provider value={value}>
-      {children}
-      <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((item) => (
-          <div key={item.id} className={`toast${item.kind === 'error' ? ' toast--error' : ''}`}>
-            <span>{item.message}</span>
-            {item.action && (
-              <button
-                onClick={() => {
-                  item.action!.run();
-                  setToasts((list) => list.filter((entry) => entry.id !== item.id));
-                }}
-              >
-                {item.action.label}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-    </AppContext.Provider>
-  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

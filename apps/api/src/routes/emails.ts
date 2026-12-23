@@ -155,6 +155,7 @@ router.post(
               idempotencyKey: data.idempotencyKey,
               payloadHash: plan.payloadHash,
               hourlyLimit: data.hourlyLimit,
+              name: data.subject.slice(0, 120),
               subject: data.subject,
               body: data.body,
               preview: makePreview(data.body),

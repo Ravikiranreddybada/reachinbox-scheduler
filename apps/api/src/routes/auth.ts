@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { SignJWT, jwtVerify } from 'jose';
@@ -6,7 +7,13 @@ import { env } from '../config/env.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { redisRateLimit } from '../http/rateLimit.js';
-import { issueSession, requireAuth, revokeSession, sessionCookieOptions } from '../lib/auth.js';
+import {
+  issueSession,
+  requireAuth,
+  revokeSession,
+  sessionCookieOptions,
+  WORKSPACE_COOKIE,
+} from '../lib/auth.js';
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
@@ -99,12 +106,18 @@ router.get('/google/callback', async (req, res) => {
     const email = profile.email.toLowerCase();
     const existing = await prisma.user.findFirst({
       where: { OR: [{ googleId: profile.sub }, { email }] },
-      select: { id: true },
+      select: { id: true, googleId: true, avatarUrl: true },
     });
     const user = existing
       ? await prisma.user.update({
           where: { id: existing.id },
-          data: { googleId: profile.sub, avatarUrl: profile.picture, name },
+          data: {
+            googleId: profile.sub,
+            // A photo and a name that the person set in Settings stay.
+            ...(existing.avatarUrl?.startsWith('data:') ? {} : { avatarUrl: profile.picture }),
+            // Google proves who owns this address. A password set before that proves nothing.
+            ...(existing.googleId ? {} : { passwordHash: null }),
+          },
         })
       : await prisma.user.create({
           data: { googleId: profile.sub, email, name, avatarUrl: profile.picture },
@@ -124,52 +137,59 @@ const credentials = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters.').max(200),
 });
 
-/**
- * Email + password sign-in, with sign-up through the same form (the design has
- * one form for both). An unknown address creates the account; a known address
- * must match its password. Failures use one message so the endpoint does not
- * reveal which addresses are registered.
- */
+const signup = credentials.extend({
+  name: z.string().trim().min(1, 'Enter your name.').max(120),
+});
+
+const attemptLimit = redisRateLimit({
+  bucket: 'login',
+  limit: 10,
+  windowMs: 60_000,
+  subject: (req) => req.ip ?? 'ip',
+});
+
+function readForm<T>(schema: z.ZodType<T>, body: unknown): T {
+  const parsed = schema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Check the form and try again.');
+}
+
+/** One message for an unknown address and a wrong password, so neither is revealed. */
 router.post(
   '/login',
-  redisRateLimit({
-    bucket: 'login',
-    limit: 10,
-    windowMs: 60_000,
-    subject: (req) => req.ip ?? 'ip',
-  }),
+  attemptLimit,
   asyncHandler(async (req, res) => {
-    const parsed = credentials.safeParse(req.body);
-    if (!parsed.success) {
-      throw new HttpError(
-        400,
-        parsed.error.issues[0]?.message ?? 'Enter a valid email and password.',
-      );
+    const { email, password } = readForm(credentials, req.body);
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (user && !user.passwordHash && !user.ownerId) {
+      throw new HttpError(401, 'This account uses Google sign-in. Use "Log In with Google".');
     }
-    const { email, password } = parsed.data;
-    let user = await prisma.user.findUnique({ where: { email } });
-    let created = false;
-    if (!user) {
-      user = await prisma.user.create({
-        data: {
-          email,
-          name: email.split('@')[0]!.replace(/[._-]+/g, ' '),
-          passwordHash: await hashPassword(password),
-        },
-      });
-      created = true;
-    } else if (!user.passwordHash) {
-      // Google-only account: the first password sign-in sets the password only
-      // if the caller proves control through Google, so refuse here.
-      throw new HttpError(401, 'This account uses Google sign-in. Use "Login with Google".');
-    } else if (!(await verifyPassword(password, user.passwordHash))) {
+    if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
       throw new HttpError(401, 'Incorrect email or password.');
     }
-    logger.info({ event: created ? 'auth.signup' : 'auth.login', userId: user.id });
+    logger.info({ event: 'auth.login', userId: user.id });
+    res.cookie('session', await issueSession(user.id), sessionCookieOptions).json({ ok: true });
+  }),
+);
+
+router.post(
+  '/signup',
+  attemptLimit,
+  asyncHandler(async (req, res) => {
+    const { name, email, password } = readForm(signup, req.body);
+    const user = await prisma.user
+      .create({ data: { name, email, passwordHash: await hashPassword(password) } })
+      .catch((error) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new HttpError(409, 'An account with this email exists. Log in instead.');
+        }
+        throw error;
+      });
+    logger.info({ event: 'auth.signup', userId: user.id });
     res
       .cookie('session', await issueSession(user.id), sessionCookieOptions)
-      .status(created ? 201 : 200)
-      .json({ created });
+      .status(201)
+      .json({ ok: true });
   }),
 );
 
@@ -178,17 +198,21 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const user = await prisma.user.findUnique({
-      where: { id: req.userId! },
+      where: { id: req.accountId! },
       select: {
         id: true,
         email: true,
         name: true,
         avatarUrl: true,
-        slackConnection: { select: { teamName: true, channelName: true, connectedAt: true } },
       },
     });
     if (!user) return res.status(401).json({ error: 'User not found' });
-    res.json({ user });
+    // Slack belongs to the active workspace, the profile to the person.
+    const slackConnection = await prisma.slackConnection.findUnique({
+      where: { userId: req.userId! },
+      select: { teamName: true, channelName: true, connectedAt: true },
+    });
+    res.json({ user: { ...user, slackConnection, workspaceId: req.userId } });
   }),
 );
 
@@ -198,6 +222,7 @@ router.post(
     await revokeSession(req.cookies?.session);
     res
       .clearCookie('session', { ...sessionCookieOptions, maxAge: undefined })
+      .clearCookie(WORKSPACE_COOKIE, { ...sessionCookieOptions, maxAge: undefined })
       .status(204)
       .end();
   }),

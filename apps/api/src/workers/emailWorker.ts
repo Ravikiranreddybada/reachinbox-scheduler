@@ -1,9 +1,9 @@
+import type { Email } from '@prisma/client';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { ABANDONED_MESSAGE, claimEmail, isTerminal } from '../domain/delivery.js';
 import { publishEvent } from '../events/publisher.js';
-import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
 import { prisma, redis } from '../lib/infra.js';
 import { keys } from '../lib/keys.js';
 import { logger } from '../lib/logger.js';
@@ -23,9 +23,19 @@ import {
 import { attachmentsForCampaign } from '../services/attachmentCache.js';
 import { notifyQuotaReached } from '../services/notifications.js';
 import { syncEmailsById } from '../services/search.js';
-import { suppressionMessage, suppressRecipient } from '../services/suppressions.js';
+import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/suppressions.js';
+import { emitWebhook, inBackground } from '../services/activity.js';
+import { checkCampaignPolicy, deliveryInclude } from '../services/campaignGate.js';
+import { releaseDaily } from '../services/dailyQuota.js';
+import { buildContent } from '../services/emailContent.js';
+import {
+  advanceSequence,
+  applyBounceProtection,
+  completeIfDone,
+  publishNextStep,
+  stopLeads,
+} from '../services/sequence.js';
 import { transportFor, verifyDefaultTransport } from '../services/transports.js';
-import { unsubscribeUrl } from '../lib/unsubscribe.js';
 
 /**
  * A reserved slot may start this early to absorb timer jitter. It stays well
@@ -65,23 +75,47 @@ async function delayUntil(
  * finds the receipt and finalises the row without sending a second email.
  */
 async function finalizeSent(
-  email: { id: string; userId: string; campaignId: string; scheduledAt: Date },
+  email: Email,
   messageId: string,
   previewUrl: string | false,
   duplicatePrevented = false,
 ): Promise<void> {
   const sentAt = new Date();
-  await prisma.email.update({
-    where: { id: email.id },
-    data: {
-      status: 'SENT',
-      sentAt,
-      // processingStartedAt is kept as the attempt start time for audits; the
-      // lease logic only looks at PROCESSING rows.
-      providerMessageId: messageId,
-      errorMessage: null,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.email.update({
+      where: { id: email.id },
+      data: {
+        status: 'SENT',
+        sentAt,
+        // processingStartedAt is kept as the attempt start time for audits; the
+        // lease logic only looks at PROCESSING rows.
+        providerMessageId: messageId,
+        errorMessage: null,
+      },
+    });
+    await advanceSequence(tx, email, messageId, sentAt);
+    if (email.threadId) {
+      await tx.thread.update({
+        where: { id: email.threadId },
+        data: { lastDirection: 'OUTBOUND', lastMessageAt: sentAt },
+      });
+    }
   });
+  // If this fails, the reconciler queues the follow-up from PostgreSQL.
+  await publishNextStep(email).catch((error) =>
+    logger.warn({ event: 'sequence.publish_failed', emailId: email.id, err: error }),
+  );
+  await completeIfDone(email.campaignId);
+  if (!duplicatePrevented) {
+    inBackground(
+      emitWebhook(email.userId, 'email.sent', {
+        emailId: email.id,
+        campaignId: email.campaignId,
+        recipient: email.recipient,
+      }),
+      'email.sent_event',
+    );
+  }
   increment('emails_sent_total');
   increment('send_lag_ms_sum', Math.max(0, sentAt.getTime() - email.scheduledAt.getTime()));
   increment('send_lag_ms_count');
@@ -108,7 +142,7 @@ export async function processDelivery(
 ): Promise<void> {
   const email = await prisma.email.findUnique({
     where: { id: job.data.emailId },
-    include: { sender: true, campaign: { select: { hourlyLimit: true, body: true } } },
+    include: deliveryInclude,
   });
   if (!email || isTerminal(email.status)) return;
   const body = email.body ?? email.campaign.body ?? '';
@@ -130,6 +164,11 @@ export async function processDelivery(
       where: { id: email.id, status: 'SCHEDULED' },
       data: { status: 'CANCELLED', errorMessage: suppressionMessage(suppressed.reason) },
     });
+    if (email.campaignLeadId) {
+      const status = LEAD_STATUS[suppressed.reason];
+      await stopLeads({ id: email.campaignLeadId }, status, suppressionMessage(suppressed.reason));
+    }
+    await completeIfDone(email.campaignId);
     if (skipped.count) {
       increment('emails_suppressed_total');
       publishEvent(email.userId, {
@@ -145,9 +184,45 @@ export async function processDelivery(
     return;
   }
 
+  // 1c. Campaign rules: pause, stop on reply, send window, daily limits. Checked on
+  // every attempt and before the hourly quota, so a held email never uses quota.
+  let slotAt = job.data.slotAt;
+  const policy = await checkCampaignPolicy(email);
+  if (policy.kind !== 'send') {
+    if (slotAt !== undefined) {
+      await releaseQuota([{ ...email, emailId: email.id }]).catch(() => undefined);
+      await job.updateData({ emailId: email.id });
+    }
+    if (policy.kind === 'hold') return;
+    if (policy.kind === 'defer') {
+      await prisma.email.updateMany({
+        where: { id: email.id, status: 'SCHEDULED' },
+        data: { scheduledAt: policy.at },
+      });
+      return delayUntil(job, token, withJitter(policy.at.getTime(), 30_000));
+    }
+    await prisma.email.updateMany({
+      where: { id: email.id, status: 'SCHEDULED' },
+      data: { status: 'CANCELLED', errorMessage: policy.reason },
+    });
+    await releaseDaily([email.id]);
+    if (policy.leadStatus && email.campaignLeadId) {
+      await stopLeads({ id: email.campaignLeadId }, policy.leadStatus, policy.reason);
+    }
+    await completeIfDone(email.campaignId);
+    publishEvent(email.userId, {
+      type: 'email.status',
+      emailId: email.id,
+      campaignId: email.campaignId,
+      status: 'CANCELLED',
+      at: new Date().toISOString(),
+    });
+    syncSearch(email.id);
+    return;
+  }
+
   // 2. Admission: pacing and hourly quotas, reserved once per send.
   const now = Date.now();
-  let slotAt = job.data.slotAt;
   if (slotAt === undefined) {
     const decision = await reserveSendSlot({
       userId: email.userId,
@@ -200,6 +275,10 @@ export async function processDelivery(
       status: 'FAILED',
       at: new Date().toISOString(),
     });
+    if (email.campaignLeadId) {
+      await stopLeads({ id: email.campaignLeadId }, 'STOPPED', ABANDONED_MESSAGE);
+    }
+    await completeIfDone(email.campaignId);
     syncSearch(email.id);
     logger.error({ event: 'email.abandoned', emailId: email.id, reason: ABANDONED_MESSAGE });
     return;
@@ -213,24 +292,22 @@ export async function processDelivery(
   let info: { messageId: string };
   try {
     const attachments = await attachmentsForCampaign(email.campaignId);
-    const unsubscribe = unsubscribeUrl(email.id);
-    const safeBody = sanitizeEmailHtml(body);
-    info = await transportFor(email.sender).sendMail({
+    const content = buildContent(email, body);
+    const transport = await transportFor(email.sender);
+    info = await transport.sendMail({
       from: {
         name: email.sender.displayName || env.ETHEREAL_FROM_NAME,
         address: email.sender.email,
       },
       to: email.recipient,
       subject: email.subject,
-      html: `${safeBody}<p style="font-size:12px;color:#6b7280"><a href="${unsubscribe}">Unsubscribe</a></p>`,
-      text: `${htmlToText(body)}\n\nUnsubscribe: ${unsubscribe}`,
+      ...content.message,
       attachments,
       messageId: `<${email.id}@reachinbox.local>`,
       headers: {
         'X-ReachInbox-Email-Id': email.id,
         'X-ReachInbox-Campaign-Id': email.campaignId,
-        'List-Unsubscribe': `<${unsubscribe}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        ...content.headers,
       },
     });
   } catch (error) {
@@ -249,6 +326,7 @@ export async function processDelivery(
     // The failed attempt did not send anything, so it gives its quota back.
     // A retry re-reserves with the same email ID, so there is no double charge.
     await releaseQuota([{ ...email, emailId: email.id }]).catch(() => undefined);
+    await releaseDaily([email.id]).catch(() => undefined);
     increment(finalAttempt ? 'emails_failed_total' : 'emails_retried_total');
     publishEvent(email.userId, {
       type: 'email.status',
@@ -259,11 +337,27 @@ export async function processDelivery(
     });
     syncSearch(email.id);
     if (permanent && BOUNCE_CODES.has(code)) {
+      await prisma.email.update({ where: { id: email.id }, data: { bouncedAt: new Date() } });
       // Hard bounce: never mail this address again. Cancels its other pending emails.
       await suppressRecipient(email.userId, email.recipient, 'BOUNCE', message).catch((cause) =>
         logger.warn({ event: 'suppression.bounce_failed', emailId: email.id, err: cause }),
       );
       increment('emails_bounced_total');
+      inBackground(
+        emitWebhook(email.userId, 'email.bounced', {
+          emailId: email.id,
+          campaignId: email.campaignId,
+          recipient: email.recipient,
+        }),
+        'email.bounced_event',
+      );
+      await applyBounceProtection(email.campaignId);
+    }
+    if (finalAttempt) {
+      if (email.campaignLeadId) {
+        await stopLeads({ id: email.campaignLeadId }, 'STOPPED', 'The email could not be sent.');
+      }
+      await completeIfDone(email.campaignId);
     }
     logger.warn({
       event: finalAttempt ? 'email.failed' : 'email.retry',

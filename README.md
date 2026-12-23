@@ -13,7 +13,7 @@ A durable, horizontally scalable email scheduler with a live dashboard.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-source_of_truth-4169E1?logo=postgresql&logoColor=white)
 ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-search-005571?logo=elasticsearch&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-dashboard-000000?logo=nextdotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-100_passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-177_passing-2EA44F)
 ![No cron](https://img.shields.io/badge/cron-none-critical)
 
 [Quick start](#-quick-start) · [Architecture](#-architecture) · [Configuration](#-configuration) · [Trade-offs](#-trade-offs-stated-plainly)
@@ -145,12 +145,25 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Google login, name, email and avatar in the header, logout.
 - Dashboard with Scheduled and Sent lists (loading, empty and error states, search, live updates).
 - Compose: subject, rich-text body, CSV/text lead upload with address count, start time, delay between emails, hourly limit.
-- Slack connect card; email detail page with star, archive, delete and retry.
+- Slack connect card (Settings → Integrations); email detail page with star, archive, delete and retry.
+
+**Outreach app** (more than the brief asks; free, with no plans or credits)
+
+- Campaigns: sequence builder with steps, waits, A/B variants, send days and hours, time zone, daily cap, CC/BCC, tracking and "stop on reply". It uses the same queue, quota and claim path as the scheduler. There is one send path.
+- Leads: CSV import with column mapping, lists, a finder over your own leads, saved searches, export.
+- Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, daily limit, health from real bounces.
+- Onebox: replies from all IMAP mailboxes, folders, tags, reminders, signatures, scheduled replies, keyboard shortcuts.
+- Analytics, notifications, website visitors (only people from a tracked link get a name), inbox placement test with your own mailboxes.
+- Workspaces with members, templates, blocklist, signed webhooks, light and dark theme.
+- AI drafts with Claude when `ANTHROPIC_API_KEY` is set. A person reviews each draft; nothing is sent by AI.
 
 ## 📝 Assumptions and shortcuts
 
 - Local demo only. It runs on localhost with Docker for PostgreSQL, Redis and Elasticsearch.
-- Ethereal is a fake inbox, so no real mail leaves the machine.
+- The shared Ethereal account is a fake inbox. An email account with its own SMTP login sends real mail.
+- Email and password signup does not verify the address, and there is no password reset. Google sign-in proves the address.
+- The Lead Finder searches your own leads. There is no bought contact database.
+- Schedule presets are stored in the browser. Mailboxes connect with an app password, not with OAuth.
 - SMTP cannot be exactly-once; see the trade-offs below.
 - A send request is capped at 5,000 recipients.
 
@@ -219,6 +232,9 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`                                | Google OAuth web client (callback `http://localhost:4000/auth/google/callback`)                                               |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`                                   | Slack app with the `incoming-webhook` scope                                                                                   |
 | `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`                           | SMTP; the worker verifies them at startup and refuses to start if they are wrong                                              |
+| `IMAP_POLL_INTERVAL_MS`                                                                          | How often IMAP mailboxes are read (default 60000)                                                                             |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                                           | Optional AI drafts; off when empty                                                                                            |
+| `ALLOW_PRIVATE_HOSTS`                                                                            | Webhooks and mail servers on private addresses (default `false`)                                                              |
 | `DELIVERY_TRANSPORT`                                                                             | `smtp` (default) or `stream` (in-process stub for load tests)                                                                 |
 | `WORKER_CONCURRENCY`                                                                             | Jobs in flight per worker process (1–100)                                                                                     |
 | `MIN_SEND_INTERVAL_MS`                                                                           | Minimum time between two sends **from the same sender**, across all workers (default 2000)                                    |

@@ -6,6 +6,8 @@ import { emailQueue, searchSyncQueue } from './queues/emailQueue.js';
 import { ensureQuotaState } from './services/quotaRecovery.js';
 import { reconcileOnce, startReconcileLoop } from './services/recovery.js';
 import { ensureSearchIndex } from './services/search.js';
+import { createWebhookWorker, webhookQueue } from './services/activity.js';
+import { startInboxLoop } from './services/imapSync.js';
 import { closeTransports } from './services/transports.js';
 import {
   createDeliveryWorker,
@@ -16,14 +18,22 @@ import {
 const delivery = createDeliveryWorker();
 const searchSync = env.SEARCH_ENABLED ? createSearchSyncWorker() : null;
 
+const webhooks = createWebhookWorker();
+
 const stopReconcileLoop = startReconcileLoop();
+const stopInboxLoop = startInboxLoop();
 
 const shutdown = installShutdown([
   { name: 'reconcile-loop', close: async () => stopReconcileLoop() },
+  { name: 'inbox-loop', close: async () => stopInboxLoop() },
+  { name: 'webhook-worker', close: () => webhooks.close() },
   // Worker.close() waits for in-flight jobs, so no send is cut off mid-way.
   { name: 'delivery-worker', close: () => delivery.close() },
   { name: 'search-worker', close: async () => void (await searchSync?.close()) },
-  { name: 'queues', close: () => Promise.all([emailQueue.close(), searchSyncQueue.close()]) },
+  {
+    name: 'queues',
+    close: () => Promise.all([emailQueue.close(), searchSyncQueue.close(), webhookQueue.close()]),
+  },
   { name: 'smtp', close: async () => closeTransports() },
   { name: 'postgres', close: () => prisma.$disconnect() },
   { name: 'redis', close: () => redis.quit() },
@@ -45,6 +55,7 @@ async function start() {
   await ensureQuotaState();
   const recovery = await reconcileOnce();
   void delivery.run();
+  void webhooks.run();
   if (searchSync) void searchSync.run();
   logger.info({
     event: 'worker.started',

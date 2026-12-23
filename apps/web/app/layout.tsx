@@ -1,19 +1,28 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Manrope } from 'next/font/google';
+import { Providers } from '@/components/Providers';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'ONB · Email scheduler',
-  description: 'Schedule and send outbound email with pacing and hourly limits.',
+  title: { default: 'ONB · Email outreach', template: '%s · ONB' },
+  description: 'Free email outreach: campaigns, follow-ups, replies and analytics in one place.',
 };
-export const viewport: Viewport = { themeColor: '#ffffff' };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+  ],
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body>{children}</body>
+    // next-themes writes the class before React starts, so the server value differs.
+    <html lang="en" className={manrope.variable} suppressHydrationWarning>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

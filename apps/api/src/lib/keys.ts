@@ -23,6 +23,9 @@ export const keys = {
   senderPace: (userId: string, senderId: string) => `ri:pace:${tag(userId)}:sender:${senderId}`,
   senderLastStart: (userId: string, senderId: string) =>
     `ri:pace:${tag(userId)}:sender:${senderId}:started`,
+  campaignGap: (userId: string, campaignId: string, senderId: string) =>
+    `ri:gap:${tag(userId)}:${campaignId}:${senderId}`,
+  campaignGapSlot: (userId: string, emailId: string) => `ri:gap:${tag(userId)}:slot:${emailId}`,
   deliveryReceipt: (emailId: string) => `ri:receipt:${emailId}`,
   quotaAlert: (userId: string, scope: string, subject: string, window: number) =>
     `ri:alert:${tag(userId)}:${scope}:${subject}:${window}`,

@@ -1,0 +1,316 @@
+'use client';
+import { BarChart3, Mail, Send, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { type ReactNode, useEffect, useState } from 'react';
+import { cn } from '@/lib/cn';
+import type { List, Options, Sender } from '@/lib/models';
+import { useApi } from '@/lib/query';
+import { TagInput } from '../ui/TagInput';
+import { Picker } from '../ui/overlay';
+import { Badge, buttonClass, Card, Checkbox, Input, SearchInput, Switch } from '../ui/primitives';
+
+const SECTIONS = [
+  { id: 'email', label: 'Email Settings', Icon: Mail },
+  { id: 'rules', label: 'Sending Rules', Icon: Send },
+  { id: 'tracking', label: 'Tracking', Icon: BarChart3 },
+  { id: 'deliverability', label: 'Deliverability Settings', Icon: ShieldCheck },
+  { id: 'additional', label: 'Additional Settings', Icon: SlidersHorizontal },
+] as const;
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+function Section({ id, children }: { id: SectionId; children: ReactNode }) {
+  const { label, Icon } = SECTIONS.find((section) => section.id === id)!;
+  return (
+    <Card id={`options-${id}`} data-section={id} className="scroll-mt-20 overflow-hidden">
+      <h3 className="flex items-center gap-2 bg-panel px-5 py-4 text-base font-semibold">
+        <Icon size={16} aria-hidden /> {label}
+      </h3>
+      <div className="divide-y divide-line/40 px-5">{children}</div>
+    </Card>
+  );
+}
+
+const Row = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
+  <div className="flex flex-wrap items-center justify-between gap-4 py-5">
+    <div className="max-w-md min-w-0 flex-1 basis-60">
+      <h4 className="font-semibold">{title}</h4>
+      <p className="mt-0.5 text-xs text-neutral-600">{text}</p>
+    </div>
+    {children}
+  </div>
+);
+
+function Senders({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [search, setSearch] = useState('');
+  const senders = useApi<List<Sender>>('/senders').data?.items ?? [];
+  const shown = senders.filter((sender) => sender.email.includes(search.trim().toLowerCase()));
+  if (!senders.length) {
+    return (
+      <div className="py-6 text-center">
+        <p className="mb-3 text-neutral-600">Connect an email account first.</p>
+        <Link href="/email-accounts" className={buttonClass()}>
+          Connect Account
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="py-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="font-semibold">Email Accounts</h4>
+          <p className="text-xs text-neutral-600">
+            {value.length} selected. Each lead gets all emails from one account.
+          </p>
+        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search accounts"
+          shortcut={null}
+        />
+      </div>
+      <ul className="max-h-64 space-y-1 overflow-y-auto">
+        {shown.map((sender) => (
+          <li key={sender.id}>
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-panel">
+              <Checkbox
+                label={sender.email}
+                checked={value.includes(sender.id)}
+                onChange={(on) =>
+                  onChange(on ? [...value, sender.id] : value.filter((id) => id !== sender.id))
+                }
+              />
+              <span className="min-w-0 flex-1 truncate">{sender.email}</span>
+              {!sender.active && <Badge tone="warning">Paused</Badge>}
+              <span className="text-xs text-neutral-500">
+                {sender.dailyLimit ? `${sender.dailyLimit} per day` : 'No daily limit'}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const NumberInput = ({
+  label,
+  value,
+  onChange,
+  min = 1,
+  max,
+  placeholder,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  min?: number;
+  max: number;
+  placeholder?: string;
+}) => (
+  <Input
+    type="number"
+    aria-label={label}
+    className="w-28"
+    min={min}
+    max={max}
+    placeholder={placeholder}
+    value={value ?? ''}
+    onChange={({ target }) =>
+      onChange(target.value === '' ? null : Math.min(max, Math.max(min, Number(target.value))))
+    }
+  />
+);
+
+export function OptionsStep({
+  value,
+  onChange,
+  senderIds,
+  onSenders,
+  tags,
+  onTags,
+}: {
+  value: Options;
+  onChange: (value: Options) => void;
+  senderIds: string[];
+  onSenders: (ids: string[]) => void;
+  tags: string[];
+  onTags: (tags: string[]) => void;
+}) {
+  const [active, setActive] = useState<SectionId>('email');
+  const set = (change: Partial<Options>) => onChange({ ...value, ...change });
+  const toggle = (field: keyof Options, label: string) => (
+    <Switch
+      label={label}
+      checked={value[field] === true}
+      onChange={(checked) => set({ [field]: checked })}
+    />
+  );
+  // The menu follows the section that is on screen.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const seen = entries.find((entry) => entry.isIntersecting);
+        if (seen) setActive((seen.target as HTMLElement).dataset.section as SectionId);
+      },
+      { rootMargin: '-15% 0px -70% 0px' },
+    );
+    document.querySelectorAll('[data-section]').forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[13rem_1fr]">
+      <nav aria-label="Options" className="hidden lg:block">
+        <ul className="sticky top-20 space-y-1">
+          {SECTIONS.map(({ id, label, Icon }) => (
+            <li key={id}>
+              <button
+                type="button"
+                aria-current={active === id}
+                onClick={() =>
+                  document.getElementById(`options-${id}`)?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-neutral-600 transition-colors hover:text-ink',
+                  active === id && 'bg-panel text-ink',
+                )}
+              >
+                <Icon size={14} aria-hidden /> {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="space-y-6">
+        <Section id="email">
+          <Senders value={senderIds} onChange={onSenders} />
+        </Section>
+        <Section id="rules">
+          <Row title="Stop on Reply" text="Send no more emails to a lead who answers.">
+            {toggle('stopOnReply', 'Stop on reply')}
+          </Row>
+          <Row
+            title="Stop on Domain Reply"
+            text="When one person answers, stop for the whole company."
+          >
+            {toggle('stopOnDomainReply', 'Stop on domain reply')}
+          </Row>
+          <Row
+            title="Bounce Protection"
+            text="Pause the campaign when too many emails bounce. The check starts after 50 emails."
+          >
+            <div className="flex items-center gap-3">
+              {value.bounceProtection && (
+                <>
+                  <NumberInput
+                    label="Bounce limit in percent"
+                    value={value.bounceThreshold}
+                    max={50}
+                    onChange={(bounceThreshold) => set({ bounceThreshold: bounceThreshold ?? 5 })}
+                  />
+                  %
+                </>
+              )}
+              {toggle('bounceProtection', 'Bounce protection')}
+            </div>
+          </Row>
+          <Row title="Daily Limit" text="The most emails this campaign sends in one day.">
+            <NumberInput
+              label="Daily limit"
+              value={value.dailyLimit}
+              max={10_000}
+              onChange={(dailyLimit) => set({ dailyLimit: dailyLimit ?? 200 })}
+            />
+          </Row>
+          <Row title="Max New Leads Per Day" text="Leave this empty for no separate limit.">
+            <NumberInput
+              label="Max new leads per day"
+              value={value.maxNewLeadsPerDay}
+              max={10_000}
+              placeholder="No limit"
+              onChange={(maxNewLeadsPerDay) => set({ maxNewLeadsPerDay })}
+            />
+          </Row>
+          <Row
+            title="Auto-Optimize A/Z Tests"
+            text="Use the best version more often. This changes follow-up steps only, because the first emails are planned at launch."
+          >
+            <Picker
+              label="Auto-optimize"
+              value={value.autoOptimize}
+              onChange={(autoOptimize) => set({ autoOptimize })}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'reply', label: 'By reply rate' },
+                { value: 'open', label: 'By open rate' },
+                { value: 'click', label: 'By click rate' },
+              ]}
+            />
+          </Row>
+          <Row
+            title="Unsubscribe Link"
+            text="Add a link at the end of each email. A person who uses it gets no more emails from any campaign."
+          >
+            {toggle('unsubscribeLink', 'Unsubscribe link')}
+          </Row>
+        </Section>
+        <Section id="tracking">
+          <Row
+            title="Open Tracking"
+            text="Add a small image to count opens. Some mail apps load it alone."
+          >
+            {toggle('openTracking', 'Open tracking')}
+          </Row>
+          <Row title="Link Tracking" text="Send links through this app to count clicks.">
+            {toggle('linkTracking', 'Link tracking')}
+          </Row>
+        </Section>
+        <Section id="deliverability">
+          <Row
+            title="Text Only"
+            text="Send without HTML. Opens and clicks are not counted for these emails."
+          >
+            <Picker
+              label="Text only"
+              value={value.textOnly}
+              onChange={(textOnly) => set({ textOnly })}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'first', label: 'First email only' },
+                { value: 'all', label: 'All emails' },
+              ]}
+            />
+          </Row>
+        </Section>
+        <Section id="additional">
+          <Row title="Prospect Value" text="What one opportunity is worth. Analytics uses it.">
+            <NumberInput
+              label="Prospect value"
+              value={value.prospectValue}
+              min={0}
+              max={10_000_000}
+              onChange={(prospectValue) => set({ prospectValue: prospectValue ?? 0 })}
+            />
+          </Row>
+          <Row title="Tags" text="Group campaigns. Press Enter after each tag.">
+            <TagInput label="Tags" value={tags} onChange={onTags} max={10} />
+          </Row>
+          <Row title="CC" text="These addresses get a copy of each email.">
+            <TagInput label="CC" email value={value.cc} onChange={(cc) => set({ cc })} max={10} />
+          </Row>
+          <Row title="BCC" text="These addresses get a hidden copy of each email.">
+            <TagInput
+              label="BCC"
+              email
+              value={value.bcc}
+              onChange={(bcc) => set({ bcc })}
+              max={10}
+            />
+          </Row>
+        </Section>
+      </div>
+    </div>
+  );
+}

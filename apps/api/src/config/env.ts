@@ -97,6 +97,13 @@ const schema = z
     RUN_WORKER: boolFlag(false),
     /** When false, nothing is indexed or searched and no Elasticsearch is needed. */
     SEARCH_ENABLED: boolFlag(true),
+    /** How often connected mailboxes are checked for replies. */
+    IMAP_POLL_INTERVAL_MS: z.coerce.number().int().min(15_000).default(60_000),
+    /** Lets webhooks and mail servers use localhost or a private network. Off by default. */
+    ALLOW_PRIVATE_HOSTS: boolFlag(false),
+    /** Optional. AI writing and reply drafts are off without it. */
+    ANTHROPIC_API_KEY: optionalString,
+    ANTHROPIC_MODEL: z.string().default('claude-opus-5-6'),
     SLACK_CLIENT_ID: optionalString,
     SLACK_CLIENT_SECRET: optionalString,
     SLACK_REDIRECT_URI: optionalString,

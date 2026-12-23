@@ -2,14 +2,34 @@ import { createHash } from 'node:crypto';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
 import { decryptSecret } from '../lib/crypto.js';
+import { resolvePublicHost } from '../lib/safeHttp.js';
 
 export interface SenderCredentials {
   id: string;
   smtpUser: string | null;
   smtpPassword: string | null;
+  smtpHost?: string | null;
+  smtpPort?: number | null;
+}
+
+/** A mail server chosen by the user. Without one, the default host is used. */
+export interface SmtpServer {
+  host: string;
+  port: number;
 }
 
 const MAX_SENDER_TRANSPORTS = 50;
+
+async function serverOptions(server?: SmtpServer) {
+  if (!server || server.host === env.ETHEREAL_HOST) return {};
+  return {
+    // Connect to the checked address, but verify the certificate against the real name.
+    host: await resolvePublicHost(server.host),
+    port: server.port,
+    secure: server.port === 465,
+    tls: { servername: server.host },
+  };
+}
 
 function smtpOptions(auth?: { user: string; pass: string }, maxConnections = 10) {
   return {
@@ -47,16 +67,23 @@ const senderTransports = new Map<string, Transporter>();
  * account. Pools are cached by credentials, so a changed password is picked up
  * on the next send, and at most 50 pools stay open.
  */
-export function transportFor(sender: SenderCredentials): Transporter {
+export async function transportFor(sender: SenderCredentials): Promise<Transporter> {
   if (env.DELIVERY_TRANSPORT === 'stream' || !sender.smtpUser || !sender.smtpPassword) {
     return defaultTransport;
   }
-  const cacheKey = `${sender.id}:${sender.smtpUser}:${createHash('sha256').update(sender.smtpPassword).digest('hex').slice(0, 16)}`;
+  const server = sender.smtpHost
+    ? { host: sender.smtpHost, port: sender.smtpPort ?? 587 }
+    : undefined;
+  const cacheKey = `${sender.id}:${server?.host ?? ''}:${server?.port ?? ''}:${sender.smtpUser}:${createHash('sha256').update(sender.smtpPassword).digest('hex').slice(0, 16)}`;
   const cached = senderTransports.get(cacheKey);
   if (cached) return cached;
-  const transport = nodemailer.createTransport(
-    smtpOptions({ user: sender.smtpUser, pass: decryptSecret(sender.smtpPassword) }, 2),
-  );
+  const custom = await serverOptions(server);
+  const raced = senderTransports.get(cacheKey);
+  if (raced) return raced;
+  const transport = nodemailer.createTransport({
+    ...smtpOptions({ user: sender.smtpUser, pass: decryptSecret(sender.smtpPassword) }, 2),
+    ...custom,
+  });
   senderTransports.set(cacheKey, transport);
   if (senderTransports.size > MAX_SENDER_TRANSPORTS) {
     const oldest = senderTransports.keys().next().value;
@@ -79,9 +106,17 @@ export async function verifyDefaultTransport(): Promise<void> {
 }
 
 /** Checks a login against the SMTP server without caching it. */
-export async function verifySmtpLogin(user: string, pass: string): Promise<void> {
+export async function verifySmtpLogin(
+  user: string,
+  pass: string,
+  server?: SmtpServer,
+): Promise<void> {
   if (env.DELIVERY_TRANSPORT === 'stream') return;
-  const probe = nodemailer.createTransport({ ...smtpOptions({ user, pass }, 1), pool: false });
+  const probe = nodemailer.createTransport({
+    ...smtpOptions({ user, pass }, 1),
+    ...(await serverOptions(server)),
+    pool: false,
+  });
   try {
     await probe.verify();
   } finally {

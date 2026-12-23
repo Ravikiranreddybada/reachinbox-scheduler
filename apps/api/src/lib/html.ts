@@ -24,6 +24,7 @@ const ALLOWED_TAGS = [
   'h2',
   'h3',
   'hr',
+  'img',
 ];
 
 /** Strips scripts, handlers, and unsafe URLs from user-authored email HTML. */
@@ -33,6 +34,7 @@ export function sanitizeEmailHtml(html: string): string {
     allowedAttributes: {
       a: ['href', 'target', 'rel'],
       font: ['size'],
+      img: ['src', 'alt', 'width', 'height'],
       '*': ['style'],
     },
     allowedStyles: {
