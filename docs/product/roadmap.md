@@ -33,7 +33,7 @@ Many tools already offer AI writing and an inbox, so those alone do not set SupM
 - **Test email** (C30): send step 1 to yourself with a sample lead's variables filled in.
 - **Workspace roles** (E16): Owner, Admin, Member, Viewer. Viewers cannot send or change settings, and the API enforces it.
 - **Audit log**: who changed campaigns, mailboxes, members, keys and settings, and when.
-- Fix the default AI model ID in `config/env.ts`.
+- [x] Fix the default AI model ID in `config/env.ts` (now `claude-opus-5-5`). Done 24 Dec 2026.
 
 Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` on every write route (tested), and the test email arrives with variables filled.
 
