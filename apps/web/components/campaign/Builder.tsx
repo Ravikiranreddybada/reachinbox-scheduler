@@ -218,6 +218,17 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     },
     { success: 'Campaign launched.', onSuccess: () => router.push('/campaigns') },
   );
+  const test = useAction(
+    async () => {
+      if (!locked) await store();
+      return send<{ to: string; lead: { email: string } }>(
+        'POST',
+        `/campaigns/${campaign.id}/test`,
+        {},
+      );
+    },
+    { success: (out) => `Test sent to ${out.to}, filled in with ${out.lead.email}.` },
+  );
   const pause = useAction(() => send('POST', `/campaigns/${campaign.id}/pause`), {
     success: 'Campaign paused.',
   });
@@ -337,6 +348,8 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
                 senders={draft.senderIds.length}
                 problems={problems}
                 onEdit={go}
+                onTest={() => test.mutate()}
+                testing={test.isPending}
               />
             )}
           </motion.div>

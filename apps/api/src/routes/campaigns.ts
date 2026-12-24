@@ -12,14 +12,16 @@ import { publishEvent } from '../events/publisher.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
+import { renderBody, renderSubject } from '../domain/personalize.js';
 import { sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { increment } from '../observability/metrics.js';
-import { emailQueue, enqueueSearchSync } from '../queues/emailQueue.js';
+import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { campaignDefaults } from '../services/accountSettings.js';
 import { campaignStats, variantStatsFor } from '../services/analytics.js';
 import { releaseQuota } from '../services/deliveryGate.js';
+import { systemCampaign } from '../services/inbox.js';
 import { importLeads, MAX_IMPORT } from '../services/leads.js';
 import {
   activateCampaign,
@@ -514,6 +516,105 @@ router.post(
       await publishScheduled(id);
     }
     res.json({ id, status: 'ACTIVE' });
+  }),
+);
+
+const testSchema = z.object({
+  /** Your own address (the default) or one of the workspace's mailboxes. */
+  to: z.string().trim().toLowerCase().email().optional(),
+  /** A lead of this campaign whose values fill the variables. Defaults to the first one. */
+  leadId: z.string().cuid().optional(),
+  /** A mailbox of this campaign. Defaults to the first active one. */
+  senderId: z.string().cuid().optional(),
+  /** The variant of step 1. Defaults to the first enabled one. */
+  variantId: z.string().cuid().optional(),
+});
+
+/**
+ * Sends step 1 to yourself, with a real lead's values filled in. It goes the one
+ * normal way (an Email row through processDelivery), so suppression, quotas and
+ * the mailbox all apply, but it lives in a hidden test campaign: it changes no
+ * lead, no sequence and no campaign numbers. Tracking and the unsubscribe link
+ * are left out, because the person is writing to themselves.
+ */
+router.post(
+  '/:id/test',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const userId = req.userId!;
+    await ownedSequence(id, userId);
+    const input = testSchema.parse(req.body ?? {});
+    const [step, campaignLead, link, account] = await Promise.all([
+      prisma.sequenceStep.findFirst({
+        where: { campaignId: id },
+        orderBy: { position: 'asc' },
+        include: { variants: { where: { enabled: true }, orderBy: { position: 'asc' } } },
+      }),
+      prisma.campaignLead.findFirst({
+        where: { campaignId: id, ...(input.leadId ? { leadId: input.leadId } : {}) },
+        orderBy: { createdAt: 'asc' },
+        include: { lead: true },
+      }),
+      prisma.campaignSender.findFirst({
+        where: {
+          campaignId: id,
+          sender: { active: true, ...(input.senderId ? { id: input.senderId } : {}) },
+        },
+        include: { sender: true },
+      }),
+      prisma.user.findUniqueOrThrow({ where: { id: req.accountId! }, select: { email: true } }),
+    ]);
+    const variant = input.variantId
+      ? step?.variants.find((item) => item.id === input.variantId)
+      : step?.variants[0];
+    if (!step || !variant) throw new HttpError(422, 'Write step 1 first.', 'NO_STEP');
+    if (!campaignLead) {
+      throw new HttpError(
+        422,
+        'Add a lead first, so its values can fill the variables.',
+        'NO_LEAD',
+      );
+    }
+    if (!link) throw new HttpError(422, 'Choose an active mailbox for this campaign.', 'NO_SENDER');
+
+    const to = input.to ?? account.email;
+    // "Yourself" means your own address or one of this workspace's mailboxes.
+    if (
+      to !== account.email.toLowerCase() &&
+      !(await prisma.sender.count({ where: { userId, email: to } }))
+    ) {
+      throw new HttpError(
+        422,
+        'Send a test to your own address or to one of your mailboxes.',
+        'TEST_RECIPIENT',
+      );
+    }
+    const lead = campaignLead.lead;
+    const seed = `test:${randomUUID()}`;
+    const subject = renderSubject(variant.subject, lead, seed) || '(no subject)';
+    const testCampaign = await systemCampaign(userId, 'TEST');
+    const email = await prisma.email.create({
+      data: {
+        userId,
+        senderId: link.sender.id,
+        campaignId: testCampaign.id,
+        variantId: variant.id,
+        recipient: to,
+        subject: `[Test] ${subject}`.slice(0, 998),
+        body: sanitizeEmailHtml(renderBody(variant.body, lead, seed)),
+        scheduledAt: new Date(),
+        idempotencyKey: seed,
+      },
+      select: { id: true, recipient: true, subject: true, scheduledAt: true },
+    });
+    await enqueueDeliveries([email]);
+    res.status(202).json({
+      id: email.id,
+      to: email.recipient,
+      from: link.sender.email,
+      subject: email.subject,
+      lead: { id: lead.id, email: lead.email },
+    });
   }),
 );
 

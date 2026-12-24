@@ -51,20 +51,31 @@ model User {
   blockedDomains    BlockedDomain[]
   scheduleTemplates ScheduleTemplate[]
   apiKeys           ApiKey[]
+  auditLogs         AuditLog[]         @relation("AuditWorkspace")
+  auditActions      AuditLog[]         @relation("AuditActor")
 
   @@index([ownerId])
 }
 
 model WorkspaceMember {
-  id          String   @id @default(cuid())
+  id          String     @id @default(cuid())
   workspaceId String
-  workspace   User     @relation("Workspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace   User       @relation("Workspace", fields: [workspaceId], references: [id], onDelete: Cascade)
   userId      String
-  user        User     @relation("Member", fields: [userId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  user        User       @relation("Member", fields: [userId], references: [id], onDelete: Cascade)
+  /// The owner has no row: ownership comes from User.ownerId.
+  role        MemberRole @default(MEMBER)
+  createdAt   DateTime   @default(now())
 
   @@unique([workspaceId, userId])
   @@index([userId])
+}
+
+/// What a member may do in a workspace. See lib/roles.ts for the rules.
+enum MemberRole {
+  ADMIN
+  MEMBER
+  VIEWER
 }
 
 enum SuppressionReason {
@@ -90,6 +101,8 @@ enum CampaignKind {
   REPLY
   PLACEMENT
   SYSTEM
+  /// Hidden. Carries test sends of a campaign step to the person themselves.
+  TEST
 }
 
 enum CampaignLeadStatus {
@@ -687,4 +700,22 @@ model SlackConnection {
   /// AES-256-GCM ciphertext (enc:v1:...).
   accessToken String?
   connectedAt DateTime @default(now())
+}
+
+/// Who changed what in a workspace. Written by services/audit.ts. Holds no secrets.
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   User     @relation("AuditWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The signed-in person. Null once that account is deleted.
+  actorId     String?
+  actor       User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  /// True when an API key made the change.
+  viaApiKey   Boolean  @default(false)
+  action      String
+  targetId    String?
+  details     Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
 }

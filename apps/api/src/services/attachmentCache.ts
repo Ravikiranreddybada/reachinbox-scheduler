@@ -42,15 +42,18 @@ export async function attachmentsForEmail(email: {
   variantId: string | null;
   campaign: { kind: CampaignKind };
 }): Promise<LoadedAttachment[]> {
-  if (email.campaign.kind !== 'SEQUENCE') return attachmentsForCampaign(email.campaignId);
+  const { kind } = email.campaign;
+  if (kind !== 'SEQUENCE' && kind !== 'TEST') return attachmentsForCampaign(email.campaignId);
   if (!email.variantId) return [];
   const variant = await prisma.stepVariant.findUnique({
     where: { id: email.variantId },
-    select: { attachmentIds: true },
+    select: { attachmentIds: true, step: { select: { campaignId: true } } },
   });
   const ids = [...(variant?.attachmentIds ?? [])].sort();
+  // A test send lives in its own hidden campaign; the files belong to the real one.
+  const owner = kind === 'TEST' ? variant?.step.campaignId : email.campaignId;
   // The IDs are the key, so an edited step never gets old files.
-  return ids.length ? load(ids.join(','), { id: { in: ids }, campaignId: email.campaignId }) : [];
+  return ids.length && owner ? load(ids.join(','), { id: { in: ids }, campaignId: owner }) : [];
 }
 
 async function load(key: string, where: Prisma.AttachmentWhereInput): Promise<LoadedAttachment[]> {

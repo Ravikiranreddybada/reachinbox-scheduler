@@ -7,6 +7,7 @@ import { requireAuth, sessionCookieOptions } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
+import { atLeast, ROLE_DENIED } from '../lib/roles.js';
 import {
   finishMicrosoftLogin,
   MICROSOFT_HOSTS,
@@ -23,6 +24,11 @@ const back = (params: Record<string, string>) =>
   `${env.WEB_ORIGIN}/email-accounts?${new URLSearchParams(params)}`;
 
 router.use(requireAuth);
+// Connecting a mailbox changes the workspace, so a viewer may not start or finish it.
+router.use((req, res, next) => {
+  if (atLeast(req.role!, 'MEMBER')) return next();
+  res.redirect(back({ connect_error: ROLE_DENIED }));
+});
 
 router.get(
   '/',

@@ -2,11 +2,57 @@
 import { Ellipsis, Plus, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { ago } from '@/lib/dates';
-import type { Workspace } from '@/lib/models';
+import type { MemberRole, Workspace, WorkspaceRole } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { Load } from '../ui/feedback';
 import { Menu, Modal } from '../ui/overlay';
-import { Badge, Button, Field, IconButton, Input, SearchInput } from '../ui/primitives';
+import {
+  Badge,
+  Button,
+  Field,
+  IconButton,
+  Input,
+  NativeSelect,
+  SearchInput,
+} from '../ui/primitives';
+
+export const ROLE_LABELS: Record<WorkspaceRole, string> = {
+  OWNER: 'Owner',
+  ADMIN: 'Admin',
+  MEMBER: 'Member',
+  VIEWER: 'Viewer',
+};
+const ROLE_HELP: Record<MemberRole, string> = {
+  ADMIN: 'Everything, and adds or removes members.',
+  MEMBER: 'Campaigns, leads, mailboxes and replies. Not keys, webhooks or members.',
+  VIEWER: 'Reads only. Cannot send or change anything.',
+};
+const MEMBER_ROLES: MemberRole[] = ['ADMIN', 'MEMBER', 'VIEWER'];
+
+function RoleSelect({
+  value,
+  onChange,
+  label,
+}: {
+  value: MemberRole;
+  onChange: (role: MemberRole) => void;
+  label: string;
+}) {
+  return (
+    <NativeSelect
+      aria-label={label}
+      className="w-32 shrink-0"
+      value={value}
+      onChange={(event) => onChange(event.target.value as MemberRole)}
+    >
+      {MEMBER_ROLES.map((role) => (
+        <option key={role} value={role}>
+          {ROLE_LABELS[role]}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
 
 function NameForm({ workspace, onClose }: { workspace?: Workspace; onClose: () => void }) {
   const [name, setName] = useState(workspace?.name ?? '');
@@ -51,11 +97,16 @@ function NameForm({ workspace, onClose }: { workspace?: Workspace; onClose: () =
 
 function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => void }) {
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState<MemberRole>('MEMBER');
   const path = `/workspaces/${workspace.id}/members`;
-  const add = useAction(() => send('POST', path, { email: email.trim() }), {
+  const add = useAction(() => send('POST', path, { email: email.trim(), role }), {
     success: 'Member added.',
     onSuccess: () => setEmail(''),
   });
+  const change = useAction(
+    ({ id, role }: { id: string; role: MemberRole }) => send('PATCH', `${path}/${id}`, { role }),
+    { success: 'Role changed.' },
+  );
   const remove = useAction((id: string) => send('DELETE', `${path}/${id}`), {
     success: 'Member removed.',
   });
@@ -68,16 +119,17 @@ function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => 
       open
       onClose={onClose}
       title="Manage Members"
-      description={`${workspace.name}. A member can see and change everything in it.`}
+      description={`${workspace.name}. ${ROLE_LABELS[role]}: ${ROLE_HELP[role]}`}
     >
       <form onSubmit={submit} className="mb-4 flex gap-2">
         <Input
           type="email"
           aria-label="Email of the member"
-          placeholder="Email of a person with an account here"
+          placeholder="Their SupMail email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
+        <RoleSelect label="Role of the new member" value={role} onChange={setRole} />
         <Button type="submit" size="lg" busy={add.isPending} disabled={!email.trim()}>
           Add
         </Button>
@@ -89,9 +141,16 @@ function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => 
               <b className="block truncate font-semibold">{member.name}</b>
               <span className="block truncate text-xs text-neutral-600">{member.email}</span>
             </span>
-            <IconButton label={`Remove ${member.email}`} onClick={() => remove.mutate(member.id)}>
-              <X size={15} />
-            </IconButton>
+            <span className="flex shrink-0 items-center gap-1">
+              <RoleSelect
+                label={`Role of ${member.email}`}
+                value={member.role}
+                onChange={(next) => change.mutate({ id: member.id, role: next })}
+              />
+              <IconButton label={`Remove ${member.email}`} onClick={() => remove.mutate(member.id)}>
+                <X size={15} />
+              </IconButton>
+            </span>
           </li>
         ))}
         {!workspace.members.length && (
@@ -109,6 +168,12 @@ export function Workspaces() {
   const [search, setSearch] = useState('');
   const [naming, setNaming] = useState<{ workspace?: Workspace } | null>(null);
   const [managing, setManaging] = useState<string | null>(null);
+  const leave = useAction(
+    ({ workspace, me }: { workspace: string; me: string }) =>
+      send('DELETE', `/workspaces/${workspace}/members/${me}`),
+    { success: 'You left the workspace.' },
+  );
+  const account = useApi<{ id: string }>('/account');
   return (
     <Load query={query}>
       {({ activeId, items }) => {
@@ -150,10 +215,10 @@ export function Workspaces() {
                           </span>
                         </td>
                         <td className="pr-4 tabular-nums">{item.members.length + 1}</td>
-                        <td className="pr-4">{item.owned ? 'Owner' : 'Member'}</td>
+                        <td className="pr-4">{ROLE_LABELS[item.role]}</td>
                         <td className="pr-4">{ago(item.createdAt)}</td>
                         <td>
-                          {item.owned && !item.personal && (
+                          {!item.personal && (
                             <Menu
                               trigger={
                                 <IconButton label={`Actions for ${item.name}`}>
@@ -161,14 +226,35 @@ export function Workspaces() {
                                 </IconButton>
                               }
                               items={[
-                                {
-                                  label: 'Rename',
-                                  onSelect: () => setNaming({ workspace: item }),
-                                },
-                                {
-                                  label: 'Manage Members',
-                                  onSelect: () => setManaging(item.id),
-                                },
+                                ...(item.owned
+                                  ? [
+                                      {
+                                        label: 'Rename',
+                                        onSelect: () => setNaming({ workspace: item }),
+                                      },
+                                    ]
+                                  : []),
+                                ...(item.role === 'OWNER' || item.role === 'ADMIN'
+                                  ? [
+                                      {
+                                        label: 'Manage Members',
+                                        onSelect: () => setManaging(item.id),
+                                      },
+                                    ]
+                                  : []),
+                                ...(!item.owned && account.data
+                                  ? [
+                                      {
+                                        label: 'Leave Workspace',
+                                        danger: true,
+                                        onSelect: () =>
+                                          leave.mutate({
+                                            workspace: item.id,
+                                            me: account.data!.id,
+                                          }),
+                                      },
+                                    ]
+                                  : []),
                               ]}
                             />
                           )}

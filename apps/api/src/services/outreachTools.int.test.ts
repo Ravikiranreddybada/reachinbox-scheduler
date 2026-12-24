@@ -432,3 +432,33 @@ describe('accounts and schedules', () => {
     expect(items[0].schedule).not.toHaveProperty('startsAt');
   });
 });
+
+describe('test email', () => {
+  it('sends step 1 to yourself with a lead filled in, and changes no campaign data', async () => {
+    const { user, campaign } = await createSequence(1);
+    const call = await signedIn(origin, user.id);
+
+    const stranger = await call('POST', `/campaigns/${campaign.id}/test`, {
+      to: 'someone@else.example',
+    });
+    expect(stranger.status).toBe(422);
+
+    const sent = await call('POST', `/campaigns/${campaign.id}/test`, {});
+    expect(sent.status).toBe(202);
+    expect(sent.body).toMatchObject({ to: user.email, subject: '[Test] Hi Lead0' });
+    const row = await prisma.email.findUniqueOrThrow({
+      where: { id: sent.body.id },
+      include: { campaign: true },
+    });
+    expect(row.campaign.kind).toBe('TEST');
+    expect(row.body).toBe('<p>One Acme</p>');
+
+    await deliver(row.id);
+    expect((await prisma.email.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('SENT');
+    // The real campaign is untouched: still a draft, no emails, the lead not contacted.
+    expect(await prisma.email.count({ where: { campaignId: campaign.id } })).toBe(0);
+    const lead = await prisma.campaignLead.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(lead).toMatchObject({ stepsSent: 0, lastContactedAt: null, status: 'PENDING' });
+    expect((await call('GET', `/campaigns/${campaign.id}`)).body.status).toBe('DRAFT');
+  });
+});

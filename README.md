@@ -160,7 +160,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Password reset by email. The link works for one hour and one time, and a reset signs out all devices.
 - Onebox: replies from all IMAP mailboxes, folders, tags, reminders, signatures, scheduled replies, keyboard shortcuts.
 - Analytics, notifications, website visitors (only people from a tracked link get a name), inbox placement test with your own mailboxes.
-- Workspaces with members, templates, blocklist, signed webhooks, light and dark theme.
+- Workspaces with members and roles (Owner, Admin, Member, Viewer), an audit log, test emails to yourself, templates, blocklist, signed webhooks, light and dark theme, and install as an app.
 - AI drafts with Claude when `ANTHROPIC_API_KEY` is set. A person reviews each draft; nothing is sent by AI. AI can also sort replies and prepare an answer for each new reply; both are off until you turn them on.
 
 ## 📝 Known limits

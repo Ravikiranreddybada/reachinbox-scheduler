@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSequence, createTenant } from '../../test/fixtures.js';
 import { signedIn, startApp } from '../../test/http.js';
+import { createApp } from '../app.js';
 import { env } from '../config/env.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma, redis } from '../lib/infra.js';
@@ -261,5 +262,146 @@ describe('screens', () => {
         .filter((item: { isDefault: boolean }) => item.isDefault)
         .map((item: { name: string }) => item.name),
     ).toEqual(['Second']);
+  });
+});
+
+/** Every non-read route of the real app, as "METHOD /api/path" with :params filled in. */
+function writeRoutes(): { method: string; path: string }[] {
+  type Layer = {
+    route?: { path: string; methods: Record<string, boolean> };
+    name?: string;
+    regexp?: RegExp;
+    handle?: { stack?: Layer[] };
+  };
+  const found: { method: string; path: string }[] = [];
+  const mountOf = (layer: Layer) =>
+    (layer.regexp?.source ?? '')
+      .replace(/^\^/, '')
+      .replace(/\\\/\?\(\?=\\\/\|\$\)$/, '')
+      .replace(/\\\//g, '/');
+  const walk = (stack: Layer[], prefix: string) => {
+    for (const layer of stack) {
+      if (layer.route) {
+        for (const method of Object.keys(layer.route.methods)) {
+          if (['get', 'head', 'options', '_all'].includes(method)) continue;
+          found.push({ method: method.toUpperCase(), path: `${prefix}${layer.route.path}` });
+        }
+      } else if (layer.name === 'router' && layer.handle?.stack) {
+        walk(layer.handle.stack, `${prefix}${mountOf(layer)}`);
+      }
+    }
+  };
+  walk((createApp() as unknown as { _router: { stack: Layer[] } })._router.stack, '');
+  const fake = 'ckv3k2v0f0000abcdefghijkl';
+  return found
+    .filter((route) => route.path.startsWith('/api/'))
+    .map((route) => ({ ...route, path: route.path.replace(/:[a-zA-Z]+/g, fake) }));
+}
+
+describe('roles', () => {
+  it('gives a viewer 403 on every write route, and still lets them read', async () => {
+    const owner = await createTenant('role-owner');
+    const viewer = await createTenant('role-viewer');
+    const call = await signedIn(origin, owner.user.id);
+    const space = (await call('POST', '/workspaces', { name: 'Shared' })).body;
+    const added = await call('POST', `/workspaces/${space.id}/members`, {
+      email: viewer.user.email,
+      role: 'VIEWER',
+    });
+    expect(added.status).toBe(201);
+
+    const asViewer = await signedIn(origin, viewer.user.id, `; workspace=${space.id}`);
+    expect((await asViewer('GET', '/campaigns')).status).toBe(200);
+
+    // Routes that check the role inside, or only touch the person's own view.
+    const selfChecked = /^\/api\/(workspaces|account|notifications\/read)/;
+    const routes = writeRoutes().filter((route) => !selfChecked.test(route.path));
+    expect(routes.length).toBeGreaterThan(30);
+    const allowed: string[] = [];
+    for (const route of routes) {
+      const result = await asViewer(route.method, route.path.slice('/api'.length), {});
+      if (result.status !== 403) allowed.push(`${route.method} ${route.path} -> ${result.status}`);
+    }
+    expect(allowed).toEqual([]);
+
+    // The routes that check the role themselves refuse the viewer too.
+    expect(
+      (await asViewer('POST', `/workspaces/${space.id}/members`, { email: 'x@y.z' })).status,
+    ).toBe(403);
+    expect((await asViewer('PATCH', '/account', { settings: { cc: [] } })).status).toBe(403);
+    expect((await asViewer('PATCH', '/account', { settings: { theme: 'light' } })).status).toBe(
+      200,
+    );
+    expect((await asViewer('POST', `/workspaces/${space.id}/switch`)).status).toBe(200);
+  });
+
+  it('lets an admin manage members but not rename, and a member leave', async () => {
+    const owner = await createTenant('r-owner');
+    const admin = await createTenant('r-admin');
+    const member = await createTenant('r-member');
+    const call = await signedIn(origin, owner.user.id);
+    const space = (await call('POST', '/workspaces', { name: 'Team' })).body;
+    await call('POST', `/workspaces/${space.id}/members`, {
+      email: admin.user.email,
+      role: 'ADMIN',
+    });
+
+    const asAdmin = await signedIn(origin, admin.user.id, `; workspace=${space.id}`);
+    const add = await asAdmin('POST', `/workspaces/${space.id}/members`, {
+      email: member.user.email,
+    });
+    expect(add.body.role).toBe('MEMBER');
+    expect((await asAdmin('PATCH', `/workspaces/${space.id}`, { name: 'Mine' })).status).toBe(404);
+    expect((await asAdmin('POST', '/api-keys', { name: 'ci' })).status).toBe(201);
+
+    const asMember = await signedIn(origin, member.user.id, `; workspace=${space.id}`);
+    expect((await asMember('POST', '/api-keys', { name: 'x' })).status).toBe(403);
+    expect((await asMember('POST', '/lead-lists', { name: 'Ok' })).status).toBe(201);
+    expect(
+      (
+        await asMember('PATCH', `/workspaces/${space.id}/members/${admin.user.id}`, {
+          role: 'VIEWER',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await asMember('DELETE', `/workspaces/${space.id}/members/${member.user.id}`)).status,
+    ).toBe(204);
+    expect((await asMember('GET', '/lead-lists')).body.items).toHaveLength(0);
+
+    // The audit log names who did each change; only owner and admins may read it.
+    const log = await asAdmin('GET', '/audit-log');
+    expect(log.status).toBe(200);
+    const actions = log.body.items.map((row: { action: string }) => row.action);
+    expect(actions).toEqual(
+      expect.arrayContaining(['member.added', 'member.removed', 'api_key.created']),
+    );
+    const removed = log.body.items.find(
+      (row: { action: string }) => row.action === 'member.removed',
+    );
+    expect(removed.actor.id).toBe(member.user.id);
+  });
+
+  it('stops the keys of a viewer from writing', async () => {
+    const owner = await createTenant('k-owner');
+    const viewer = await createTenant('k-viewer');
+    const call = await signedIn(origin, owner.user.id);
+    const space = (await call('POST', '/workspaces', { name: 'Keys' })).body;
+    await call('POST', `/workspaces/${space.id}/members`, {
+      email: viewer.user.email,
+      role: 'ADMIN',
+    });
+    const asAdmin = await signedIn(origin, viewer.user.id, `; workspace=${space.id}`);
+    const { key } = (await asAdmin('POST', '/api-keys', { name: 'bot' })).body;
+    await call('PATCH', `/workspaces/${space.id}/members/${viewer.user.id}`, { role: 'VIEWER' });
+
+    const viaKey = (method: string, path: string, body?: unknown) =>
+      fetch(`${origin}/api${path}`, {
+        method,
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    expect((await viaKey('GET', '/leads')).status).toBe(200);
+    expect((await viaKey('POST', '/blocklist', { domain: 'x.example' })).status).toBe(403);
   });
 });

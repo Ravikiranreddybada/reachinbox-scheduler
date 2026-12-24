@@ -207,13 +207,26 @@ export interface Account {
   avatarUrl: string | null;
   settings: AccountSettings;
 }
+export type MemberRole = 'ADMIN' | 'MEMBER' | 'VIEWER';
+export type WorkspaceRole = 'OWNER' | MemberRole;
 export interface Workspace {
   id: string;
   name: string;
   personal: boolean;
   owned: boolean;
+  /** Your role here. */
+  role: WorkspaceRole;
   createdAt: string;
-  members: Array<{ id: string; name: string; email: string }>;
+  members: Array<{ id: string; name: string; email: string; role: MemberRole }>;
+}
+export interface AuditEntry {
+  id: string;
+  action: string;
+  targetId: string | null;
+  details: Record<string, unknown>;
+  viaApiKey: boolean;
+  createdAt: string;
+  actor: { id: string; name: string; email: string } | null;
 }
 export interface Template {
   id: string;

@@ -8,6 +8,9 @@ const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', displa
 export const metadata: Metadata = {
   title: { default: 'SupMail · Email outreach', template: '%s · SupMail' },
   description: 'Free email outreach: campaigns, follow-ups, replies and analytics in one place.',
+  applicationName: 'SupMail',
+  appleWebApp: { capable: true, title: 'SupMail', statusBarStyle: 'black-translucent' },
+  icons: { apple: '/icons/apple-touch-icon.png' },
 };
 export const viewport: Viewport = {
   themeColor: [

@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
+import { atLeast, ROLE_DENIED, roleNeeded, type Role } from './roles.js';
 
 const key = new TextEncoder().encode(env.SESSION_SECRET);
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -31,16 +32,36 @@ export async function issueSession(userId: string) {
 
 export const WORKSPACE_COOKIE = 'workspace';
 
-/** The chosen workspace, if this account owns it or is a member. Otherwise its own. */
-async function activeWorkspace(accountId: string, chosen: unknown): Promise<string> {
-  if (typeof chosen !== 'string' || chosen === accountId) return accountId;
-  const allowed = await prisma.user.count({
-    where: {
-      id: chosen,
-      OR: [{ ownerId: accountId }, { members: { some: { userId: accountId } } }],
-    },
+/** This account's role in a workspace, or null when it has no access. */
+export async function roleIn(accountId: string, workspaceId: string): Promise<Role | null> {
+  if (workspaceId === accountId) return 'OWNER';
+  const row = await prisma.user.findUnique({
+    where: { id: workspaceId },
+    select: { ownerId: true, members: { where: { userId: accountId }, select: { role: true } } },
   });
-  return allowed ? chosen : accountId;
+  if (!row) return null;
+  if (row.ownerId === accountId) return 'OWNER';
+  return row.members[0]?.role ?? null;
+}
+
+/** The chosen workspace, if this account owns it or is a member. Otherwise its own. */
+async function activeWorkspace(
+  accountId: string,
+  chosen: unknown,
+): Promise<{ id: string; role: Role }> {
+  if (typeof chosen === 'string' && chosen !== accountId) {
+    const role = await roleIn(accountId, chosen);
+    if (role) return { id: chosen, role };
+  }
+  return { id: accountId, role: 'OWNER' };
+}
+
+/** Refuses a write the role may not make. The answer names no other rule. */
+function roleAllows(req: Request, res: Response): boolean {
+  const path = req.originalUrl.split('?')[0] ?? '/';
+  if (atLeast(req.role!, roleNeeded(req.method, path))) return true;
+  res.status(403).json({ error: ROLE_DENIED, code: 'ROLE_FORBIDDEN' });
+  return false;
 }
 
 async function verifySession(token: string) {
@@ -70,13 +91,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       keys.sessionFloor(payload.sub),
     );
     if (revoked || (payload.iat ?? 0) <= Number(floor ?? 0)) throw new Error('Session revoked');
+    const workspace = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
     req.accountId = payload.sub;
-    req.userId = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
-    next();
+    req.userId = workspace.id;
+    req.role = workspace.role;
   } catch {
     res.clearCookie('session', { ...sessionCookieOptions, maxAge: undefined });
     return res.status(401).json({ error: 'Session expired' });
   }
+  if (roleAllows(req, res)) next();
 }
 
 export const API_KEY_PREFIX = 'ri_';
@@ -94,7 +117,9 @@ export async function requireAuthOrKey(req: Request, res: Response, next: NextFu
     const key = token.startsWith(API_KEY_PREFIX)
       ? await prisma.apiKey.findUnique({ where: { hash: hashApiKey(token) } })
       : null;
-    if (!key || (await activeWorkspace(key.createdById, key.userId)) !== key.userId) {
+    // A key keeps the role its maker has now, so removing a member stops their keys.
+    const role = key ? await roleIn(key.createdById, key.userId) : null;
+    if (!key || !role) {
       return res.status(401).json({ error: 'This API key is not valid.' });
     }
     await prisma.apiKey.updateMany({
@@ -106,7 +131,9 @@ export async function requireAuthOrKey(req: Request, res: Response, next: NextFu
     });
     req.accountId = key.createdById;
     req.userId = key.userId;
-    next();
+    req.role = role;
+    req.viaApiKey = true;
+    if (roleAllows(req, res)) next();
   } catch (error) {
     next(error);
   }

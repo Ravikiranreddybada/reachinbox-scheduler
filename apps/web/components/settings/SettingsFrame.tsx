@@ -3,6 +3,7 @@ import {
   Ban,
   CircleUserRound,
   FileText,
+  History,
   type LucideIcon,
   Puzzle,
   SlidersHorizontal,
@@ -21,6 +22,7 @@ const ITEMS: Array<{ href: string; label: string; Icon: LucideIcon }> = [
   { href: '/settings/integration', label: 'Integrations', Icon: Puzzle },
   { href: '/settings/templates', label: 'Templates', Icon: FileText },
   { href: '/settings/blocklist', label: 'Blocklist', Icon: Ban },
+  { href: '/settings/audit-log', label: 'Audit Log', Icon: History },
 ];
 
 /** The settings menu stays in place while the page on the right changes. */

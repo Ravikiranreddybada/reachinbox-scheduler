@@ -27,26 +27,36 @@ function WorkspaceSwitcher() {
   });
   const active = data?.items.find((item) => item.id === data.activeId);
   return (
-    <Menu
-      trigger={
-        <button
-          type="button"
-          className="flex h-8 max-w-44 items-center gap-1.5 rounded-lg bg-panel px-3 text-sm font-medium transition-colors hover:bg-neutral-200"
+    <>
+      <Menu
+        trigger={
+          <button
+            type="button"
+            className="flex h-8 max-w-44 items-center gap-1.5 rounded-lg bg-panel px-3 text-sm font-medium transition-colors hover:bg-neutral-200"
+          >
+            <MdWorkspaces size={14} className="shrink-0" aria-hidden />
+            <span className="truncate">{active?.name ?? 'My Workspace'}</span>
+            <ChevronDown size={14} className="shrink-0" aria-hidden />
+          </button>
+        }
+        items={[
+          ...(data?.items ?? []).map((item) => ({
+            label: item.name,
+            active: item.id === data?.activeId,
+            onSelect: () => item.id !== data?.activeId && change.mutate(item.id),
+          })),
+          { label: 'Manage workspaces', onSelect: () => router.push('/settings/workspace') },
+        ]}
+      />
+      {active?.role === 'VIEWER' && (
+        <span
+          title="Your role here is Viewer. You can look at everything but not change or send."
+          className="rounded-full bg-warning-100 px-2.5 py-1 text-xs font-semibold text-warning-700"
         >
-          <MdWorkspaces size={14} className="shrink-0" aria-hidden />
-          <span className="truncate">{active?.name ?? 'My Workspace'}</span>
-          <ChevronDown size={14} className="shrink-0" aria-hidden />
-        </button>
-      }
-      items={[
-        ...(data?.items ?? []).map((item) => ({
-          label: item.name,
-          active: item.id === data?.activeId,
-          onSelect: () => item.id !== data?.activeId && change.mutate(item.id),
-        })),
-        { label: 'Manage workspaces', onSelect: () => router.push('/settings/workspace') },
-      ]}
-    />
+          View only
+        </span>
+      )}
+    </>
   );
 }
 

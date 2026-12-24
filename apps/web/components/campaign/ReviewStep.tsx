@@ -1,5 +1,5 @@
 'use client';
-import { ArrowRight, CircleAlert, CircleCheck, Pencil } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, Pencil, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { plainText } from '@/lib/content';
 import { DAYS } from '@/lib/dates';
@@ -65,6 +65,8 @@ export function ReviewStep({
   senders,
   problems,
   onEdit,
+  onTest,
+  testing,
 }: {
   leads: number;
   steps: DraftStep[];
@@ -73,6 +75,8 @@ export function ReviewStep({
   senders: number;
   problems: Problem[];
   onEdit: (step: StepId) => void;
+  onTest: () => void;
+  testing: boolean;
 }) {
   const router = useRouter();
   const versions = steps.reduce((sum, step) => sum + step.variants.length, 0);
@@ -137,6 +141,23 @@ export function ReviewStep({
             </IconButton>
           </div>
         ))}
+      </Card>
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+        <div>
+          <h3 className="font-semibold">Send a test email</h3>
+          <p className="mt-1 max-w-md text-xs text-neutral-600">
+            Sends email 1 to your own address from the first account, with the first lead&apos;s
+            values filled in. Tracking and the unsubscribe link are left out. No lead is contacted.
+          </p>
+        </div>
+        <Button
+          variant="soft"
+          busy={testing}
+          disabled={leads === 0 || senders === 0 || !steps.length}
+          onClick={onTest}
+        >
+          <Send size={14} aria-hidden /> Send test
+        </Button>
       </Card>
       {unfilled && (
         <button

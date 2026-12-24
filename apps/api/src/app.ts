@@ -41,6 +41,8 @@ import trackRoutes from './routes/track.js';
 import webhookRoutes from './routes/webhooks.js';
 import websiteRoutes from './routes/websites.js';
 import { accountRoutes, workspaceRoutes } from './routes/workspaces.js';
+import auditRoutes from './routes/audit.js';
+import { auditWrites } from './services/audit.js';
 import senderRoutes from './routes/senders.js';
 import suppressionRoutes from './routes/suppressions.js';
 import unsubscribeRoutes from './routes/unsubscribe.js';
@@ -158,12 +160,14 @@ export function createApp() {
     '/api/senders',
     requireAuth,
     redisRateLimit({ bucket: 'senders', limit: 60, windowMs: 60_000, subject: perUser }),
+    auditWrites('mailbox'),
     senderRoutes,
   );
   app.use(
     '/api/suppressions',
     requireAuth,
     redisRateLimit({ bucket: 'suppressions', limit: 120, windowMs: 60_000, subject: perUser }),
+    auditWrites('suppression'),
     suppressionRoutes,
   );
   app.use(
@@ -203,11 +207,18 @@ export function createApp() {
     '/api/campaigns',
     requireAuthOrKey,
     redisRateLimit({ bucket: 'campaigns', limit: 120, windowMs: 60_000, subject: perUser }),
+    auditWrites('campaign'),
     campaignRoutes,
   );
 
   // What an API key may use. Everything else needs a signed-in person.
   const KEY_PATHS = new Set(['leads', 'lead-lists', 'threads', 'analytics', 'blocklist']);
+  // Writes below these paths go to the audit log under this name.
+  const AUDITED: Record<string, string> = {
+    'api-keys': 'api_key',
+    webhooks: 'webhook',
+    blocklist: 'blocked_domain',
+  };
   for (const [path, routes] of [
     ['leads', leadRoutes],
     ['lead-lists', leadListRoutes],
@@ -227,11 +238,14 @@ export function createApp() {
     ['workspaces', workspaceRoutes],
     ['account', accountRoutes],
     ['ai', aiRoutes],
+    ['audit-log', auditRoutes],
   ] as const) {
+    const audited = AUDITED[path];
     app.use(
       `/api/${path}`,
       KEY_PATHS.has(path) ? requireAuthOrKey : requireAuth,
       redisRateLimit({ bucket: path, limit: 240, windowMs: 60_000, subject: perUser }),
+      ...(audited ? [auditWrites(audited)] : []),
       routes,
     );
   }

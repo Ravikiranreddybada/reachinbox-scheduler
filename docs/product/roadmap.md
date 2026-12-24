@@ -26,13 +26,13 @@ Many tools already offer AI writing and an inbox, so those alone do not set SupM
 
 ## Slices
 
-### S1 · Brand and basics
+### S1 · Brand and basics (done 24 Dec 2026)
 
 - [x] Rename the product to **SupMail** everywhere the user sees it, using the new logo ([brand.md](brand.md)). Done 24 Dec 2026.
-- Install as an app (PWA manifest and icons).
-- **Test email** (C30): send step 1 to yourself with a sample lead's variables filled in.
-- **Workspace roles** (E16): Owner, Admin, Member, Viewer. Viewers cannot send or change settings, and the API enforces it.
-- **Audit log**: who changed campaigns, mailboxes, members, keys and settings, and when.
+- [x] Install as an app (PWA manifest and icons). Done 24 Dec 2026.
+- [x] **Test email** (C30): send step 1 to yourself with a sample lead's variables filled in. Done 24 Dec 2026.
+- [x] **Workspace roles** (E16): Owner, Admin, Member, Viewer. Viewers cannot send or change settings, and the API enforces it. Done 24 Dec 2026.
+- [x] **Audit log**: who changed campaigns, mailboxes, members, keys and settings, and when. Done 24 Dec 2026.
 - [x] Fix the default AI model ID in `config/env.ts` (now `claude-opus-5-5`). Done 24 Dec 2026.
 
 Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` on every write route (tested), and the test email arrives with variables filled.

@@ -43,40 +43,40 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 2. Campaigns and sequences
 
-| ID  | Capability                    | Status | Pri | Notes                                                             |
-| --- | ----------------------------- | ------ | --- | ----------------------------------------------------------------- |
-| C01 | Create campaign               | ✅     | P0  | 5-step builder                                                    |
-| C02 | Many steps                    | ✅     | P0  |                                                                   |
-| C03 | Automatic follow-ups          | ✅     | P0  | `services/sequence.ts`                                            |
-| C04 | Drafts                        | ✅     | P0  |                                                                   |
-| C05 | Start, pause, resume          | ✅     | P0  | Worker and reconciler both honour pause                           |
-| C06 | Duplicate                     | ✅     | P1  |                                                                   |
-| C07 | Bulk campaign actions         | 🟡     | P1  | Archive only. S2                                                  |
-| C08 | Campaign tags                 | ✅     | P1  |                                                                   |
-| C09 | Start and end dates           | ✅     | P0  |                                                                   |
-| C10 | Time-zone schedule            | ✅     | P0  | One time zone per campaign. Per-lead zones are S4                 |
-| C11 | Sending window                | ✅     | P0  |                                                                   |
-| C12 | Layered schedules             | ⬜     | P1  | S4                                                                |
-| C13 | Saved schedule templates      | ✅     | P1  | `ScheduleTemplate`                                                |
-| C14 | Gap between emails            | ✅     | P0  | `gapMinutes`                                                      |
-| C15 | Campaign daily limit          | ✅     | P0  |                                                                   |
-| C16 | New leads per day             | ✅     | P1  | `maxNewLeadsPerDay`                                               |
-| C17 | New leads or follow-ups first | ✅     | P1  | `prioritizeNewLeads`                                              |
-| C18 | Choose senders                | ✅     | P0  |                                                                   |
-| C19 | Stop on reply                 | ✅     | P0  | Also stops on a reply from the same company domain                |
-| C20 | Behaviour subsequences        | 🟡     | P1  | Step conditions (opened, clicked) work. Branches are S5           |
-| C21 | Copy or move subsequences     | ⬜     | P1  | S5                                                                |
-| C22 | Out-of-office rescheduling    | ⬜     | P1  | Auto replies are detected and ignored. Moving the next step is S4 |
-| C23 | Move leads between campaigns  | ⬜     | P1  | S2                                                                |
-| C24 | A/B and multivariant tests    | ✅     | P1  | `StepVariant`                                                     |
-| C25 | Auto-pick the winner          | ✅     | P1  | Follow-up steps only. The UI says so                              |
-| C26 | Plain-text mode               | ✅     | P0  | All steps or first step                                           |
-| C27 | HTML email                    | ✅     | P1  |                                                                   |
-| C28 | Quote the previous email      | ⬜     | P1  | Follow-ups thread with `Re:` but do not quote. S2                 |
-| C29 | CC/BCC per lead and step      | 🟡     | P2  | Per campaign only. S2                                             |
-| C30 | Test email before launch      | ⬜     | P0  | S1                                                                |
-| C31 | Positive reply alerts         | ✅     | P1  | Notification, webhook, Slack                                      |
-| C32 | Bounce protection             | ✅     | P0  | `bounceThreshold`                                                 |
+| ID  | Capability                    | Status | Pri | Notes                                                                 |
+| --- | ----------------------------- | ------ | --- | --------------------------------------------------------------------- |
+| C01 | Create campaign               | ✅     | P0  | 5-step builder                                                        |
+| C02 | Many steps                    | ✅     | P0  |                                                                       |
+| C03 | Automatic follow-ups          | ✅     | P0  | `services/sequence.ts`                                                |
+| C04 | Drafts                        | ✅     | P0  |                                                                       |
+| C05 | Start, pause, resume          | ✅     | P0  | Worker and reconciler both honour pause                               |
+| C06 | Duplicate                     | ✅     | P1  |                                                                       |
+| C07 | Bulk campaign actions         | 🟡     | P1  | Archive only. S2                                                      |
+| C08 | Campaign tags                 | ✅     | P1  |                                                                       |
+| C09 | Start and end dates           | ✅     | P0  |                                                                       |
+| C10 | Time-zone schedule            | ✅     | P0  | One time zone per campaign. Per-lead zones are S4                     |
+| C11 | Sending window                | ✅     | P0  |                                                                       |
+| C12 | Layered schedules             | ⬜     | P1  | S4                                                                    |
+| C13 | Saved schedule templates      | ✅     | P1  | `ScheduleTemplate`                                                    |
+| C14 | Gap between emails            | ✅     | P0  | `gapMinutes`                                                          |
+| C15 | Campaign daily limit          | ✅     | P0  |                                                                       |
+| C16 | New leads per day             | ✅     | P1  | `maxNewLeadsPerDay`                                                   |
+| C17 | New leads or follow-ups first | ✅     | P1  | `prioritizeNewLeads`                                                  |
+| C18 | Choose senders                | ✅     | P0  |                                                                       |
+| C19 | Stop on reply                 | ✅     | P0  | Also stops on a reply from the same company domain                    |
+| C20 | Behaviour subsequences        | 🟡     | P1  | Step conditions (opened, clicked) work. Branches are S5               |
+| C21 | Copy or move subsequences     | ⬜     | P1  | S5                                                                    |
+| C22 | Out-of-office rescheduling    | ⬜     | P1  | Auto replies are detected and ignored. Moving the next step is S4     |
+| C23 | Move leads between campaigns  | ⬜     | P1  | S2                                                                    |
+| C24 | A/B and multivariant tests    | ✅     | P1  | `StepVariant`                                                         |
+| C25 | Auto-pick the winner          | ✅     | P1  | Follow-up steps only. The UI says so                                  |
+| C26 | Plain-text mode               | ✅     | P0  | All steps or first step                                               |
+| C27 | HTML email                    | ✅     | P1  |                                                                       |
+| C28 | Quote the previous email      | ⬜     | P1  | Follow-ups thread with `Re:` but do not quote. S2                     |
+| C29 | CC/BCC per lead and step      | 🟡     | P2  | Per campaign only. S2                                                 |
+| C30 | Test email before launch      | ✅     | P0  | `POST /api/campaigns/:id/test`. Hidden TEST campaign, no lead touched |
+| C31 | Positive reply alerts         | ✅     | P1  | Notification, webhook, Slack                                          |
+| C32 | Bounce protection             | ✅     | P0  | `bounceThreshold`                                                     |
 
 ## 3. Writing and personalisation
 
@@ -130,29 +130,29 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 5. Onebox (unified inbox)
 
-| ID      | Capability                                                             | Status | Pri | Notes                                                |
-| ------- | ---------------------------------------------------------------------- | ------ | --- | ---------------------------------------------------- |
-| I01–I07 | Inbox, threads, folders, unread, awaiting, drafts, sent, done, archive | ✅     | P0  |                                                      |
-| I08     | Bulk archive and delete                                                | ✅     | P1  | `PATCH /api/threads`                                 |
-| I09–I12 | Search; filter by campaign, account, date                              | ✅     | P0  |                                                      |
-| I13     | Lead details beside the thread                                         | ✅     | P0  |                                                      |
-| I14–I15 | AI sorting, interested / not                                           | ✅     | P1  | Rules first, AI when a key is set                    |
-| I16     | Custom tags                                                            | 🟡     | P1  | Fixed tags. Custom tags are S9                       |
-| I17     | Meeting tags                                                           | ✅     | P1  |                                                      |
-| I18     | AI reply drafts                                                        | ✅     | P1  | `services/replyDraft.ts`                             |
-| I19     | AI reply agent with triggers                                           | 🟡     | P1  | Drafts only, never sends alone. Approval queue is S9 |
-| I20     | Business facts for replies                                             | ⬜     | P1  | Knowledge base, S9                                   |
-| I21     | Calendar link                                                          | ⬜     | P1  | S9                                                   |
-| I22     | FAQ snippets                                                           | ⬜     | P1  | S9                                                   |
-| I23–I24 | Tone and grammar                                                       | ⬜     | P1  | S9                                                   |
-| I25     | Scheduled replies                                                      | ✅     | P0  |                                                      |
-| I26     | Reminders                                                              | ✅     | P1  | `Thread.remindAt`                                    |
-| I27     | Reply templates                                                        | ✅     | P1  | Shared `Template` table                              |
-| I28     | Attachments                                                            | ✅     | P1  |                                                      |
-| I29     | Link an email to a lead                                                | ⬜     | P1  | S9                                                   |
-| I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                      |
-| I31     | Phone layout and install (PWA)                                         | 🟡     | P1  | Phone layout done. Install manifest is S1            |
-| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                        |
+| ID      | Capability                                                             | Status | Pri | Notes                                                         |
+| ------- | ---------------------------------------------------------------------- | ------ | --- | ------------------------------------------------------------- |
+| I01–I07 | Inbox, threads, folders, unread, awaiting, drafts, sent, done, archive | ✅     | P0  |                                                               |
+| I08     | Bulk archive and delete                                                | ✅     | P1  | `PATCH /api/threads`                                          |
+| I09–I12 | Search; filter by campaign, account, date                              | ✅     | P0  |                                                               |
+| I13     | Lead details beside the thread                                         | ✅     | P0  |                                                               |
+| I14–I15 | AI sorting, interested / not                                           | ✅     | P1  | Rules first, AI when a key is set                             |
+| I16     | Custom tags                                                            | 🟡     | P1  | Fixed tags. Custom tags are S9                                |
+| I17     | Meeting tags                                                           | ✅     | P1  |                                                               |
+| I18     | AI reply drafts                                                        | ✅     | P1  | `services/replyDraft.ts`                                      |
+| I19     | AI reply agent with triggers                                           | 🟡     | P1  | Drafts only, never sends alone. Approval queue is S9          |
+| I20     | Business facts for replies                                             | ⬜     | P1  | Knowledge base, S9                                            |
+| I21     | Calendar link                                                          | ⬜     | P1  | S9                                                            |
+| I22     | FAQ snippets                                                           | ⬜     | P1  | S9                                                            |
+| I23–I24 | Tone and grammar                                                       | ⬜     | P1  | S9                                                            |
+| I25     | Scheduled replies                                                      | ✅     | P0  |                                                               |
+| I26     | Reminders                                                              | ✅     | P1  | `Thread.remindAt`                                             |
+| I27     | Reply templates                                                        | ✅     | P1  | Shared `Template` table                                       |
+| I28     | Attachments                                                            | ✅     | P1  |                                                               |
+| I29     | Link an email to a lead                                                | ⬜     | P1  | S9                                                            |
+| I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                               |
+| I31     | Phone layout and install (PWA)                                         | ✅     | P1  | `app/manifest.ts`, icons in `public/icons`. No service worker |
+| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                                 |
 
 ## 6. Deliverability
 
@@ -191,24 +191,24 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 8. Integrations, developers, admin
 
-| ID      | Capability                              | Status | Pri | Notes                                              |
-| ------- | --------------------------------------- | ------ | --- | -------------------------------------------------- |
-| E01     | REST API                                | ✅     | P0  | API keys, `docs/api/openapi.yaml`                  |
-| E02     | Webhooks                                | ✅     | P0  | Signed, with a delivery log                        |
-| E03     | MCP server                              | ⬜     | P1  | S11                                                |
-| E04     | Slack                                   | ✅     | P1  | OAuth                                              |
-| E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | 🟡     | P1  | Work through webhooks and API keys. Guides are S11 |
-| E11     | HubSpot                                 | ⬜     | P1  | Needs the user's own HubSpot app. S11              |
-| E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                   |
-| E14     | Many workspaces                         | ✅     | P0  |                                                    |
-| E15     | Team invites                            | ✅     | P0  | Add a member by email                              |
-| E16     | Roles and permissions                   | ⬜     | P0  | Every member has full rights today. S1             |
-| E17     | White label                             | ⛔     | P2  | Not needed for a free personal product             |
-| E18     | Move campaign to workspace              | ⬜     | P1  | S2                                                 |
-| E19–E21 | Plans, credits, invoices                | ⛔     | —   | SupMail is free                                    |
-| E22     | Guided start                            | ✅     | P0  | Home checklist                                     |
-| E23     | Shared templates                        | ✅     | P1  | Templates belong to the workspace                  |
-| E24     | User preferences                        | ✅     | P1  | Theme and defaults                                 |
+| ID      | Capability                              | Status | Pri | Notes                                                               |
+| ------- | --------------------------------------- | ------ | --- | ------------------------------------------------------------------- |
+| E01     | REST API                                | ✅     | P0  | API keys, `docs/api/openapi.yaml`                                   |
+| E02     | Webhooks                                | ✅     | P0  | Signed, with a delivery log                                         |
+| E03     | MCP server                              | ⬜     | P1  | S11                                                                 |
+| E04     | Slack                                   | ✅     | P1  | OAuth                                                               |
+| E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | 🟡     | P1  | Work through webhooks and API keys. Guides are S11                  |
+| E11     | HubSpot                                 | ⬜     | P1  | Needs the user's own HubSpot app. S11                               |
+| E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                                    |
+| E14     | Many workspaces                         | ✅     | P0  |                                                                     |
+| E15     | Team invites                            | ✅     | P0  | Add a member by email                                               |
+| E16     | Roles and permissions                   | ✅     | P0  | Owner, Admin, Member, Viewer. `lib/roles.ts`; audit log in Settings |
+| E17     | White label                             | ⛔     | P2  | Not needed for a free personal product                              |
+| E18     | Move campaign to workspace              | ⬜     | P1  | S2                                                                  |
+| E19–E21 | Plans, credits, invoices                | ⛔     | —   | SupMail is free                                                     |
+| E22     | Guided start                            | ✅     | P0  | Home checklist                                                      |
+| E23     | Shared templates                        | ✅     | P1  | Templates belong to the workspace                                   |
+| E24     | User preferences                        | ✅     | P1  | Theme and defaults                                                  |
 
 ## Not from the research, already in SupMail
 

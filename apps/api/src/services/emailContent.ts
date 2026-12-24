@@ -21,8 +21,8 @@ export function buildContent(email: DeliveryEmail, body: string): EmailContent {
   const safeBody = sanitizeEmailHtml(body);
   const { kind } = email.campaign;
   const thread = email.inReplyTo ? { inReplyTo: email.inReplyTo, references: email.inReplyTo } : {};
-  // One-to-one replies, placement tests and account mail are not bulk mail.
-  if (kind === 'REPLY' || kind === 'PLACEMENT' || kind === 'SYSTEM') {
+  // One-to-one replies, placement tests, test sends to yourself and account mail are not bulk mail.
+  if (kind === 'REPLY' || kind === 'PLACEMENT' || kind === 'SYSTEM' || kind === 'TEST') {
     return { message: { html: safeBody, text: htmlToText(body), ...thread }, headers: {} };
   }
 

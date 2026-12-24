@@ -2,7 +2,12 @@ openapi: 3.1.0
 info:
   title: SupMail API
   version: 2.0.0
-  description: Tenant-scoped API for durable email scheduling and operational search.
+  description: >-
+    Tenant-scoped API for durable email scheduling and operational search.
+    Writes need a role in the active workspace (see apps/api/src/lib/roles.ts): viewers
+    only read, members change outreach data, admins also manage keys, webhooks and
+    members. A refused write answers 403 with code ROLE_FORBIDDEN. An API key has the
+    current role of the person who made it.
 servers:
   - url: http://localhost:4000
 components:
@@ -1084,7 +1089,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
-      summary: 'Add a member by email'
+      summary: 'Add a member by email, with role ADMIN, MEMBER (default) or VIEWER. Owner or admin only'
       security: [{ sessionCookie: [] }]
       responses:
         '2XX': { description: OK }
@@ -1097,8 +1102,18 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
       - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change the role of a member (ADMIN, MEMBER or VIEWER). Owner or admin only'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
     delete:
-      summary: 'Remove a member'
+      summary: 'Remove a member (owner or admin), or leave when userId is yourself'
       security: [{ sessionCookie: [] }]
       responses:
         '2XX': { description: OK }
@@ -1113,6 +1128,26 @@ paths:
     post:
       summary: 'Use this workspace'
       security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/audit-log:
+    get:
+      summary: 'Who changed what in the active workspace, newest first. Owner or admin only'
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - {
+            name: action,
+            in: query,
+            schema: { type: string },
+            description: 'Action prefix, e.g. campaign.',
+          }
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1279,6 +1314,20 @@ paths:
       - { name: leadId, in: path, required: true, schema: { type: string } }
     patch:
       summary: 'Change leads :leadId'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Send step 1 to yourself with a lead of the campaign filled in. Changes no lead or campaign data'
+      description: 'Body (all optional): to (your address or a workspace mailbox), leadId, senderId, variantId. Returns 202.'
       security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }

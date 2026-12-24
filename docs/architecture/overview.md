@@ -135,7 +135,8 @@ Writes are state-based: the sync job loads the current row and indexes it with `
 
 - Google ID tokens verified for audience; only verified emails sign in. OAuth state is signed, expires in 10 minutes, and is bound to a browser nonce cookie.
 - Sessions: HS256 JWT with issuer, audience, expiry, and `jti`; HTTP-only, SameSite=Lax, Secure in production. Logout revokes the `jti` immediately. A password reset ends all sessions of the person through a time floor in Redis.
-- API keys: only a SHA-256 hash is stored. They reach outreach data only, never mailbox logins, workspaces or other keys, and they stop when the creator leaves the workspace.
+- API keys: only a SHA-256 hash is stored. They reach outreach data only, never mailbox logins, workspaces or other keys, and they stop when the creator leaves the workspace. A key has the creator's current role, so a viewer's key can only read.
+- Roles: every `/api` write is checked against the role in the active workspace (`lib/roles.ts`, run in `requireAuth` and `requireAuthOrKey`). Workspace and account routes check the role for the workspace they act on. Changes to campaigns, mailboxes, members, keys, webhooks and settings are written to `AuditLog` with no request bodies, so no secrets.
 - Outlook sign-in uses PKCE and a signed state that is bound to the signed-in user.
 - Writes: Origin must equal the dashboard; cross-site Fetch-Metadata is rejected.
 - Slack webhook URL and token, webhook secrets, SMTP and IMAP passwords, and Microsoft refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
