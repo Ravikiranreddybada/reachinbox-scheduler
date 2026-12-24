@@ -1,9 +1,15 @@
 import { Prisma, type Sender } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
-import { readOptions } from '../domain/campaignConfig.js';
+import { TZDate } from '@date-fns/tz';
+import { env } from '../config/env.js';
+import { readOptions, readSchedule } from '../domain/campaignConfig.js';
+import { returnDate } from '../domain/outOfOffice.js';
+import { leadSchedule, nextSendTime } from '../domain/sendWindow.js';
+import { recordEmailEvent } from './emailEvents.js';
 import {
   isAutomatic,
   isBounce,
+  isComplaint,
   isOpportunityTag,
   newText,
   suggestTag,
@@ -19,6 +25,7 @@ import { aiEnabled, sortReply } from './ai.js';
 import { storeReplyDraft } from './replyDraft.js';
 import { emitWebhook, inBackground, notify } from './activity.js';
 import { applyBounceProtection, cleanUpStopped, stopLeads, stopLeadsIn } from './sequence.js';
+import { checkBounceSpike } from './mailboxHealth.js';
 import { suppressRecipient } from './suppressions.js';
 import { ownEmailIds } from '../lib/mailIdentity.js';
 
@@ -39,7 +46,22 @@ export interface ReceivedMessage {
 
 const MAX_BODY = 200_000;
 
-export type IngestResult = 'duplicate' | 'bounce' | 'automatic' | 'reply' | 'other';
+export type IngestResult = 'duplicate' | 'complaint' | 'bounce' | 'automatic' | 'reply' | 'other';
+
+/**
+ * A spam report names the email in its attached copy. The recipient is
+ * suppressed, which stops the lead everywhere, and the report counts against
+ * the mailbox's health score.
+ */
+async function recordComplaint(sender: Sender, message: ReceivedMessage): Promise<void> {
+  const ids = ownEmailIds(`${message.references.join(' ')} ${message.text} ${message.html}`);
+  const email = await prisma.email.findFirst({
+    where: { id: { in: ids }, userId: sender.userId, status: 'SENT' },
+  });
+  if (!email) return;
+  await suppressRecipient(sender.userId, email.recipient, 'COMPLAINT', 'Reported as spam');
+  logger.warn({ event: 'email.complaint', emailId: email.id, senderId: email.senderId });
+}
 
 async function recordBounce(sender: Sender, message: ReceivedMessage): Promise<void> {
   const ids = ownEmailIds(`${message.references.join(' ')} ${message.text} ${message.html}`);
@@ -54,6 +76,7 @@ async function recordBounce(sender: Sender, message: ReceivedMessage): Promise<v
   // Last, because it marks the bounce as handled. A crash before it repeats safe steps only.
   await prisma.email.update({ where: { id: email.id }, data: { bouncedAt: new Date() } });
   await applyBounceProtection(email.campaignId);
+  await checkBounceSpike(email.senderId);
   inBackground(
     emitWebhook(sender.userId, 'email.bounced', {
       emailId: email.id,
@@ -91,6 +114,61 @@ async function findOriginal(sender: Sender, message: ReceivedMessage) {
   });
 }
 
+/**
+ * An out-of-office reply with a plain return date: the lead's next step waits
+ * until that day. The gate checks `resumeAt` on every attempt, so a job that
+ * fires early only waits again; moving `scheduledAt` keeps the screens right.
+ * Only ever moves later, so a second auto reply cannot pull a step forward.
+ */
+async function holdUntilBack(
+  campaignLeadId: string,
+  schedule: Prisma.JsonValue,
+  text: string,
+  received: Date,
+): Promise<void> {
+  const back = returnDate(text, received, env.OUT_OF_OFFICE_MAX_DAYS);
+  if (!back) return;
+  const row = await prisma.campaignLead.findUnique({
+    where: { id: campaignLeadId },
+    select: { resumeAt: true, lead: { select: { custom: true, location: true } } },
+  });
+  if (!row) return;
+  const hours = leadSchedule(readSchedule(schedule), row.lead);
+  const resumeAt = new Date(
+    new TZDate(back.year, back.month - 1, back.day, 0, 0, hours.timezone).getTime(),
+  );
+  if (resumeAt <= received || (row.resumeAt && row.resumeAt >= resumeAt)) return;
+  await prisma.campaignLead.update({ where: { id: campaignLeadId }, data: { resumeAt } });
+  const at = nextSendTime(hours, resumeAt) ?? resumeAt;
+  const waiting = await prisma.email.findMany({
+    where: { campaignLeadId, status: 'SCHEDULED', scheduledAt: { lt: at } },
+    select: { id: true },
+  });
+  if (!waiting.length) return;
+  await prisma.email.updateMany({
+    where: { id: { in: waiting.map((email) => email.id) }, status: 'SCHEDULED' },
+    data: { scheduledAt: at },
+  });
+  const day = resumeAt.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: hours.timezone,
+  });
+  await Promise.all(
+    waiting.map((email) =>
+      recordEmailEvent(
+        email.id,
+        'waiting',
+        `Moved: the lead's automatic reply says they are back on ${day}.`,
+        {
+          until: at.toISOString(),
+        },
+      ),
+    ),
+  );
+}
+
 /** Imports one received message. Safe to repeat: the Message-ID is unique per user. */
 export async function ingestMessage(
   sender: Sender,
@@ -100,6 +178,11 @@ export async function ingestMessage(
   const known = await prisma.message.count({ where: { userId, messageId: message.messageId } });
   if (known) return 'duplicate';
   const signals = { ...message, from: message.from.address };
+  // Before the bounce check: some feedback loops send from a mailer-daemon address.
+  if (isComplaint(signals)) {
+    await recordComplaint(sender, message);
+    return 'complaint';
+  }
   if (isBounce(signals)) {
     await recordBounce(sender, message);
     return 'bounce';
@@ -216,7 +299,17 @@ export async function ingestMessage(
   if (stopped) await cleanUpStopped(stopped);
 
   publishEvent(userId, { type: 'thread.updated', threadId: thread.id });
-  if (automatic) return 'automatic';
+  if (automatic) {
+    if (original?.campaignLeadId && original.campaign.kind === 'SEQUENCE') {
+      await holdUntilBack(
+        original.campaignLeadId,
+        original.campaign.schedule,
+        text,
+        message.date,
+      ).catch((error) => logger.warn({ event: 'ooo.failed', err: error, emailId: original.id }));
+    }
+    return 'automatic';
+  }
   if (!original) return 'other';
 
   const data = { threadId: thread.id, campaignId: original.campaignId, from: contact, tag };

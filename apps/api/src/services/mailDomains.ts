@@ -2,6 +2,7 @@ import type { MailDomain } from '@prisma/client';
 import { Resolver } from 'node:dns/promises';
 import {
   type DnsResult,
+  gatewayOf,
   judgeAddress,
   providerOf,
   readDkim,
@@ -31,12 +32,14 @@ async function records<T>(query: Promise<T[]>): Promise<T[]> {
 
 async function readDomain(domain: string): Promise<Omit<MailDomain, 'checkedAt'>> {
   const mx = await records(resolver.resolveMx(domain));
-  if (mx.length)
-    return { domain, provider: providerOf(mx.map((row) => row.exchange)), hasMx: true };
+  if (mx.length) {
+    const hosts = mx.map((row) => row.exchange);
+    return { domain, provider: providerOf(hosts), gateway: gatewayOf(hosts), hasMx: true };
+  }
   // RFC 5321: without MX records, mail goes to the address record.
   const hosts = await records<string>(resolver.resolve4(domain));
   const reachable = hosts.length || (await records<string>(resolver.resolve6(domain))).length;
-  return { domain, provider: reachable ? 'other' : 'none', hasMx: false };
+  return { domain, provider: reachable ? 'other' : 'none', gateway: null, hasMx: false };
 }
 
 /** DNS facts by domain. A domain that could not be read in time is missing from the map. */

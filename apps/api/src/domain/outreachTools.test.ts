@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeAddress, providerOf, readDkim, readDmarc, readSpf } from './mailDns.js';
+import { gatewayOf, judgeAddress, providerOf, readDkim, readDmarc, readSpf } from './mailDns.js';
 import { renderBody, renderSubject } from './personalize.js';
 import { effectiveDailyLimit } from './ramp.js';
 import { spin } from './spintax.js';
@@ -40,6 +40,14 @@ describe('mail DNS', () => {
     expect(providerOf(['contoso-com.mail.protection.outlook.com'])).toBe('microsoft');
     expect(providerOf(['mx.evilgoogle.com'])).toBe('other');
     expect(providerOf([''])).toBe('none');
+  });
+  it('finds a security gateway in front of the mailbox', () => {
+    expect(gatewayOf(['us-smtp-inbound-1.mimecast.com.'])).toBe('Mimecast');
+    expect(gatewayOf(['mx0a-001b2d01.pphosted.com'])).toBe('Proofpoint');
+    expect(gatewayOf(['acme.iphmx.com'])).toBe('Cisco Secure Email');
+    expect(gatewayOf(['ASPMX.L.GOOGLE.COM.'])).toBeNull();
+    // A look-alike name is not the gateway.
+    expect(gatewayOf(['mx.notmimecast.com'])).toBeNull();
   });
   it('judges SPF, DMARC and DKIM records', () => {
     expect(readSpf([]).state).toBe('fail');

@@ -29,19 +29,21 @@ Pacing and quotas hold across replicas (Redis Lua reservation). Throughput scale
 
 ## Recovery
 
-| Situation                  | What happens / what to do                                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Redis lost jobs            | Leader-elected reconciler re-creates them from PostgreSQL. Automatic.                                                          |
-| Worker died mid-send       | Lease expires (`PROCESSING_LEASE_MS`), email is reclaimed.                                                                     |
-| SMTP down                  | Worker refuses to start if credentials are wrong; sends retry with backoff, then `FAILED` after 5.                             |
-| Failed email               | `POST /api/emails/:id/retry`.                                                                                                  |
-| Search index stale or lost | `pnpm reindex` (rebuilds from PostgreSQL). Index work missed during a Redis outage is published from the outbox automatically. |
-| Far-future emails          | Held in PostgreSQL; the reconciler queues them within `ENQUEUE_HORIZON_MS` of their time.                                      |
-| Recipient complaint        | `POST /api/suppressions` (a provider webhook can call it). Unclaimed emails to it are cancelled.                               |
-| Rotate the encryption key  | New key in `DATA_ENCRYPTION_KEY`, old key in `DATA_ENCRYPTION_KEY_PREVIOUS`, run `pnpm rotate-secrets`.                        |
-| Session must end now       | Logout writes a Redis deny-list entry. A password reset ends every session of that person. Instant.                            |
-| API key leaked             | Delete it in Settings → Integrations. It stops at once.                                                                        |
-| Outlook account stops      | The Microsoft sign-in expired or was revoked. Connect the account again.                                                       |
+| Situation                   | What happens / what to do                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Redis lost jobs             | Leader-elected reconciler re-creates them from PostgreSQL. Automatic.                                                                                                                            |
+| Worker died mid-send        | Lease expires (`PROCESSING_LEASE_MS`), email is reclaimed.                                                                                                                                       |
+| SMTP down                   | Worker refuses to start if credentials are wrong; sends retry with backoff, then `FAILED` after 5.                                                                                               |
+| Failed email                | `POST /api/emails/:id/retry`.                                                                                                                                                                    |
+| Search index stale or lost  | `pnpm reindex` (rebuilds from PostgreSQL). Index work missed during a Redis outage is published from the outbox automatically.                                                                   |
+| Far-future emails           | Held in PostgreSQL; the reconciler queues them within `ENQUEUE_HORIZON_MS` of their time.                                                                                                        |
+| Recipient complaint         | Feedback-loop (ARF) reports that reach a mailbox suppress the address by themselves. `POST /api/suppressions` also works (a provider webhook can call it). Unclaimed emails to it are cancelled. |
+| Rotate the encryption key   | New key in `DATA_ENCRYPTION_KEY`, old key in `DATA_ENCRYPTION_KEY_PREVIOUS`, run `pnpm rotate-secrets`.                                                                                          |
+| Session must end now        | Logout writes a Redis deny-list entry. A password reset ends every session of that person. Instant.                                                                                              |
+| API key leaked              | Delete it in Settings → Integrations. It stops at once.                                                                                                                                          |
+| Outlook account stops       | The Microsoft sign-in expired or was revoked. Connect the account again.                                                                                                                         |
+| Gmail account stops         | The Google sign-in expired or was revoked (in Google's testing mode after 7 days). Connect the account again.                                                                                    |
+| Mailbox "Paused by SupMail" | It failed `QUARANTINE_FAILURES` sends in a row or had a bounce spike. Read its incident timeline, fix the cause, then Resume. Connecting again does not resume it.                               |
 
 ## Shutdown
 

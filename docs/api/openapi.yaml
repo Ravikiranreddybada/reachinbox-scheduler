@@ -1432,6 +1432,89 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/campaigns/bulk:
+    post:
+      summary: 'Pause, resume, archive or delete several campaigns. Returns a result for each'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/leads/move:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Move leads that got no email yet to another campaign'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/campaigns/{id}/move:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Move a campaign to another workspace you belong to'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/bulk:
+    post:
+      summary: 'Pause, resume, delete, set the daily limit, add or remove a tag on several mailboxes. Returns a result for each'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/{id}/incidents:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'Incident timeline of a mailbox: pauses, resumes, quarantine and connection changes'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/google-mailbox:
+    get:
+      summary: 'Start the Google mailbox sign-in (redirect)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/google-mailbox/callback:
+    get:
+      summary: 'End of the Google mailbox sign-in (redirect)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /auth/microsoft:
     get:
       summary: 'Start the Outlook sign-in (redirect)'

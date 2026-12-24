@@ -46,31 +46,37 @@ Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` 
 
 Done when: every status change writes one event (integration test), and preflight and launch agree on the same fixture. Both are tested in `services/explainable.int.test.ts`.
 
-### S3 · Campaign polish
+### S3 · Campaign polish (done 25 Dec 2026)
 
-- Signatures in campaign emails, with variables (M10, M11).
-- Custom reply-to (M12).
-- Quote the previous email in follow-ups (C28).
-- CC and BCC per step (C29).
-- Bulk pause, resume, archive and delete (C07).
-- Move leads to another campaign (C23), and move a campaign to another workspace (E18).
+- [x] Signatures in campaign emails, with variables (M10, M11): option `signatureId`, with `{{sender_name}}`, `{{sender_first_name}}` and `{{sender_email}}`. Done 25 Dec 2026.
+- [x] Custom reply-to (M12): `Sender.replyTo`. Done 25 Dec 2026.
+- [x] Quote the previous email in follow-ups (C28): option `quotePrevious`, only when the follow-up stays in the thread. Done 25 Dec 2026.
+- [x] CC and BCC per step (C29), merged with the campaign's. Done 25 Dec 2026.
+- [x] Bulk pause, resume, archive and delete (C07): `POST /api/campaigns/bulk`, with a result for each campaign. Done 25 Dec 2026.
+- [x] Move leads to another campaign (C23), and move a campaign to another workspace (E18). Only leads that got no email move, so sent history stays. Done 25 Dec 2026.
 
-### S4 · Mailbox health centre
+Done when: a step sends with signature, quote, CC, BCC and reply-to, and moves keep the sent history. Tested in `services/campaignPolish.int.test.ts`.
 
-- Google mailbox by OAuth (M01). For a personal app, this works in Google's testing mode.
-- Mailbox tags, groups and bulk actions (M13, M14).
-- Health score from measured bounces, send errors, complaints and replies, with each part shown (M15, M16, D10).
-- **Auto quarantine** (#47): a mailbox pauses itself after N failures or a bounce spike. N comes from env. It writes a notification and resumes only when a person clicks.
-- Incident timeline per mailbox (#48).
-- Spread sends across domains (M08), skip leads by provider, and show the security gateway (D17, D18).
+### S4 · Mailbox health centre (done 25 Dec 2026)
 
-### S5 · Smart scheduling
+- [x] Google mailbox by OAuth (M01): `/auth/google-mailbox`, Gmail over XOAUTH2, with the app password form kept beside it. In Google's testing mode a refresh token lasts 7 days, so the mailbox asks to sign in again after that. Done 25 Dec 2026.
+- [x] Mailbox tags and bulk actions (M13, M14): `Sender.tags`, `POST /api/senders/bulk` with a result for each mailbox. A campaign can add every mailbox with a tag. Done 25 Dec 2026.
+- [x] Health score from measured bounces, send errors, spam reports, replies and reply reading, with each part shown (M15, M16, D10). No score under 20 emails in 30 days. Spam reports come from feedback-loop (ARF) mail. Done 25 Dec 2026.
+- [x] **Auto quarantine** (#47): a mailbox pauses itself after `QUARANTINE_FAILURES` failed sends in a row, or a 24-hour bounce spike (`QUARANTINE_BOUNCES`, `QUARANTINE_BOUNCE_PERCENT`). It writes a notification and a `sender.quarantined` webhook, and resumes only when a person clicks. A paused mailbox still reads replies. Done 25 Dec 2026.
+- [x] Incident timeline per mailbox (#48): `SenderIncident`. Done 25 Dec 2026.
+- [x] Spread sends across domains (M08), skip leads by provider, and show the security gateway (D17, D18). Done 25 Dec 2026.
 
-- **Per-lead time zone** (#30): from a `timezone` column, or guessed from the lead's location. The campaign window applies in the lead's own time.
-- **Holiday calendars** (#31): pick countries. No sends on their public holidays. Dates ship as a JSON file in the repo, with no outside call.
-- **Out-of-office** (C22): an auto reply with a return date moves that lead's next step to after the date.
-- Layered schedules (C12).
-- **Company cap** (#21, #32): at most N contacts per company domain per day, and no lead in two active campaigns at once.
+Done when: five failed sends pause a mailbox with one notification, and resume clears it. Tested in `services/mailboxHealth.int.test.ts`.
+
+### S5 · Smart scheduling (done 25 Dec 2026)
+
+- [x] **Per-lead time zone** (#30): from a `timezone` (or `tz`) column, else guessed from the lead's location when the place has one zone. The window's hours apply in the lead's own time; daily limits keep the campaign's days. Done 25 Dec 2026.
+- [x] **Holiday calendars** (#31): pick countries. No sends on their national public holidays, computed from rules in code (fixed dates, Easter, n-th weekday, weekend substitutes) with no outside call: US, GB, IE, CA, AU, DE, FR, ES, IT, NL, BR, IN. Done 25 Dec 2026.
+- [x] **Out-of-office** (C22): an auto reply with a plain return date (at most `OUT_OF_OFFICE_MAX_DAYS` ahead) sets `CampaignLead.resumeAt`; the next step waits until then. A date that could mean two days is ignored. Done 25 Dec 2026.
+- [x] Layered schedules (C12): extra windows on top of the main one. Done 25 Dec 2026.
+- [x] **Company cap** (#21, #32): option `companyDailyCap`, counted per company domain across all campaigns on the UTC day (shared domains like gmail.com do not count). A lead in two running campaigns gets only one: launch skips it, and the send gate closes the race of two launches at once. Done 25 Dec 2026.
+
+Done when: the gate waits for the lead's hours, a holiday and a return date, and the cap and the second campaign hold. Tested in `services/smartScheduling.int.test.ts` and `domain/smartSchedule.test.ts`.
 
 ### S6 · Branches and writing
 

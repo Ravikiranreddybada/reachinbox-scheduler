@@ -28,7 +28,8 @@ import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/
 import { emitWebhook, inBackground } from '../services/activity.js';
 import { checkCampaignPolicy, deliveryInclude } from '../services/campaignGate.js';
 import { releaseDaily } from '../services/dailyQuota.js';
-import { buildContent } from '../services/emailContent.js';
+import { buildContent, stepCopies } from '../services/emailContent.js';
+import { checkBounceSpike, noteSendFailure, noteSendSuccess } from '../services/mailboxHealth.js';
 import { fillSystemBody } from '../services/passwordReset.js';
 import {
   advanceSequence,
@@ -349,6 +350,7 @@ export async function processDelivery(
     const content = buildContent(
       email,
       email.campaign.kind === 'SYSTEM' ? await fillSystemBody(email, body) : body,
+      await stepCopies(email),
     );
     const transport = await transportFor(email.sender);
     info = await transport.sendMail({
@@ -414,6 +416,14 @@ export async function processDelivery(
         'email.bounced_event',
       );
       await applyBounceProtection(email.campaignId);
+      await checkBounceSpike(email.senderId).catch((cause) =>
+        logger.warn({ event: 'sender.bounce_check_failed', emailId: email.id, err: cause }),
+      );
+    } else {
+      // A bad address is not the mailbox's fault; every other failed attempt is.
+      await noteSendFailure(email.senderId, message).catch((cause) =>
+        logger.warn({ event: 'sender.failure_count_failed', emailId: email.id, err: cause }),
+      );
     }
     if (finalAttempt) {
       if (email.campaignLeadId) {
@@ -445,6 +455,9 @@ export async function processDelivery(
         )
       : false;
   await finalizeSent(email, info.messageId, previewUrl);
+  await noteSendSuccess(email.senderId).catch((error) =>
+    logger.warn({ event: 'sender.failure_reset_failed', emailId: email.id, err: error }),
+  );
 }
 
 export function createDeliveryWorker() {

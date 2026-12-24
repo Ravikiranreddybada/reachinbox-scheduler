@@ -1,14 +1,15 @@
 'use client';
-import { PencilLine, Search, Trash2, Trophy } from 'lucide-react';
+import { ArrowRightLeft, PencilLine, Search, Trash2, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { shortDate } from '@/lib/format';
-import type { CampaignLead, LeadList, List, Paged } from '@/lib/models';
+import type { Campaign, CampaignLead, LeadList, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
 import { LeadForm } from '../leads/LeadForm';
 import { LeadImport } from '../leads/LeadImport';
 import { Load, Pager } from '../ui/feedback';
+import { Menu } from '../ui/overlay';
 import {
   Badge,
   Button,
@@ -51,6 +52,29 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
       onSuccess: () => setSelected([]),
     },
   );
+  // Leads can move to any other campaign that has not finished.
+  const others = (
+    useApi<List<Campaign>>('/campaigns', { kind: 'SEQUENCE', limit: 50 }).data?.items ?? []
+  ).filter((item) => item.id !== campaignId && item.status !== 'COMPLETED');
+  const move = useAction(
+    (target: Campaign) =>
+      send<{ moved: number; alreadyThere: number; notMovable: number }>(
+        'POST',
+        `/campaigns/${campaignId}/leads/move`,
+        { ids: selected, campaignId: target.id },
+      ),
+    {
+      success: ({ moved, alreadyThere, notMovable }, target) =>
+        [
+          `${moved} moved to ${target.name}. They start there at step 1.`,
+          alreadyThere ? `${alreadyThere} were there already.` : '',
+          notMovable ? `${notMovable} bounced or unsubscribed, so they stay.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      onSuccess: () => setSelected([]),
+    },
+  );
   const opportunity = useAction((row: CampaignLead) =>
     send('PATCH', `/campaigns/${campaignId}/leads/${row.id}`, { opportunity: !row.opportunity }),
   );
@@ -59,6 +83,19 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="text-base font-semibold">Leads in this campaign</h3>
         <div className="ml-auto flex items-center gap-2">
+          {selected.length > 0 && others.length > 0 && (
+            <Menu
+              trigger={
+                <Button size="sm" variant="soft" busy={move.isPending}>
+                  <ArrowRightLeft size={13} aria-hidden /> Move {selected.length}
+                </Button>
+              }
+              items={others.map((item) => ({
+                label: item.name || 'Untitled campaign',
+                onSelect: () => move.mutate(item),
+              }))}
+            />
+          )}
           {selected.length > 0 && (
             <Button
               size="sm"

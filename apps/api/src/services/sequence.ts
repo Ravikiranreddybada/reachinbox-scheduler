@@ -6,22 +6,17 @@ import {
   type StepCondition,
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
-import { env } from '../config/env.js';
-import {
-  type CampaignOptions,
-  type CampaignSchedule,
-  readOptions,
-  readSchedule,
-} from '../domain/campaignConfig.js';
-import { renderBody, renderSubject } from '../domain/personalize.js';
-import { localDay, nextSendTime, startOfNextDay } from '../domain/sendWindow.js';
+import { type CampaignOptions, readOptions, readSchedule } from '../domain/campaignConfig.js';
+import { renderSubject } from '../domain/personalize.js';
+import { leadSchedule, nextSendTime } from '../domain/sendWindow.js';
 import { chooseVariant, type VariantStats } from '../domain/variants.js';
 import { HttpError } from '../http/errors.js';
-import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
+import { htmlToText } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { emitWebhook, inBackground, notify } from './activity.js';
+import { composeBody, quotedEmail, signatureText } from './campaignBody.js';
 import { resetCampaignSlots } from './campaignGap.js';
 import { releaseDaily } from './dailyQuota.js';
 import { releaseQuota } from './deliveryGate.js';
@@ -76,7 +71,8 @@ export async function factsFor(campaignId: string): Promise<Map<string, MailDoma
     include: { senders: { include: { sender: true } } },
   });
   const options = readOptions(campaign?.options);
-  if (!campaign || !(options.matchProvider || options.skipUndeliverable)) return new Map();
+  const needed = options.matchProvider || options.skipUndeliverable || options.skipProviders.length;
+  if (!campaign || !needed) return new Map();
   const leads = await prisma.campaignLead.findMany({
     where: { campaignId, status: 'PENDING' },
     select: { lead: { select: { email: true } } },
@@ -87,71 +83,8 @@ export async function factsFor(campaignId: string): Promise<Map<string, MailDoma
   ]);
 }
 
-export interface PlannedSend {
-  leadId: string;
-  slot: number;
-  at: Date;
-}
-
-/**
- * When each waiting lead gets the first email, and from which account. Pure:
- * launch uses it to create the rows and preflight to show the dates.
- * `ok: false` means the schedule ends before every lead is planned.
- */
-export function planFirstSends(input: {
-  senders: Array<{ id: string; email: string }>;
-  leads: Array<{ id: string; email: string }>;
-  schedule: CampaignSchedule;
-  options: CampaignOptions;
-  waiting: Array<{ senderId: string; scheduledAt: Date }>;
-  now: Date;
-  providerFor: (email: string) => string | undefined;
-}): { ok: true; sends: PlannedSend[] } | { ok: false; sends: PlannedSend[] } {
-  const { senders, schedule, options, waiting, now, providerFor } = input;
-  const gapMs = Math.max(schedule.gapMinutes * 60_000, env.MIN_SEND_INTERVAL_MS);
-  const perDay = Math.min(options.dailyLimit, options.maxNewLeadsPerDay ?? Infinity);
-  const planned = new Map<string, number>();
-  for (const row of waiting) {
-    const day = localDay(row.scheduledAt, schedule.timezone);
-    planned.set(day, (planned.get(day) ?? 0) + 1);
-  }
-  const cursors = senders.map((sender) => {
-    const last = Math.max(
-      0,
-      ...waiting.filter((row) => row.senderId === sender.id).map((row) => +row.scheduledAt),
-    );
-    return new Date(Math.max(now.getTime(), last ? last + gapMs : 0));
-  });
-  const allSlots = senders.map((_, slot) => slot);
-  const turns = new Map<string, number>();
-  /** Takes the accounts in turn: those of the same provider if asked and available, else all. */
-  const takeSlot = (email: string): number => {
-    const provider = options.matchProvider ? providerFor(email) : undefined;
-    const same =
-      provider === 'google' || provider === 'microsoft'
-        ? allSlots.filter((slot) => providerFor(senders[slot]!.email) === provider)
-        : [];
-    const group = same.length ? provider! : 'all';
-    const slots = same.length ? same : allSlots;
-    const turn = turns.get(group) ?? 0;
-    turns.set(group, turn + 1);
-    return slots[turn % slots.length]!;
-  };
-  const sends: PlannedSend[] = [];
-  for (const lead of input.leads) {
-    const slot = takeSlot(lead.email);
-    let at = nextSendTime(schedule, cursors[slot]!);
-    while (at && (planned.get(localDay(at, schedule.timezone)) ?? 0) >= perDay) {
-      at = nextSendTime(schedule, startOfNextDay(at, schedule.timezone));
-    }
-    if (!at) return { ok: false, sends };
-    const day = localDay(at, schedule.timezone);
-    planned.set(day, (planned.get(day) ?? 0) + 1);
-    cursors[slot] = new Date(at.getTime() + gapMs);
-    sends.push({ leadId: lead.id, slot, at });
-  }
-  return { ok: true, sends };
-}
+export { planFirstSends, type PlannedSend } from '../domain/firstSends.js';
+import { planFirstSends } from '../domain/firstSends.js';
 
 /** Creates step-one emails for every lead that waits. Safe to repeat. */
 async function schedulePendingLeads(
@@ -214,7 +147,12 @@ async function schedulePendingLeads(
   });
   const plan = planFirstSends({
     senders,
-    leads: pending.map((row) => ({ id: row.id, email: row.lead.email })),
+    leads: pending.map((row) => ({
+      id: row.id,
+      email: row.lead.email,
+      custom: row.lead.custom,
+      location: row.lead.location,
+    })),
     schedule,
     options,
     waiting,
@@ -228,6 +166,7 @@ async function schedulePendingLeads(
       'SCHEDULE_TOO_SHORT',
     );
   }
+  const signature = await signatureText(tx, campaign.userId, options);
   const emails: Prisma.EmailCreateManyInput[] = [];
   const slotLeads = senders.map((): string[] => []);
   const byId = new Map(pending.map((row) => [row.id, row]));
@@ -245,7 +184,15 @@ async function schedulePendingLeads(
       variantId: variant.id,
       recipient: row.lead.email,
       subject: renderSubject(variant.subject, row.lead, seedOf(row.id, 0)),
-      body: sanitizeEmailHtml(renderBody(variant.body, row.lead, seedOf(row.id, 0))),
+      body: composeBody({
+        template: variant.body,
+        lead: row.lead,
+        seed: seedOf(row.id, 0),
+        sender,
+        signature,
+        quote: null,
+        timezone: schedule.timezone,
+      }),
       scheduledAt: at,
       idempotencyKey: stepKey(row.id, 0),
     });
@@ -407,6 +354,10 @@ export async function pauseCampaign(campaignId: string, reason?: string): Promis
 
 /** Applies edited text to emails that are not sent yet. */
 export async function rerenderPending(campaignId: string): Promise<void> {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+  const config = readOptions(campaign.options);
+  const { timezone } = readSchedule(campaign.schedule);
+  const signature = await signatureText(prisma, campaign.userId, config);
   const variants = await prisma.stepVariant.findMany({
     where: { step: { campaignId }, enabled: true },
     include: { step: true },
@@ -414,7 +365,7 @@ export async function rerenderPending(campaignId: string): Promise<void> {
   });
   const emails = await prisma.email.findMany({
     where: { campaignId, status: 'SCHEDULED', campaignLeadId: { not: null } },
-    include: { campaignLead: { include: { lead: true } } },
+    include: { campaignLead: { include: { lead: true } }, sender: true },
   });
   for (const email of emails) {
     const options = variants.filter((variant) => variant.step.position === email.stepPosition);
@@ -427,15 +378,29 @@ export async function rerenderPending(campaignId: string): Promise<void> {
       await stopLeads({ id: email.campaignLead.id }, 'COMPLETED', 'The step was removed.');
       continue;
     }
-    const seed = seedOf(email.campaignLead.id, email.stepPosition ?? 0);
+    const position = email.stepPosition ?? 0;
+    const seed = seedOf(email.campaignLead.id, position);
     const subject = renderSubject(variant.subject, email.campaignLead.lead, seed);
+    // Only a follow-up in the same thread quotes; one with its own subject starts fresh.
+    const quote =
+      config.quotePrevious && email.inReplyTo
+        ? await quotedEmail(prisma, email.campaignLead.id, position)
+        : null;
     await prisma.email.updateMany({
       where: { id: email.id, status: 'SCHEDULED' },
       data: {
         variantId: variant.id,
         // An empty follow-up subject keeps the "Re:" subject made at scheduling time.
         ...(subject ? { subject } : {}),
-        body: sanitizeEmailHtml(renderBody(variant.body, email.campaignLead.lead, seed)),
+        body: composeBody({
+          template: variant.body,
+          lead: email.campaignLead.lead,
+          seed,
+          sender: email.sender,
+          signature,
+          quote,
+          timezone,
+        }),
       },
     });
   }
@@ -464,6 +429,7 @@ export async function advanceSequence(
 
 const nextStepInclude = {
   lead: true,
+  sender: true,
   campaign: { include: stepsInclude },
 } satisfies Prisma.CampaignLeadInclude;
 
@@ -479,11 +445,13 @@ async function createNextStep(
   if (row.status !== 'ACTIVE' && !(row.status === 'REPLIED' && !options.stopOnReply)) return;
 
   const step = row.campaign.steps.find((item) => item.position === position + 1);
-  const dueAt = new Date(from.getTime() + (step?.waitDays ?? 0) * DAY_MS);
+  const waited = from.getTime() + (step?.waitDays ?? 0) * DAY_MS;
+  // An out-of-office reply holds the next step until the lead is back.
+  const dueAt = new Date(Math.max(waited, row.resumeAt?.getTime() ?? 0));
   const at = step?.variants.length
-    ? nextSendTime(readSchedule(row.campaign.schedule), dueAt)
+    ? nextSendTime(leadSchedule(readSchedule(row.campaign.schedule), row.lead), dueAt)
     : null;
-  if (!step || !at || !row.senderId) {
+  if (!step || !at || !row.senderId || !row.sender) {
     await tx.campaignLead.updateMany({
       where: { id: row.id, status: 'ACTIVE' },
       data: { status: 'COMPLETED' },
@@ -498,6 +466,10 @@ async function createNextStep(
   )!;
   const seed = seedOf(row.id, step.position);
   const subject = renderSubject(variant.subject, row.lead, seed);
+  // Same subject line means same thread; a new subject starts a new one.
+  const inReplyTo = subject ? null : previous.messageId;
+  const quote =
+    options.quotePrevious && inReplyTo ? await quotedEmail(tx, row.id, step.position) : null;
   await tx.email.createMany({
     skipDuplicates: true,
     data: [
@@ -510,9 +482,16 @@ async function createNextStep(
         variantId: variant.id,
         recipient: row.lead.email,
         subject: subject || `Re: ${previous.subject.replace(/^(re:\s*)+/i, '')}`,
-        // Same subject line means same thread; a new subject starts a new one.
-        inReplyTo: subject ? null : previous.messageId,
-        body: sanitizeEmailHtml(renderBody(variant.body, row.lead, seed)),
+        inReplyTo,
+        body: composeBody({
+          template: variant.body,
+          lead: row.lead,
+          seed,
+          sender: row.sender,
+          signature: await signatureText(tx, row.campaign.userId, options),
+          quote,
+          timezone: readSchedule(row.campaign.schedule).timezone,
+        }),
         scheduledAt: at,
         idempotencyKey: stepKey(row.id, step.position),
       },

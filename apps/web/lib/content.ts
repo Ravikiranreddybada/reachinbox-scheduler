@@ -112,3 +112,22 @@ export function preview(template: string, lead: object, html = false): string {
     return value ? (html ? escape(value) : value) : fallback.trim();
   });
 }
+
+/** A signature with the sending mailbox's variables and the lead's, as campaign emails get it. */
+export function fillSignature(
+  signature: string,
+  sender: { email: string; displayName: string | null },
+  lead: object = {},
+): string {
+  const name = sender.displayName?.trim() ?? '';
+  return preview(
+    signature,
+    {
+      ...lead,
+      sender_name: name,
+      sender_first_name: name.split(/\s+/)[0] ?? '',
+      sender_email: sender.email,
+    },
+    true,
+  );
+}

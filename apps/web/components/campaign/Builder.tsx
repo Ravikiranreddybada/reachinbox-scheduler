@@ -177,9 +177,11 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     const path = `/campaigns/${campaign.id}`;
     if (list !== saved.steps) {
       await send('PUT', `${path}/steps`, {
-        steps: list.map(({ waitDays, condition, variants }) => ({
+        steps: list.map(({ waitDays, condition, cc = [], bcc = [], variants }) => ({
           waitDays,
           condition,
+          cc,
+          bcc,
           variants: variants.map(({ attachments = [], ...variant }) => ({
             ...variant,
             attachmentIds: attachments.map((file) => file.id),

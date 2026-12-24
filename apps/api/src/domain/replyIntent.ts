@@ -11,6 +11,15 @@ const DAEMON = /^(mailer-daemon|postmaster|mail-daemon)@/i;
 const AUTO_SUBJECT =
   /^\s*(re:\s*)?(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|abwesenheit|réponse automatique)/i;
 
+/** A spam report from a mailbox provider's feedback loop (RFC 5965, ARF). */
+export function isComplaint({ headers, text }: ReplySignals): boolean {
+  const type = headers.get('content-type') ?? '';
+  return (
+    /multipart\/report/i.test(type) &&
+    (/report-type\s*=\s*"?feedback-report/i.test(type) || /^Feedback-Type:\s*abuse/im.test(text))
+  );
+}
+
 export function isBounce({ from, headers }: ReplySignals): boolean {
   const type = headers.get('content-type') ?? '';
   return DAEMON.test(from) || /multipart\/report.*delivery-status/is.test(type);

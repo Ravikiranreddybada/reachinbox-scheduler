@@ -1,4 +1,5 @@
 import { readOptions, readSchedule } from '../domain/campaignConfig.js';
+import { leadZone } from '../domain/leadZone.js';
 import { nextSendTime } from '../domain/sendWindow.js';
 import { prisma } from '../lib/infra.js';
 import { checkLeads, type SkippedLead, type SkipReason } from './leadChecks.js';
@@ -24,6 +25,18 @@ export interface Preflight {
   lastFirstSendAt: string | null;
   /** When the last step of the last lead goes out if every lead gets every step. */
   estimatedFinishAt: string | null;
+  /**
+   * Where the eligible leads get their mail. Null when the campaign's options
+   * need no DNS facts, so none were read (DNS is slow for large lists).
+   */
+  hosts: {
+    google: number;
+    microsoft: number;
+    other: number;
+    /** Not read in time. Launch treats these as unknown and does not skip them. */
+    unknown: number;
+    gateways: Array<{ name: string; leads: number }>;
+  } | null;
 }
 
 /**
@@ -82,7 +95,12 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
     });
     const plan = planFirstSends({
       senders: active,
-      leads: eligible.map((row) => ({ id: row.id, email: row.lead.email })),
+      leads: eligible.map((row) => ({
+        id: row.id,
+        email: row.lead.email,
+        custom: row.lead.custom,
+        location: row.lead.location,
+      })),
       schedule,
       options,
       waiting,
@@ -103,7 +121,38 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
         finish = nextSendTime(schedule, new Date(finish.getTime() + step.waitDays * DAY_MS));
       }
       estimatedFinishAt = finish;
+      if (schedule.leadTimezone) {
+        const unknown = eligible.filter((row) => !leadZone(row.lead)).length;
+        if (unknown) {
+          warnings.push(
+            `${unknown} ${unknown === 1 ? 'lead has' : 'leads have'} no time zone column and no location SupMail knows, so ${unknown === 1 ? 'it gets' : 'they get'} the campaign's zone (${schedule.timezone}).`,
+          );
+        }
+      }
       if (!finish) warnings.push('The schedule ends before the last follow-ups can go out.');
+    }
+  }
+
+  let hosts: Preflight['hosts'] = null;
+  if (facts.size) {
+    hosts = { google: 0, microsoft: 0, other: 0, unknown: 0, gateways: [] };
+    const gateways = new Map<string, number>();
+    for (const row of eligible) {
+      const fact = facts.get(domainOf(row.lead.email));
+      if (!fact) hosts.unknown += 1;
+      else if (fact.provider === 'google' || fact.provider === 'microsoft')
+        hosts[fact.provider] += 1;
+      else hosts.other += 1;
+      if (fact?.gateway) gateways.set(fact.gateway, (gateways.get(fact.gateway) ?? 0) + 1);
+    }
+    hosts.gateways = [...gateways]
+      .map(([name, leads]) => ({ name, leads }))
+      .sort((a, b) => b.leads - a.leads);
+    if (hosts.gateways.length && !options.skipProviders.includes('gateway')) {
+      const behind = hosts.gateways.reduce((sum, row) => sum + row.leads, 0);
+      warnings.push(
+        `${behind} ${behind === 1 ? 'lead is' : 'leads are'} behind a security gateway (${hosts.gateways.map((row) => row.name).join(', ')}), which filters cold email harder.`,
+      );
     }
   }
 
@@ -130,5 +179,6 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
     firstSendAt: firstSendAt?.toISOString() ?? null,
     lastFirstSendAt: lastFirstSendAt?.toISOString() ?? null,
     estimatedFinishAt: estimatedFinishAt?.toISOString() ?? null,
+    hosts,
   };
 }

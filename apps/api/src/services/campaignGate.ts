@@ -1,7 +1,14 @@
 import type { CampaignLeadStatus, Prisma, StepCondition } from '@prisma/client';
 import { readOptions, readSchedule } from '../domain/campaignConfig.js';
 import { effectiveDailyLimit } from '../domain/ramp.js';
-import { localDay, nextSendTime, startOfNextDay, windowCloses } from '../domain/sendWindow.js';
+import {
+  holidayAt,
+  leadSchedule,
+  localDay,
+  nextSendTime,
+  startOfNextDay,
+  windowCloses,
+} from '../domain/sendWindow.js';
 import { prisma } from '../lib/infra.js';
 import { takeCampaignSlot } from './campaignGap.js';
 import { chargeDaily, type DailyCharge } from './dailyQuota.js';
@@ -10,7 +17,8 @@ import { domainOf } from './mailDomains.js';
 export const deliveryInclude = {
   sender: true,
   campaign: true,
-  campaignLead: true,
+  // The zone of a lead comes from these two fields.
+  campaignLead: { include: { lead: { select: { custom: true, location: true } } } },
 } satisfies Prisma.EmailInclude;
 export type DeliveryEmail = Prisma.EmailGetPayload<{ include: typeof deliveryInclude }>;
 
@@ -26,8 +34,11 @@ export type PolicyDecision =
 
 const PAUSED_ACCOUNT_RECHECK_MS = 10 * 60_000;
 
-/** A reply from one gmail.com user says nothing about another gmail.com user. */
-const SHARED_DOMAINS = new Set([
+/**
+ * A reply from one gmail.com user says nothing about another gmail.com user,
+ * and two gmail.com users are not one company.
+ */
+export const SHARED_DOMAINS = new Set([
   'gmail.com',
   'googlemail.com',
   'outlook.com',
@@ -39,6 +50,32 @@ const SHARED_DOMAINS = new Set([
   'proton.me',
   'protonmail.com',
 ]);
+
+/**
+ * A running campaign that already has this lead, or null. Launch skips such a
+ * lead, but two campaigns that launch at the same moment both pass that check.
+ * The lead stays with the campaign that already sent to it, or else with the
+ * older row, so exactly one of the two goes on.
+ */
+async function otherCampaign(email: DeliveryEmail): Promise<string | null> {
+  const lead = email.campaignLead;
+  if (!lead || email.stepPosition !== 0) return null;
+  const other = await prisma.campaignLead.findFirst({
+    where: {
+      leadId: lead.leadId,
+      id: { not: lead.id },
+      status: 'ACTIVE',
+      campaign: { status: 'ACTIVE', kind: 'SEQUENCE' },
+      OR: [
+        { stepsSent: { gt: 0 } },
+        { createdAt: { lt: lead.createdAt } },
+        { createdAt: lead.createdAt, id: { lt: lead.id } },
+      ],
+    },
+    select: { campaign: { select: { name: true } } },
+  });
+  return other ? other.campaign.name || 'Untitled' : null;
+}
 
 const CONDITION_TEXT: Record<StepCondition, string> = {
   ALWAYS: '',
@@ -121,7 +158,9 @@ export async function checkCampaignPolicy(
     return {
       kind: 'defer',
       at: new Date(now.getTime() + PAUSED_ACCOUNT_RECHECK_MS),
-      reason: `Waiting: the mailbox ${email.sender.email} is paused.`,
+      reason: email.sender.quarantinedAt
+        ? `Waiting: SupMail paused the mailbox ${email.sender.email}. ${email.sender.quarantineReason ?? ''}`.trim()
+        : `Waiting: the mailbox ${email.sender.email} is paused.`,
     };
   }
   if (campaign.kind !== 'SEQUENCE') return { kind: 'send' };
@@ -151,16 +190,48 @@ export async function checkCampaignPolicy(
     }
   }
 
-  const sendAt = nextSendTime(schedule, now);
-  if (!sendAt) {
+  // Hours and holidays in the lead's zone when asked; daily limits keep the campaign's days.
+  const hours = leadSchedule(schedule, campaignLead?.lead);
+  const ended = {
+    kind: 'skip',
+    reason: 'Skipped: the campaign end date passed.',
+    leadStatus: 'STOPPED',
+  } as const;
+  if (campaignLead?.resumeAt && campaignLead.resumeAt > now) {
+    const back = nextSendTime(hours, campaignLead.resumeAt);
+    if (!back) return ended;
+    const day = campaignLead.resumeAt.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: hours.timezone,
+    });
     return {
-      kind: 'skip',
-      reason: 'Skipped: the campaign end date passed.',
-      leadStatus: 'STOPPED',
+      kind: 'defer',
+      at: back,
+      reason: `Waiting: the lead's automatic reply says they are back on ${day}.`,
     };
   }
+  const sendAt = nextSendTime(hours, now);
+  if (!sendAt) return ended;
   if (sendAt > now) {
-    return { kind: 'defer', at: sendAt, reason: "Waiting: outside the campaign's sending hours." };
+    const holiday = holidayAt(hours, now);
+    const zone = hours === schedule ? '' : ` in the lead's time zone (${hours.timezone})`;
+    return {
+      kind: 'defer',
+      at: sendAt,
+      reason: holiday
+        ? `Waiting: ${holiday} is a public holiday${zone}.`
+        : `Waiting: outside the campaign's sending hours${zone}.`,
+    };
+  }
+  const busy = await otherCampaign(email);
+  if (busy) {
+    return {
+      kind: 'skip',
+      reason: `Skipped: the lead is already in the running campaign "${busy}".`,
+      leadStatus: 'STOPPED',
+    };
   }
   const unmet = await unmetCondition(email);
   if (unmet) return { kind: 'advance', reason: unmet };
@@ -169,7 +240,7 @@ export async function checkCampaignPolicy(
   if (options.prioritizeNewLeads && email.stepPosition) {
     const dayEnds = startOfNextDay(now, schedule.timezone);
     // On the last day of the campaign there is no later place, so the follow-up competes as usual.
-    const later = nextSendTime(schedule, dayEnds);
+    const later = nextSendTime(hours, dayEnds);
     if (later && (await newLeadsNeedToday(email, day, dayEnds, options))) {
       return {
         kind: 'defer',
@@ -194,17 +265,27 @@ export async function checkCampaignPolicy(
     ...(options.maxNewLeadsPerDay && email.stepPosition === 0
       ? [{ scope: `new:${campaign.id}`, day, limit: options.maxNewLeadsPerDay }]
       : []),
+    // One count per company across every campaign of the workspace, on the UTC day.
+    ...(options.companyDailyCap && !SHARED_DOMAINS.has(domain)
+      ? [
+          {
+            scope: `company:${email.userId}:${domain}`,
+            day: localDay(now, 'UTC'),
+            limit: options.companyDailyCap,
+          },
+        ]
+      : []),
   ];
   const full = await chargeDaily(email.id, charges);
   if (!full) {
     const slot = await takeCampaignSlot(
       email,
       schedule.gapMinutes * 60_000,
-      windowCloses(schedule, now).getTime(),
+      windowCloses(hours, now).getTime(),
       now.getTime(),
     );
     if (!slot) return { kind: 'send' };
-    const next = nextSendTime(schedule, new Date(slot));
+    const next = nextSendTime(hours, new Date(slot));
     if (next) {
       return {
         kind: 'defer',
@@ -212,20 +293,17 @@ export async function checkCampaignPolicy(
         reason: `Waiting its turn: the campaign leaves ${schedule.gapMinutes} minutes between emails.`,
       };
     }
-    return {
-      kind: 'skip',
-      reason: 'Skipped: the campaign end date passed.',
-      leadStatus: 'STOPPED',
-    };
+    return ended;
   }
-  const tomorrow = startOfNextDay(now, full.startsWith('sender:') ? 'UTC' : schedule.timezone);
-  const at = nextSendTime(schedule, tomorrow);
+  const utcDay = full.startsWith('sender:') || full.startsWith('company:');
+  const tomorrow = startOfNextDay(now, utcDay ? 'UTC' : schedule.timezone);
+  const at = nextSendTime(hours, tomorrow);
   const reached = full.startsWith('sender:')
     ? `the mailbox's daily limit of ${senderLimit}`
-    : full.startsWith('new:')
-      ? `the campaign's limit of ${options.maxNewLeadsPerDay} new leads a day`
-      : `the campaign's daily limit of ${options.dailyLimit}`;
-  return at
-    ? { kind: 'defer', at, reason: `Waiting: ${reached} is reached for today.` }
-    : { kind: 'skip', reason: 'Skipped: the campaign end date passed.', leadStatus: 'STOPPED' };
+    : full.startsWith('company:')
+      ? `the limit of ${options.companyDailyCap} ${options.companyDailyCap === 1 ? 'email' : 'emails'} a day to people at ${domain}`
+      : full.startsWith('new:')
+        ? `the campaign's limit of ${options.maxNewLeadsPerDay} new leads a day`
+        : `the campaign's daily limit of ${options.dailyLimit}`;
+  return at ? { kind: 'defer', at, reason: `Waiting: ${reached} is reached for today.` } : ended;
 }

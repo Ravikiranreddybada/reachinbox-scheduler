@@ -129,6 +129,22 @@ const schema = z
       .string()
       .url()
       .default('http://localhost:4000/auth/microsoft/callback'),
+    /**
+     * Gmail and Workspace mailboxes by Google sign-in. Uses the same OAuth client as
+     * "Log In with Google" (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET), with its own callback.
+     */
+    GOOGLE_MAILBOX_REDIRECT_URI: z
+      .string()
+      .url()
+      .default('http://localhost:4000/auth/google-mailbox/callback'),
+    /** A mailbox pauses itself after this many failed send attempts in a row. */
+    QUARANTINE_FAILURES: z.coerce.number().int().min(2).max(100).default(5),
+    /** ...or when, within 24 hours, at least this many of its emails bounced... */
+    QUARANTINE_BOUNCES: z.coerce.number().int().min(2).max(1_000).default(5),
+    /** ...and they are more than this percent of what it sent in those 24 hours. */
+    QUARANTINE_BOUNCE_PERCENT: z.coerce.number().min(1).max(100).default(10),
+    /** An out-of-office return date further away than this is not trusted. */
+    OUT_OF_OFFICE_MAX_DAYS: z.coerce.number().int().min(1).max(365).default(60),
     /** From address of account mail, such as a password reset. Default: ETHEREAL_USER. */
     SYSTEM_MAIL_FROM: optionalString,
     SLACK_CLIENT_ID: optionalString,

@@ -2,7 +2,7 @@
 import { Clock, Send, Sparkles, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { plainText } from '@/lib/content';
+import { fillSignature, plainText } from '@/lib/content';
 import type { List, Signature, ThreadDetail } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
@@ -109,7 +109,8 @@ export function Composer({
   signatures: List<Signature>;
   onClose: () => void;
 }) {
-  const signature = signatures.items.find((item) => item.isDefault)?.body;
+  const chosen = signatures.items.find((item) => item.isDefault)?.body;
+  const signature = chosen && fillSignature(chosen, thread.sender, thread.campaignLead?.lead);
   const start = signature ? `<p></p><p></p>${signature}` : '';
   const [body, setBody] = useState(thread.draft ?? start);
   // One key per message, so a double click or a retry cannot send it twice.

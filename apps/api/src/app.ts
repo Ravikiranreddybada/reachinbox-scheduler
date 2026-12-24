@@ -34,7 +34,7 @@ import {
   signatureRoutes,
   templateRoutes,
 } from './routes/library.js';
-import microsoftRoutes from './routes/microsoft.js';
+import { googleMailboxRoutes, microsoftRoutes } from './routes/mailboxOAuth.js';
 import placementRoutes from './routes/placement.js';
 import threadRoutes from './routes/threads.js';
 import trackRoutes from './routes/track.js';
@@ -124,16 +124,22 @@ export function createApp() {
       subject: (req) => req.ip ?? 'ip',
     }),
   );
-  app.use(
-    '/auth/microsoft',
-    redisRateLimit({
-      bucket: 'oauth',
-      limit: 30,
-      windowMs: 60_000,
-      subject: (req) => req.ip ?? 'ip',
-    }),
-    microsoftRoutes,
-  );
+  // Connect a mailbox by OAuth. Mounted before '/auth', which holds the sign-in routes.
+  for (const [path, routes] of [
+    ['/auth/microsoft', microsoftRoutes],
+    ['/auth/google-mailbox', googleMailboxRoutes],
+  ] as const) {
+    app.use(
+      path,
+      redisRateLimit({
+        bucket: 'oauth',
+        limit: 30,
+        windowMs: 60_000,
+        subject: (req) => req.ip ?? 'ip',
+      }),
+      routes,
+    );
+  }
   app.use(
     '/auth',
     redisRateLimit({

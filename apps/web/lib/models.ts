@@ -38,6 +38,9 @@ export interface Step {
   id?: string;
   waitDays: number;
   condition?: StepCondition;
+  /** Copies for this step only, on top of the campaign's CC and BCC. */
+  cc?: string[];
+  bcc?: string[];
   variants: Variant[];
 }
 export interface Schedule {
@@ -49,6 +52,11 @@ export interface Schedule {
   from: string;
   to: string;
   gapMinutes: number;
+  /** More sending windows on top of the main one. */
+  windows: Array<{ days: number[]; from: string; to: string }>;
+  leadTimezone: boolean;
+  /** Country codes, such as US or GB. */
+  holidays: string[];
 }
 export interface Options {
   stopOnReply: boolean;
@@ -57,6 +65,7 @@ export interface Options {
   bounceThreshold: number;
   dailyLimit: number;
   maxNewLeadsPerDay: number | null;
+  companyDailyCap: number | null;
   prioritizeNewLeads: boolean;
   autoOptimize: 'off' | 'reply' | 'open' | 'click';
   unsubscribeLink: boolean;
@@ -65,12 +74,21 @@ export interface Options {
   linkTracking: boolean;
   textOnly: 'off' | 'all' | 'first';
   matchProvider: boolean;
+  /** Sending domains take turns before mailboxes do. */
+  spreadDomains: boolean;
+  /** Mail hosts whose leads the campaign leaves out. */
+  skipProviders: MailHost[];
   skipUndeliverable: boolean;
   aiReplyDrafts: boolean;
   prospectValue: number;
   cc: string[];
   bcc: string[];
+  /** A signature added under every step. Null adds none. */
+  signatureId: string | null;
+  /** A follow-up in the same thread quotes the email before it. */
+  quotePrevious: boolean;
 }
+export type MailHost = 'google' | 'microsoft' | 'other' | 'gateway';
 export interface VariantStats {
   variantId: string;
   sent: number;
@@ -137,6 +155,8 @@ export interface Sender {
   imapError: string | null;
   oauthProvider: string | null;
   trackingDomain: string | null;
+  /** Where answers go. Null means the mailbox's own address. */
+  replyTo: string | null;
   rampStartedAt: string | null;
   rampStart: number | null;
   rampStep: number | null;
@@ -145,7 +165,33 @@ export interface Sender {
   sentToday: number;
   bouncedToday: number;
   sent30: number;
+  /** 0 to 100 from the measured parts. Null with too few emails to judge. */
   health: number | null;
+  healthSample: number;
+  healthParts: ScorePart[];
+  tags: string[];
+  /** Set when SupMail paused the mailbox itself. */
+  quarantinedAt: string | null;
+  quarantineReason: string | null;
+}
+export interface ScorePart {
+  key: string;
+  label: string;
+  value: string;
+  lost: number;
+  note: string;
+}
+export interface HealthScore {
+  score: number | null;
+  sample: number;
+  parts: ScorePart[];
+}
+export interface SenderIncident {
+  id: string;
+  kind:
+    'quarantined' | 'paused' | 'resumed' | 'connection_error' | 'connection_ok' | 'bounce_spike';
+  detail: string;
+  createdAt: string;
 }
 export interface Thread {
   id: string;
@@ -179,6 +225,7 @@ export interface TimelineItem {
   status: string;
 }
 export interface ThreadDetail extends Thread {
+  sender: { id: string; email: string; displayName: string | null };
   timeline: TimelineItem[];
   campaignLead: {
     stepsSent: number;
@@ -239,7 +286,9 @@ export interface Template {
 export interface ScheduleTemplate {
   id: string;
   name: string;
-  schedule: Omit<Schedule, 'startsAt' | 'endsAt'>;
+  /** Templates saved before S5 have no windows, lead zone or holidays. */
+  schedule: Omit<Schedule, 'startsAt' | 'endsAt' | 'windows' | 'leadTimezone' | 'holidays'> &
+    Partial<Pick<Schedule, 'windows' | 'leadTimezone' | 'holidays'>>;
 }
 export interface ApiKey {
   id: string;
@@ -259,6 +308,9 @@ export interface DomainHealth {
   spf: DnsResult;
   dkim: DnsResult;
   dmarc: DnsResult;
+  /** Mailboxes of this workspace on the domain. */
+  mailboxes: number;
+  score: HealthScore;
 }
 export interface Signature {
   id: string;
@@ -276,7 +328,13 @@ export interface Paged<T> extends List<T> {
 }
 
 export type SkipReason =
-  'invalid' | 'suppressed' | 'blocked_domain' | 'undeliverable' | 'duplicate' | 'missing_variable';
+  | 'invalid'
+  | 'suppressed'
+  | 'blocked_domain'
+  | 'undeliverable'
+  | 'provider'
+  | 'duplicate'
+  | 'missing_variable';
 
 /** What launch would do. The API runs the same checks when you launch. */
 export interface Preflight {
@@ -291,6 +349,14 @@ export interface Preflight {
   firstSendAt: string | null;
   lastFirstSendAt: string | null;
   estimatedFinishAt: string | null;
+  /** Where the eligible leads get mail. Null when no option needed DNS facts. */
+  hosts: {
+    google: number;
+    microsoft: number;
+    other: number;
+    unknown: number;
+    gateways: Array<{ name: string; leads: number }>;
+  } | null;
 }
 
 export interface QueueMailbox {

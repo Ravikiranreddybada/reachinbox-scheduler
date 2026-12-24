@@ -33,6 +33,7 @@ import {
 } from '../ui/primitives';
 import { percent } from './status';
 import { StepFiles } from './StepFiles';
+import { TagInput } from '../ui/TagInput';
 
 /** `key` keeps React and drag and drop stable while a step has no ID yet. */
 export type DraftStep = Step & { key: string };
@@ -346,6 +347,58 @@ function StepCard({
   );
 }
 
+/** CC and BCC for one step, on top of the campaign's own lists in Options. */
+function StepCopies({
+  step,
+  index,
+  locked,
+  onChange,
+}: {
+  step: DraftStep;
+  index: number;
+  locked: boolean;
+  onChange: (step: DraftStep) => void;
+}) {
+  const cc = step.cc ?? [];
+  const bcc = step.bcc ?? [];
+  const count = cc.length + bcc.length;
+  return (
+    <details className="mt-3 rounded-lg bg-panel px-3 py-2 text-sm" open={count > 0}>
+      <summary className="cursor-pointer font-semibold">
+        CC and BCC for step {index + 1}
+        {count > 0 && <span className="ml-1 font-normal text-neutral-600">({count})</span>}
+      </summary>
+      <p className="mt-1 text-xs text-neutral-600">
+        Only this step. They are added to the CC and BCC set in Options, which go with every step.
+      </p>
+      {locked ? (
+        <p className="mt-2 text-xs text-neutral-600">
+          {count
+            ? [...cc.map((item) => `CC ${item}`), ...bcc.map((item) => `BCC ${item}`)].join(', ')
+            : 'None.'}
+        </p>
+      ) : (
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <TagInput
+            label={`CC for step ${index + 1}`}
+            email
+            max={10}
+            value={cc}
+            onChange={(next) => onChange({ ...step, cc: next })}
+          />
+          <TagInput
+            label={`BCC for step ${index + 1}`}
+            email
+            max={10}
+            value={bcc}
+            onChange={(next) => onChange({ ...step, bcc: next })}
+          />
+        </div>
+      )}
+    </details>
+  );
+}
+
 function ContentScore({ subject, body }: { subject: string; body: string }) {
   const { score, checks } = checkContent(subject, body);
   const tone =
@@ -633,6 +686,7 @@ export function SequenceStep({
               locked={locked}
               onChange={(attachments) => edit({ attachments })}
             />
+            <StepCopies step={step} index={stepIndex} locked={locked} onChange={replace} />
             <p className="mt-2 text-xs text-neutral-500">
               Fallback for an empty value: <code>{'{{firstName|there}}'}</code>. Different wordings:{' '}
               <code>{'{Hi|Hello}'}</code>

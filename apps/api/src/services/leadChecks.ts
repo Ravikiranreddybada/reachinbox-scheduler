@@ -6,7 +6,28 @@ import { domainOf } from './mailDomains.js';
 import { LEAD_STATUS, suppressionMessage } from './suppressions.js';
 
 export type SkipReason =
-  'invalid' | 'suppressed' | 'blocked_domain' | 'undeliverable' | 'duplicate' | 'missing_variable';
+  | 'invalid'
+  | 'suppressed'
+  | 'blocked_domain'
+  | 'undeliverable'
+  | 'provider'
+  | 'duplicate'
+  | 'missing_variable';
+
+const HOST_NAME: Record<string, string> = { google: 'Google', microsoft: 'Microsoft' };
+
+/** Why a lead's mail host is left out by `skipProviders`, or null when it is not. */
+export function skippedHost(fact: MailDomain | undefined, skip: readonly string[]): string | null {
+  if (!fact || !skip.length || fact.provider === 'none') return null;
+  if (fact.gateway && skip.includes('gateway')) {
+    return `Skipped: ${fact.domain} is filtered by ${fact.gateway}, which this campaign leaves out.`;
+  }
+  if (!skip.includes(fact.provider)) return null;
+  const name = HOST_NAME[fact.provider];
+  return name
+    ? `Skipped: ${fact.domain} gets its mail through ${name}, which this campaign leaves out.`
+    : `Skipped: ${fact.domain} uses a mail host other than Google and Microsoft, which this campaign leaves out.`;
+}
 
 export interface SkippedLead {
   campaignLeadId: string;
@@ -105,6 +126,8 @@ export async function checkLeads(
       skip('blocked_domain', `Skipped: ${domain} is on the blocklist.`);
     } else if (options.skipUndeliverable && facts.get(domain)?.provider === 'none') {
       skip('undeliverable', `Skipped: ${domain} cannot receive email.`);
+    } else if (skippedHost(facts.get(domain), options.skipProviders)) {
+      skip('provider', skippedHost(facts.get(domain), options.skipProviders)!);
     } else if (busy.has(row.leadId)) {
       skip(
         'duplicate',

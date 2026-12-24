@@ -7,7 +7,8 @@ import { prisma } from '../lib/infra.js';
 import { withLeaderLock } from '../lib/leaderLock.js';
 import { logger } from '../lib/logger.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
-import { microsoftToken } from './microsoft.js';
+import { oauthAccessToken } from './mailboxAuth.js';
+import { recordIncident } from './mailboxHealth.js';
 import { EMAIL_ID_HEADERS } from '../lib/mailIdentity.js';
 import { fireReminders, ingestMessage, newMessageId, type ReceivedMessage } from './inbox.js';
 
@@ -53,8 +54,8 @@ const loginOf = async (sender: Sender): Promise<ImapLogin> => ({
   host: sender.imapHost!,
   port: sender.imapPort ?? 993,
   user: sender.imapUser ?? sender.email,
-  ...(sender.oauthProvider === 'microsoft'
-    ? { accessToken: await microsoftToken(sender.id) }
+  ...(sender.oauthProvider
+    ? { accessToken: (await oauthAccessToken(sender))! }
     : { pass: decryptSecret(sender.imapPassword!) }),
 });
 
@@ -216,10 +217,28 @@ async function checkPlacements(seed: Sender, client: ImapFlow): Promise<void> {
 
 export async function syncOne(sender: Sender): Promise<number> {
   try {
-    return await syncAccount(sender);
+    const imported = await syncAccount(sender);
+    if (sender.imapError) {
+      await recordIncident(
+        sender.id,
+        sender.userId,
+        'connection_ok',
+        'Reading replies works again.',
+      ).catch(() => undefined);
+    }
+    return imported;
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : 'Sync failed';
     await prisma.sender.update({ where: { id: sender.id }, data: { imapError: message } });
+    // Only the change is an incident; the same error on every pass is not news.
+    if (sender.imapError !== message) {
+      await recordIncident(
+        sender.id,
+        sender.userId,
+        'connection_error',
+        `Reading replies failed: ${message}`,
+      ).catch(() => undefined);
+    }
     logger.warn({ event: 'imap.sync_failed', senderId: sender.id, err: error });
     return 0;
   }
@@ -227,8 +246,8 @@ export async function syncOne(sender: Sender): Promise<number> {
 
 async function syncAll(): Promise<void> {
   const accounts = await prisma.sender.findMany({
+    // Paused mailboxes are read too: a reply must still stop the lead's follow-ups.
     where: {
-      active: true,
       imapHost: { not: null },
       OR: [{ imapPassword: { not: null } }, { oauthRefreshToken: { not: null } }],
     },

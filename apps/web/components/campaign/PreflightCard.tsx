@@ -10,6 +10,7 @@ const REASONS: Record<SkipReason, string> = {
   blocked_domain: 'at a blocked domain',
   invalid: 'not a valid address, or failed the email check',
   undeliverable: 'at a domain that cannot receive email',
+  provider: 'at a mail host this campaign leaves out',
   duplicate: 'already in another running campaign',
   missing_variable: 'missing a value the email needs, with no fallback',
 };
@@ -129,6 +130,27 @@ export function PreflightCard({
                 </>
               )}
             </dl>
+          )}
+          {report.hosts && report.eligible > 0 && (
+            <p className="text-neutral-700">
+              Mail hosts of the leads who get email:{' '}
+              {[
+                report.hosts.google && `${report.hosts.google.toLocaleString()} Google`,
+                report.hosts.microsoft && `${report.hosts.microsoft.toLocaleString()} Microsoft`,
+                report.hosts.other && `${report.hosts.other.toLocaleString()} other`,
+                report.hosts.unknown &&
+                  `${report.hosts.unknown.toLocaleString()} not checked in time`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              .
+              {report.hosts.gateways.length > 0 && (
+                <span className="block text-xs text-neutral-600">
+                  Behind a security gateway:{' '}
+                  {report.hosts.gateways.map((row) => `${row.name} ${row.leads}`).join(', ')}.
+                </span>
+              )}
+            </p>
           )}
           {report.mailboxes.length > 0 && (
             <ul className="space-y-1">

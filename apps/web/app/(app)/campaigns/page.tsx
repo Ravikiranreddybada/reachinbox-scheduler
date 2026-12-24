@@ -4,12 +4,13 @@ import { Archive, ArrowUpDown, Columns3, Ellipsis, Plus, Trophy } from 'lucide-r
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Bar, Frame, Tile, Wire } from '@/components/art';
 import { NewCampaign } from '@/components/campaign/NewCampaign';
 import { percent, progressOf, StatusBadge } from '@/components/campaign/status';
 import { Page } from '@/components/shell/Page';
 import { Empty, ErrorState, Intro, SkeletonRows } from '@/components/ui/feedback';
-import { Confirm, Menu } from '@/components/ui/overlay';
+import { Confirm, Menu, Modal, Picker } from '@/components/ui/overlay';
 import {
   Badge,
   Button,
@@ -21,8 +22,8 @@ import {
 import { request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/dates';
-import type { Campaign, List } from '@/lib/models';
-import { send, useAction, withParams } from '@/lib/query';
+import type { Campaign, List, Workspace } from '@/lib/models';
+import { send, useAction, useApi, withParams } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
 
 const TABS = [
@@ -40,6 +41,14 @@ const SORTS = [
 const COLUMNS = ['Progress', 'Leads', 'Replies', 'Sent', 'Bounced', 'Opportunities'] as const;
 type Column = (typeof COLUMNS)[number];
 type Change = 'pause' | 'resume' | 'launch' | 'duplicate' | 'archive' | 'restore' | 'delete';
+/** Changes the server can make to many campaigns at once. */
+type BulkChange = Extract<Change, 'pause' | 'resume' | 'archive' | 'restore' | 'delete'>;
+const BULK: readonly Change[] = ['pause', 'resume', 'archive', 'restore', 'delete'];
+interface BulkResult {
+  done: number;
+  failed: number;
+  results: Array<{ id: string; ok: boolean; error?: string }>;
+}
 
 function runChange(kind: Change, id: string) {
   if (kind === 'delete') return send('DELETE', `/campaigns/${id}`);
@@ -96,12 +105,14 @@ function Row({
   selected,
   onSelect,
   onChange,
+  onMove,
 }: {
   campaign: Campaign;
   columns: Column[];
   selected: boolean;
   onSelect: (value: boolean) => void;
   onChange: (kind: Change) => void;
+  onMove?: () => void;
 }) {
   const { status, kind, archivedAt } = campaign;
   return (
@@ -153,6 +164,9 @@ function Row({
             status === 'ACTIVE' && { label: 'Pause', onSelect: () => onChange('pause') },
             status === 'PAUSED' && { label: 'Resume', onSelect: () => onChange('resume') },
             kind === 'SEQUENCE' && { label: 'Duplicate', onSelect: () => onChange('duplicate') },
+            onMove &&
+              kind === 'SEQUENCE' &&
+              !campaign.launchedAt && { label: 'Move to workspace', onSelect: onMove },
             archivedAt
               ? { label: 'Restore', onSelect: () => onChange('restore') }
               : {
@@ -197,6 +211,54 @@ const Art = () => (
   </Frame>
 );
 
+/** Moves a campaign that was never launched to another workspace you can work in. */
+function MoveDialog({
+  campaign,
+  workspaces,
+  onClose,
+}: {
+  campaign: Campaign;
+  workspaces: Workspace[];
+  onClose: () => void;
+}) {
+  const [target, setTarget] = useState(workspaces[0]!.id);
+  const name = workspaces.find((item) => item.id === target)?.name ?? '';
+  const move = useAction(
+    () => send('POST', `/campaigns/${campaign.id}/move`, { workspaceId: target }),
+    {
+      success: `Moved to ${name}. Open that workspace to choose its mailboxes.`,
+      onSuccess: onClose,
+    },
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Move to Workspace"
+      description={campaign.name}
+      footer={
+        <Button busy={move.isPending} onClick={() => move.mutate()}>
+          Move
+        </Button>
+      }
+    >
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-semibold">Workspace</span>
+        <Picker
+          label="Workspace"
+          value={target}
+          onChange={setTarget}
+          options={workspaces.map((item) => ({ value: item.id, label: item.name }))}
+        />
+      </div>
+      <p className="mt-4 text-xs text-neutral-600">
+        The steps, files, schedule, options and leads move with it. Mailboxes and the signature
+        belong to this workspace, so you choose them again in the new one.
+      </p>
+    </Modal>
+  );
+}
+
 export default function CampaignsPage() {
   const [status, setStatus] = useState<(typeof TABS)[number]['value']>('');
   const [sort, setSort] = useState<(typeof SORTS)[number]['value']>('newest');
@@ -206,6 +268,12 @@ export default function CampaignsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<string[]>([]);
+  const [moving, setMoving] = useState<Campaign | null>(null);
+  const spaces = useApi<{ activeId: string; items: Workspace[] }>('/workspaces').data;
+  // Only workspaces where you may change campaigns.
+  const targets = (spaces?.items ?? []).filter(
+    (item) => item.id !== spaces?.activeId && item.role !== 'VIEWER',
+  );
   const q = useDebounced(search.trim(), 250);
   const filters = { status, sort, archived, q };
   const query = useInfiniteQuery({
@@ -217,16 +285,26 @@ export default function CampaignsPage() {
     placeholderData: keepPreviousData,
   });
   const change = useAction(
-    async ({ kind, ids }: { kind: Change; ids: string[] }) => {
-      // One by one, so the first refused change stops the rest and its reason is shown.
-      for (const id of ids) await runChange(kind, id);
+    async ({ kind, ids }: { kind: Change; ids: string[] }): Promise<BulkResult | null> => {
+      if (ids.length === 1 || !BULK.includes(kind)) {
+        for (const id of ids) await runChange(kind, id);
+        return null;
+      }
+      // The server changes each one on its own and says which it refused, and why.
+      return send<BulkResult>('POST', '/campaigns/bulk', { action: kind as BulkChange, ids });
     },
     {
-      success: (_, { kind, ids }) =>
-        ids.length > 1 ? `${ids.length} campaigns changed.` : DONE[kind],
-      onSuccess: () => {
-        setSelected([]);
+      onSuccess: (result, { kind }) => {
+        setSelected(result ? result.results.filter((row) => !row.ok).map((row) => row.id) : []);
         setDeleting([]);
+        if (!result) return void toast.success(DONE[kind]);
+        if (result.done) {
+          toast.success(`${result.done} ${result.done === 1 ? 'campaign' : 'campaigns'} changed.`);
+        }
+        if (result.failed) {
+          const reason = result.results.find((row) => !row.ok)?.error ?? '';
+          toast.error(`${result.failed} not changed, still selected. ${reason}`);
+        }
       },
     },
   );
@@ -324,6 +402,16 @@ export default function CampaignsPage() {
           {selected.length > 0 && (
             <div className="mb-2 flex items-center gap-2 rounded-xl bg-panel px-3 py-2 text-sm">
               {selected.length} selected
+              {!archived && (
+                <>
+                  <Button size="sm" variant="soft" onClick={() => start('pause', selected)}>
+                    Pause
+                  </Button>
+                  <Button size="sm" variant="soft" onClick={() => start('resume', selected)}>
+                    Resume
+                  </Button>
+                </>
+              )}
               <Button
                 size="sm"
                 variant="soft"
@@ -381,6 +469,7 @@ export default function CampaignsPage() {
                         )
                       }
                       onChange={(kind) => start(kind, [campaign.id])}
+                      onMove={targets.length ? () => setMoving(campaign) : undefined}
                     />
                   ))}
                 </tbody>
@@ -402,6 +491,9 @@ export default function CampaignsPage() {
         </>
       )}
       <NewCampaign open={creating} onClose={() => setCreating(false)} />
+      {moving && targets.length > 0 && (
+        <MoveDialog campaign={moving} workspaces={targets} onClose={() => setMoving(null)} />
+      )}
       <Confirm
         open={deleting.length > 0}
         onClose={() => setDeleting([])}

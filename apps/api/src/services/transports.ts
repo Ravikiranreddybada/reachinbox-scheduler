@@ -3,7 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
-import { MICROSOFT_HOSTS, microsoftToken } from './microsoft.js';
+import { OAUTH_SMTP, type OAuthMailbox, oauthAccessToken } from './mailboxAuth.js';
 
 export interface SenderCredentials {
   id: string;
@@ -74,7 +74,7 @@ const senderTransports = new Map<string, Transporter>();
  */
 export async function transportFor(sender: SenderCredentials): Promise<Transporter> {
   if (env.DELIVERY_TRANSPORT === 'stream' || !sender.smtpUser) return defaultTransport;
-  const token = sender.oauthProvider === 'microsoft' ? await microsoftToken(sender.id) : null;
+  const token = await oauthAccessToken(sender);
   if (!token && !sender.smtpPassword) return defaultTransport;
   const server = sender.smtpHost
     ? { host: sender.smtpHost, port: sender.smtpPort ?? 587 }
@@ -124,8 +124,12 @@ export async function verifyDefaultTransport(): Promise<void> {
 export const verifySmtpLogin = (user: string, pass: string, server?: SmtpServer): Promise<void> =>
   probeLogin({ user, pass }, server);
 
-export const verifyMicrosoftSmtp = (user: string, accessToken: string): Promise<void> =>
-  probeLogin({ type: 'OAuth2', user, accessToken }, { host: MICROSOFT_HOSTS.smtp, port: 587 });
+/** Checks a fresh OAuth sign-in against the provider's SMTP server. */
+export const verifyOAuthSmtp = (
+  provider: OAuthMailbox,
+  user: string,
+  accessToken: string,
+): Promise<void> => probeLogin({ type: 'OAuth2', user, accessToken }, OAUTH_SMTP[provider]);
 
 async function probeLogin(auth: SmtpAuth, server?: SmtpServer): Promise<void> {
   if (env.DELIVERY_TRANSPORT === 'stream') return;

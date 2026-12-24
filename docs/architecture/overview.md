@@ -141,7 +141,7 @@ Writes are state-based: the sync job loads the current row and indexes it with `
 - Preflight and launch share `services/leadChecks.ts` (who is skipped and why) and `planFirstSends` (when each first email goes out), so preflight shows exactly what launch does.
 - Outlook sign-in uses PKCE and a signed state that is bound to the signed-in user.
 - Writes: Origin must equal the dashboard; cross-site Fetch-Metadata is rejected.
-- Slack webhook URL and token, webhook secrets, SMTP and IMAP passwords, and Microsoft refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
+- Slack webhook URL and token, webhook secrets, SMTP and IMAP passwords, and Google and Microsoft mailbox refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
 - Elasticsearch runs with security on in docker-compose; the API signs in as `elastic`. Disconnect revokes the token at Slack and always removes the local record.
 - Bull Board is restricted to operator emails; `/metrics` can require a bearer token.
 - Logs redact cookies, authorization headers, webhook URLs, and tokens.

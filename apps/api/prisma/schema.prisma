@@ -219,6 +219,9 @@ model SequenceStep {
   /// Days to wait after the previous step was sent. Ignored for the first step.
   waitDays   Int           @default(2)
   condition  StepCondition @default(ALWAYS)
+  /// Copies for this step only, added to the campaign's own CC and BCC lists.
+  cc         String[]      @default([])
+  bcc        String[]      @default([])
   variants   StepVariant[]
 
   @@unique([campaignId, position])
@@ -307,6 +310,8 @@ model CampaignLead {
   repliedAt       DateTime?
   /// Why the lead stopped or was skipped, in plain words.
   stopReason      String?
+  /// From an out-of-office reply: no step goes out before this moment.
+  resumeAt        DateTime?
   createdAt       DateTime           @default(now())
   emails          Email[]
   threads         Thread[]
@@ -434,6 +439,8 @@ model MailDomain {
   provider  String
   /// False when there is no MX record and only an address record.
   hasMx     Boolean
+  /// The security gateway in front of the mailbox (Mimecast, Proofpoint, ...), from the MX hosts.
+  gateway   String?
   checkedAt DateTime
 }
 
@@ -604,15 +611,25 @@ model Sender {
   oauthRefreshToken String?
   /// Own host for open and click links. Saved only after it was reached.
   trackingDomain    String?
+  /// Answers go here instead of to the mailbox itself. Null means the mailbox's own address.
+  replyTo           String?
   /// Slow start: the daily limit begins at rampStart and grows by rampStep per day.
   rampStartedAt     DateTime?
   rampStart         Int?
   rampStep          Int?
+  /// Labels for groups of mailboxes. A campaign can add every mailbox with a tag.
+  tags              String[]          @default([])
+  /// Send attempts that failed in a row. A sent email sets it back to 0.
+  failStreak        Int               @default(0)
+  /// Set when SupMail paused the mailbox itself. Only a person resumes it.
+  quarantinedAt     DateTime?
+  quarantineReason  String?
   emails            Email[]
   campaigns         CampaignSender[]
   campaignLeads     CampaignLead[]
   threads           Thread[]
   placements        PlacementResult[]
+  incidents         SenderIncident[]
 
   @@unique([userId, email])
   @@index([userId])
@@ -726,6 +743,20 @@ model AuditLog {
 /// The timeline of one email. A database trigger writes a `status` event for
 /// every insert and status change; the worker adds its decisions (waits,
 /// quota, server replies). A wait that repeats updates its row (`count`).
+/// What happened to one mailbox: quarantine, pause and resume, connection errors.
+model SenderIncident {
+  id        String   @id @default(cuid())
+  senderId  String
+  sender    Sender   @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  userId    String
+  /// quarantined, paused, resumed, connection_error, connection_ok, bounce_spike
+  kind      String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([senderId, createdAt])
+}
+
 model EmailEvent {
   id         String       @id @default(cuid())
   emailId    String

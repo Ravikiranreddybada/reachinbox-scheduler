@@ -12,6 +12,28 @@ export function providerOf(hosts: string[]): MailProvider {
   return 'other';
 }
 
+/** Filtering services that sit in front of a mailbox, by the domain of their MX hosts. */
+const GATEWAYS: Array<[RegExp, string]> = [
+  [/(^|\.)mimecast\.(com|co\.za)$/, 'Mimecast'],
+  [/(^|\.)(pphosted|ppe-hosted)\.com$/, 'Proofpoint'],
+  [/(^|\.)barracudanetworks\.com$/, 'Barracuda'],
+  [/(^|\.)iphmx\.com$/, 'Cisco Secure Email'],
+  [/(^|\.)messagelabs\.com$/, 'Broadcom Email Security'],
+  [/(^|\.)trendmicro\.(com|eu)$/, 'Trend Micro'],
+  [/(^|\.)sophos\.com$/, 'Sophos'],
+  [/(^|\.)mailcontrol\.com$/, 'Forcepoint'],
+  [/(^|\.)mxrecord\.(io|mx)$/, 'Cloudflare Email Security'],
+];
+
+/** The security gateway named by the MX hosts, or null when mail goes straight to the provider. */
+export function gatewayOf(hosts: string[]): string | null {
+  const names = hosts.map((host) => host.toLowerCase().replace(/\.$/, ''));
+  for (const [pattern, name] of GATEWAYS) {
+    if (names.some((host) => pattern.test(host))) return name;
+  }
+  return null;
+}
+
 export type DnsState = 'pass' | 'warn' | 'fail';
 export interface DnsResult {
   state: DnsState;
@@ -85,7 +107,7 @@ const DISPOSABLE = new Set(
 /** Judges one address from the DNS facts of its domain. It never contacts the mailbox. */
 export function judgeAddress(
   email: string,
-  domain: { provider: string; hasMx: boolean },
+  domain: { provider: string; hasMx: boolean; gateway?: string | null },
 ): { check: 'OK' | 'RISKY' | 'INVALID'; note: string } {
   const [local = '', host = ''] = email.toLowerCase().split('@');
   if (domain.provider === 'none') {
@@ -94,5 +116,9 @@ export function judgeAddress(
   if (DISPOSABLE.has(host)) return { check: 'RISKY', note: 'A temporary mailbox service.' };
   if (!domain.hasMx) return { check: 'RISKY', note: 'The domain has no mail server record.' };
   if (ROLES.has(local)) return { check: 'RISKY', note: 'A shared address, not one person.' };
+  // A gateway does not make the address wrong, but it filters cold email harder.
+  if (domain.gateway) {
+    return { check: 'OK', note: `The domain accepts email, filtered by ${domain.gateway}.` };
+  }
   return { check: 'OK', note: 'The domain accepts email.' };
 }

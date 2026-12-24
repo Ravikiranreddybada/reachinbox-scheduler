@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  addresses,
   optionsSchema,
   readOptions,
   readSchedule,
@@ -12,7 +13,7 @@ import { publishEvent } from '../events/publisher.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
-import { renderBody, renderSubject } from '../domain/personalize.js';
+import { renderSubject } from '../domain/personalize.js';
 import { sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
@@ -20,15 +21,22 @@ import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { campaignDefaults } from '../services/accountSettings.js';
 import { campaignStats, variantStatsFor } from '../services/analytics.js';
+import {
+  CAMPAIGN_ACTIONS,
+  moveCampaign,
+  moveLeads,
+  runBulkAction,
+  runCampaignAction,
+} from '../services/campaignActions.js';
+import { composeBody, signatureText } from '../services/campaignBody.js';
 import { releaseQuota } from '../services/deliveryGate.js';
 import { systemCampaign } from '../services/inbox.js';
 import { importLeads, MAX_IMPORT } from '../services/leads.js';
+import { recordAudit } from '../services/audit.js';
 import { preflight } from '../services/preflight.js';
 import {
   activateCampaign,
   completeIfDone,
-  pauseCampaign,
-  publishScheduled,
   rerenderPending,
   scheduleNewLeads,
   stopLeads,
@@ -67,6 +75,8 @@ const stepsSchema = z.object({
         condition: z
           .enum(['ALWAYS', 'OPENED', 'NOT_OPENED', 'CLICKED', 'NOT_CLICKED'])
           .default('ALWAYS'),
+        cc: addresses,
+        bcc: addresses,
         variants: z
           .array(
             z.object({
@@ -223,6 +233,23 @@ router.post(
   }),
 );
 
+/** Pause, resume, archive, restore or delete many campaigns. Each one reports its own result. */
+router.post(
+  '/bulk',
+  asyncHandler(async (req, res) => {
+    const { action, ids } = z
+      .object({ action: z.enum(CAMPAIGN_ACTIONS), ids: z.array(z.string().cuid()).min(1).max(100) })
+      .parse(req.body);
+    const results = await runBulkAction(req.userId!, ids, action);
+    res.json({
+      action,
+      done: results.filter((row) => row.ok).length,
+      failed: results.filter((row) => !row.ok).length,
+      results,
+    });
+  }),
+);
+
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -241,6 +268,8 @@ router.get(
             position: true,
             waitDays: true,
             condition: true,
+            cc: true,
+            bcc: true,
             variants: {
               orderBy: { position: 'asc' },
               select: { id: true, subject: true, body: true, enabled: true, attachmentIds: true },
@@ -300,6 +329,12 @@ router.patch(
       });
       if (count !== new Set(senderIds).size) throw new HttpError(422, 'Unknown email account.');
     }
+    if (
+      options?.signatureId &&
+      !(await prisma.signature.count({ where: { id: options.signatureId, userId: req.userId! } }))
+    ) {
+      throw new HttpError(422, 'That signature was not found. Choose another one.');
+    }
     await prisma.campaign.update({
       where: { id },
       data: {
@@ -317,6 +352,8 @@ router.patch(
           : {}),
       },
     });
+    // Emails that wait already have their body, so a new signature or quote setting is applied to them.
+    if (options && campaign.launchedAt) await rerenderPending(id);
     res.json({ id });
   }),
 );
@@ -371,6 +408,8 @@ router.put(
             waitDays: position === 0 ? 0 : step.waitDays,
             // Nothing happened before the first email, so a condition has no meaning there.
             condition: position === 0 ? 'ALWAYS' : step.condition,
+            cc: step.cc,
+            bcc: step.bcc,
             variants: {
               create: step.variants.map((variant, index) => ({
                 ...(variant.id && knownIds.has(variant.id) ? { id: variant.id } : {}),
@@ -465,6 +504,22 @@ router.post(
   }),
 );
 
+/** Moves leads to another campaign of this workspace. They start there at step 1. */
+router.post(
+  '/:id/leads/move',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { ids, campaignId } = z
+      .object({
+        ids: z.array(z.string().cuid()).min(1).max(MAX_IMPORT),
+        campaignId: z.string().cuid(),
+      })
+      .parse(req.body);
+    await ownedSequence(id, req.userId!);
+    res.json(await moveLeads(req.userId!, id, ids, campaignId));
+  }),
+);
+
 router.patch(
   '/:id/leads/:leadId',
   asyncHandler(async (req, res) => {
@@ -506,27 +561,30 @@ router.post(
   '/:id/pause',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    await owned(id, req.userId!);
-    if (!(await pauseCampaign(id))) throw new HttpError(409, 'Only a running campaign can pause.');
+    await runCampaignAction(await owned(id, req.userId!), 'pause');
     res.json({ id, status: 'PAUSED' });
   }),
 );
 
-/** Quick sends can pause too, so resume handles both kinds. */
 router.post(
   '/:id/resume',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    const campaign = await owned(id, req.userId!);
-    if (campaign.kind === 'SEQUENCE') await activateCampaign(id);
-    else {
-      await prisma.campaign.updateMany({
-        where: { id, status: 'PAUSED' },
-        data: { status: 'ACTIVE' },
-      });
-      await publishScheduled(id);
-    }
+    await runCampaignAction(await owned(id, req.userId!), 'resume');
     res.json({ id, status: 'ACTIVE' });
+  }),
+);
+
+/** Moves a campaign that was never launched to another workspace of the same person. */
+router.post(
+  '/:id/move',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { workspaceId } = z.object({ workspaceId: z.string().cuid() }).parse(req.body);
+    await ownedSequence(id, req.userId!);
+    const moved = await moveCampaign(req.accountId!, req.userId!, id, workspaceId);
+    await recordAudit(req, 'campaign.moved_in', { from: req.userId! }, workspaceId, id);
+    res.json(moved);
   }),
 );
 
@@ -602,6 +660,8 @@ router.post(
     }
     const lead = campaignLead.lead;
     const seed = `test:${randomUUID()}`;
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id } });
+    const signature = await signatureText(prisma, userId, readOptions(campaign.options));
     const subject = renderSubject(variant.subject, lead, seed) || '(no subject)';
     const testCampaign = await systemCampaign(userId, 'TEST');
     const email = await prisma.email.create({
@@ -612,7 +672,15 @@ router.post(
         variantId: variant.id,
         recipient: to,
         subject: `[Test] ${subject}`.slice(0, 998),
-        body: sanitizeEmailHtml(renderBody(variant.body, lead, seed)),
+        body: composeBody({
+          template: variant.body,
+          lead,
+          seed,
+          sender: link.sender,
+          signature,
+          quote: null,
+          timezone: readSchedule(campaign.schedule).timezone,
+        }),
         scheduledAt: new Date(),
         idempotencyKey: seed,
       },
@@ -666,6 +734,8 @@ router.post(
             position: step.position,
             waitDays: step.waitDays,
             condition: step.condition,
+            cc: step.cc,
+            bcc: step.bcc,
             variants: {
               create: step.variants.map(({ position, subject, body, enabled, attachmentIds }) => ({
                 position,
@@ -688,16 +758,7 @@ router.delete(
   '/:id',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    const campaign = await owned(id, req.userId!);
-    if (campaign.status === 'ACTIVE') {
-      throw new HttpError(409, 'Pause the campaign before you delete it.', 'CAMPAIGN_ACTIVE');
-    }
-    const waiting = await prisma.email.findMany({
-      where: { campaignId: id, status: 'SCHEDULED' },
-      select: { id: true },
-    });
-    await Promise.allSettled(waiting.map((row) => emailQueue.remove(row.id)));
-    await prisma.campaign.delete({ where: { id } });
+    await runCampaignAction(await owned(id, req.userId!), 'delete');
     res.status(204).end();
   }),
 );

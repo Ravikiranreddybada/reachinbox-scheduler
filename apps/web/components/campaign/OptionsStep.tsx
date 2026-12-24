@@ -3,7 +3,7 @@ import { BarChart3, Mail, Send, ShieldCheck, SlidersHorizontal } from 'lucide-re
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
-import type { List, Options, Sender } from '@/lib/models';
+import type { List, MailHost, Options, Sender, Signature } from '@/lib/models';
 import { useApi } from '@/lib/query';
 import { TagInput } from '../ui/TagInput';
 import { Picker } from '../ui/overlay';
@@ -40,10 +40,52 @@ const Row = ({ title, text, children }: { title: string; text: string; children:
   </div>
 );
 
+const NO_SIGNATURE = 'none';
+
+const HOSTS: Array<{ id: MailHost; label: string }> = [
+  { id: 'google', label: 'Google' },
+  { id: 'microsoft', label: 'Microsoft' },
+  { id: 'other', label: 'Other hosts' },
+  { id: 'gateway', label: 'Security gateways' },
+];
+
+function SignaturePicker({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (id: string | null) => void;
+}) {
+  const signatures = useApi<List<Signature>>('/signatures').data?.items ?? [];
+  // A deleted signature reads as none, which is also what the server does.
+  const current = signatures.some((item) => item.id === value) ? value! : NO_SIGNATURE;
+  return (
+    <Row
+      title="Signature"
+      text={
+        signatures.length
+          ? 'Added under every email. {{sender_name}}, {{sender_first_name}} and {{sender_email}} take the values of the account that sends it.'
+          : 'You have no signature yet. Write one in the Onebox, under Signatures.'
+      }
+    >
+      <Picker
+        label="Signature"
+        value={current}
+        onChange={(id) => onChange(id === NO_SIGNATURE ? null : id)}
+        options={[
+          { value: NO_SIGNATURE, label: 'No signature' },
+          ...signatures.map((item) => ({ value: item.id, label: item.name })),
+        ]}
+      />
+    </Row>
+  );
+}
+
 function Senders({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
   const [search, setSearch] = useState('');
   const senders = useApi<List<Sender>>('/senders').data?.items ?? [];
   const shown = senders.filter((sender) => sender.email.includes(search.trim().toLowerCase()));
+  const tags = [...new Set(senders.flatMap((sender) => sender.tags))].sort();
   if (!senders.length) {
     return (
       <div className="py-6 text-center">
@@ -70,6 +112,30 @@ function Senders({ value, onChange }: { value: string[]; onChange: (ids: string[
           shortcut={null}
         />
       </div>
+      {tags.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-neutral-600">Add every account tagged</span>
+          {tags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="rounded-full bg-panel px-2.5 py-1 font-medium hover:bg-neutral-200"
+              onClick={() =>
+                onChange([
+                  ...new Set([
+                    ...value,
+                    ...senders
+                      .filter((sender) => sender.tags.includes(tag))
+                      .map((sender) => sender.id),
+                  ]),
+                ])
+              }
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="max-h-64 space-y-1 overflow-y-auto">
         {shown.map((sender) => (
           <li key={sender.id}>
@@ -82,7 +148,14 @@ function Senders({ value, onChange }: { value: string[]; onChange: (ids: string[
                 }
               />
               <span className="min-w-0 flex-1 truncate">{sender.email}</span>
-              {!sender.active && <Badge tone="warning">Paused</Badge>}
+              {sender.tags.map((tag) => (
+                <Badge key={tag}>{tag}</Badge>
+              ))}
+              {!sender.active && (
+                <Badge tone={sender.quarantinedAt ? 'error' : 'warning'}>
+                  {sender.quarantinedAt ? 'Paused by SupMail' : 'Paused'}
+                </Badge>
+              )}
               <span className="text-xs text-neutral-500">
                 {sender.dailyLimit ? `${sender.dailyLimit} per day` : 'No daily limit'}
               </span>
@@ -187,6 +260,16 @@ export function OptionsStep({
       <div className="space-y-6">
         <Section id="email">
           <Senders value={senderIds} onChange={onSenders} />
+          <SignaturePicker
+            value={value.signatureId}
+            onChange={(signatureId) => set({ signatureId })}
+          />
+          <Row
+            title="Quote Earlier Email"
+            text="A follow-up in the same thread shows the email the lead got before it, as mail apps do when you answer."
+          >
+            {toggle('quotePrevious', 'Quote earlier email')}
+          </Row>
         </Section>
         <Section id="rules">
           <Row title="Stop on Reply" text="Send no more emails to a lead who answers.">
@@ -232,6 +315,18 @@ export function OptionsStep({
               max={10_000}
               placeholder="No limit"
               onChange={(maxNewLeadsPerDay) => set({ maxNewLeadsPerDay })}
+            />
+          </Row>
+          <Row
+            title="Company Daily Cap"
+            text="The most emails a day to people at one company domain, counted across all your campaigns. Shared domains like gmail.com do not count. A lead already in another running campaign is always skipped."
+          >
+            <NumberInput
+              label="Company daily cap"
+              value={value.companyDailyCap}
+              max={1000}
+              placeholder="No limit"
+              onChange={(companyDailyCap) => set({ companyDailyCap })}
             />
           </Row>
           <Row
@@ -296,6 +391,35 @@ export function OptionsStep({
             text="Send to Google addresses from a Google account, and to Microsoft addresses from a Microsoft account, when you selected one."
           >
             {toggle('matchProvider', 'Match mail provider')}
+          </Row>
+          <Row
+            title="Spread Across Domains"
+            text="When your accounts use more than one domain, each domain sends an equal share, however many accounts it has."
+          >
+            {toggle('spreadDomains', 'Spread across domains')}
+          </Row>
+          <Row
+            title="Skip Leads by Mail Host"
+            text="Leave out leads whose mail runs through these. A security gateway, such as Mimecast or Proofpoint, filters cold email harder. Preflight shows how many leads each one has."
+          >
+            <div className="flex flex-wrap justify-end gap-x-4 gap-y-2">
+              {HOSTS.map(({ id, label }) => (
+                <label key={id} className="flex cursor-pointer items-center gap-2">
+                  <Checkbox
+                    label={`Skip ${label}`}
+                    checked={value.skipProviders.includes(id)}
+                    onChange={(on) =>
+                      set({
+                        skipProviders: on
+                          ? [...value.skipProviders, id]
+                          : value.skipProviders.filter((item) => item !== id),
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
           </Row>
           <Row
             title="Skip Dead Domains"

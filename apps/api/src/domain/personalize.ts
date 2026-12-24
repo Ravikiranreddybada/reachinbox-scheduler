@@ -26,8 +26,14 @@ function valuesFor(lead: LeadFields): Map<string, string> {
   return values;
 }
 
-function render(template: string, lead: LeadFields, encode: (value: string) => string): string {
+function render(
+  template: string,
+  lead: LeadFields,
+  encode: (value: string) => string,
+  extra: Record<string, string> = {},
+): string {
   const values = valuesFor(lead);
+  for (const [name, value] of Object.entries(extra)) values.set(normalize(name), value);
   return template.replace(VARIABLE, (_match, name: string, fallback?: string) =>
     // The fallback is written by the user inside already encoded text, so it is not encoded again.
     values.get(normalize(name))?.trim()
@@ -39,6 +45,29 @@ function render(template: string, lead: LeadFields, encode: (value: string) => s
 /** Lead values are untrusted CSV data, so they are escaped inside HTML. */
 export const renderBody = (template: string, lead: LeadFields, seed = '') =>
   render(spin(template, seed), lead, escapeHtml);
+
+/** The mailbox an email goes out from, for the sender variables of a signature. */
+export interface SenderFields {
+  email: string;
+  displayName: string | null;
+}
+
+/**
+ * Sender variables: `{{sender_name}}`, `{{sender_first_name}}` and `{{sender_email}}`.
+ * They win over a lead column with the same name, because a signature is about the sender.
+ */
+export function senderValues(sender: SenderFields): Record<string, string> {
+  const name = sender.displayName?.trim() ?? '';
+  return {
+    sender_name: name,
+    sender_first_name: name.split(/\s+/)[0] ?? '',
+    sender_email: sender.email,
+  };
+}
+
+/** A signature takes the lead variables and the sender variables. Values are escaped like a body. */
+export const renderSignature = (template: string, lead: LeadFields, sender: SenderFields) =>
+  render(template, lead, escapeHtml, senderValues(sender));
 
 /** Subjects are one header line: line breaks from lead data must not survive. */
 export const renderSubject = (template: string, lead: LeadFields, seed = '') =>

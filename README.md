@@ -151,11 +151,11 @@ Throughput scales with the number of senders, because spacing is per sender, not
 
 **Outreach app** (free for everyone, with no plans or credits)
 
-- Campaigns: sequence builder with steps, waits, A/B variants, send days and hours, time zone, daily cap, CC/BCC, tracking and "stop on reply". It uses the same queue, quota and claim path as the scheduler. There is one send path.
+- Campaigns: sequence builder with steps, waits, A/B variants, send days and hours with extra windows, a time zone or each lead's own zone, public holidays of 12 countries, daily cap and a per-company cap, CC/BCC per step, signature, reply-to, quoting the last email, tracking and "stop on reply". An out-of-office reply with a return date holds the lead's next step until then. Bulk pause, resume, archive and delete; move leads or a whole campaign. It uses the same queue, quota and claim path as the scheduler. There is one send path.
 - Explainable sending: every email has a timeline (queued, why it waited, what the mail server said), failures read as a sentence with a next step, a preflight on the Review step shows who gets mail, who is skipped and why, and when the campaign ends (launch runs the same checks), and a Send Queue screen counts each mailbox's queue.
 - Sequences also have: a condition per follow-up (opened, not opened, clicked, not clicked), files per variant, different wordings with `{Hi|Hello}`, new leads first, accounts matched to the lead's mail provider, and an unsubscribe page that can offer "this topic only".
 - Leads: CSV import with column mapping, lists, a finder over your own leads, saved searches, export. An email check reads DNS to find domains that cannot receive mail. It does not prove that a mailbox exists.
-- Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, daily limit with an optional slow start, health from real bounces. Outlook sign-in with Microsoft OAuth when `MICROSOFT_CLIENT_ID` is set.
+- Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, tags and bulk actions, daily limit with an optional slow start, a health score from measured bounces, send errors, spam reports and replies, and an incident timeline. A mailbox pauses itself after repeated send failures or a bounce spike and waits for a person to resume it. Gmail sign-in with Google OAuth when `GOOGLE_CLIENT_ID` is set, Outlook sign-in with Microsoft OAuth when `MICROSOFT_CLIENT_ID` is set.
 - Domain tools: a check of SPF, DKIM and DMARC, and an own tracking host per account.
 - API keys for your own tools (Settings → Integrations). A key reaches campaigns, leads, lists, conversations, analytics and the blocklist only.
 - Password reset by email. The link works for one hour and one time, and a reset signs out all devices.
@@ -170,7 +170,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - The shared Ethereal account is a fake inbox. An email account with its own SMTP login sends real mail.
 - Email and password signup does not verify the address. Google sign-in proves it. Password reset needs a server that can send mail (`SYSTEM_MAIL_FROM` or `ETHEREAL_USER`).
 - The Lead Finder searches your own leads. There is no bought contact database.
-- Google mailboxes connect with an app password. Microsoft OAuth needs your own app registration, and it was not tested against a real Microsoft account.
+- Google and Microsoft mailbox sign-in need your own app registration. In Google's testing mode the sign-in lasts 7 days. Neither was tested against a real account; the app password form always works.
 - The slow start only limits how many emails go out per day. There is no warm-up network that sends fake conversations.
 - An own tracking host needs a CNAME record and a TLS certificate that you set up.
 - SMTP cannot be exactly-once; see the trade-offs below.

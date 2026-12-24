@@ -9,6 +9,15 @@ import { withLeaderLock } from '../lib/leaderLock.js';
 import { env } from '../config/env.js';
 import { assertPublicHost, getText } from '../lib/safeHttp.js';
 import { readToken } from '../lib/tracking.js';
+import { domainScore } from '../domain/healthScore.js';
+import { googleMailboxEnabled } from '../services/googleMailbox.js';
+import {
+  mailboxScore,
+  mailCounts,
+  NO_MAIL,
+  setMailboxesActive,
+  sumCounts,
+} from '../services/mailboxHealth.js';
 import { domainHealth, domainOf } from '../services/mailDomains.js';
 import { microsoftEnabled } from '../services/microsoft.js';
 import { syncOne, verifyImapLogin } from '../services/imapSync.js';
@@ -20,6 +29,18 @@ import { verifySmtpLogin } from '../services/transports.js';
  */
 const router = Router();
 const idParam = z.object({ id: z.string().cuid() });
+/** A label for a group of mailboxes, such as "sales" or "warm". */
+const tag = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1)
+  .max(40)
+  .regex(/^[\p{L}\p{N} _.-]+$/u, 'Use letters, numbers, spaces, dots, dashes or underscores.');
+const tagList = z
+  .array(tag)
+  .max(20)
+  .transform((list) => [...new Set(list)]);
 const smtpSchema = z.object({
   user: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(500),
@@ -56,6 +77,10 @@ const publicFields = {
   imapError: true,
   oauthProvider: true,
   trackingDomain: true,
+  replyTo: true,
+  tags: true,
+  quarantinedAt: true,
+  quarantineReason: true,
   rampStartedAt: true,
   rampStart: true,
   rampStep: true,
@@ -107,23 +132,26 @@ router.get(
       orderBy: { createdAt: 'asc' },
       take: 200,
     });
-    const stats = await prisma.$queryRaw<
-      Array<{ id: string; today: number; bouncedToday: number; sent: number; bounced: number }>
-    >`
-      SELECT "senderId" AS id,
-        count(*) FILTER (WHERE "sentAt" >= date_trunc('day', now()))::int AS today,
-        count(*) FILTER (WHERE "bouncedAt" >= date_trunc('day', now()))::int AS "bouncedToday",
-        count("sentAt")::int AS sent, count("bouncedAt")::int AS bounced
-      FROM "Email" WHERE "userId" = ${req.userId!}
-        AND ("sentAt" > now() - interval '30 days' OR "bouncedAt" > now() - interval '30 days')
-      GROUP BY 1`;
+    const [today, counts] = await Promise.all([
+      prisma.$queryRaw<Array<{ id: string; today: number; bouncedToday: number }>>`
+        SELECT "senderId" AS id,
+          count(*) FILTER (WHERE "sentAt" >= date_trunc('day', now()))::int AS today,
+          count(*) FILTER (WHERE "bouncedAt" >= date_trunc('day', now()))::int AS "bouncedToday"
+        FROM "Email" WHERE "userId" = ${req.userId!}
+          AND ("sentAt" >= date_trunc('day', now()) OR "bouncedAt" >= date_trunc('day', now()))
+        GROUP BY 1`,
+      mailCounts(req.userId!),
+    ]);
     const now = new Date();
     res.json({
       /** False when the server has no Microsoft app registration. */
       microsoft: microsoftEnabled,
+      /** False when the server has no Google OAuth client. */
+      google: googleMailboxEnabled,
       items: senders.map((sender) => {
-        const row = stats.find((item) => item.id === sender.id);
-        const attempts = Math.max(row?.sent ?? 0, row?.bounced ?? 0);
+        const row = today.find((item) => item.id === sender.id);
+        const measured = counts.get(sender.id) ?? NO_MAIL;
+        const score = mailboxScore(measured, sender);
         return {
           ...sender,
           smtpConfigured: !!sender.smtpUser,
@@ -131,9 +159,11 @@ router.get(
           todayLimit: effectiveDailyLimit(sender, now),
           sentToday: row?.today ?? 0,
           bouncedToday: row?.bouncedToday ?? 0,
-          sent30: row?.sent ?? 0,
-          /** Percent of the last 30 days that did not bounce. Null without any sends. */
-          health: attempts ? Math.round((1 - (row?.bounced ?? 0) / attempts) * 100) : null,
+          sent30: measured.sent,
+          /** 0 to 100 from measured parts of the last 30 days. Null with too few emails. */
+          health: score.score,
+          healthSample: score.sample,
+          healthParts: score.parts,
         };
       }),
     });
@@ -165,12 +195,15 @@ router.patch(
   '/:id',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    const { smtp, imap, ramp, ...fields } = accountSchema
+    const { smtp, imap, ramp, active, ...fields } = accountSchema
       .omit({ email: true })
       .extend({
         displayName: z.string().trim().max(120).optional(),
         active: z.boolean().optional(),
         dailyLimit: z.number().int().min(1).max(10_000).nullable().optional(),
+        /** Where answers go. Null, or the mailbox's own address, means the mailbox itself. */
+        replyTo: z.string().trim().toLowerCase().email().max(254).nullable().optional(),
+        tags: tagList.optional(),
         /** Slow start: begin at `start` emails and add `step` each day. Null turns it off. */
         ramp: z
           .object({
@@ -199,6 +232,7 @@ router.patch(
       sender.rampStep === ramp.step;
     const data = {
       ...fields,
+      ...(fields.replyTo === sender.email ? { replyTo: null } : {}),
       ...(await connectionData({ smtp, imap })),
       ...(smtp && imap ? { oauthProvider: null, oauthRefreshToken: null } : {}),
       ...(ramp === undefined || sameRamp
@@ -210,7 +244,127 @@ router.patch(
           }),
     };
     await prisma.sender.updateMany({ where, data });
+    // One path for pause and resume, so each writes an incident and a resume clears quarantine.
+    if (active !== undefined) await setMailboxesActive(req.userId!, [id], active);
     res.json({ id });
+  }),
+);
+
+const bulkSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.enum(['pause', 'resume', 'delete']),
+    ids: z.array(z.string().cuid()).min(1).max(200),
+  }),
+  z.object({
+    action: z.literal('limit'),
+    ids: z.array(z.string().cuid()).min(1).max(200),
+    dailyLimit: z.number().int().min(1).max(10_000).nullable(),
+  }),
+  z.object({
+    action: z.enum(['tag', 'untag']),
+    ids: z.array(z.string().cuid()).min(1).max(200),
+    tag,
+  }),
+]);
+
+type BulkResult = { id: string; ok: true } | { id: string; ok: false; error: string };
+
+/**
+ * One change for many mailboxes. Each mailbox reports its own result, so one
+ * refusal (a mailbox with history cannot be deleted) does not stop the rest.
+ */
+router.post(
+  '/bulk',
+  asyncHandler(async (req, res) => {
+    const body = bulkSchema.parse(req.body);
+    const userId = req.userId!;
+    const ids = [...new Set(body.ids)];
+    const rows = await prisma.sender.findMany({
+      where: { userId, id: { in: ids } },
+      select: {
+        id: true,
+        tags: true,
+        dailyLimit: true,
+        rampStartedAt: true,
+        _count: { select: { emails: true } },
+      },
+    });
+    const known = new Map(rows.map((row) => [row.id, row]));
+    const results: BulkResult[] = ids
+      .filter((id) => !known.has(id))
+      .map((id) => ({ id, ok: false, error: 'Sender not found' }));
+    const found = ids.filter((id) => known.has(id));
+    if (body.action === 'pause' || body.action === 'resume') {
+      await setMailboxesActive(userId, found, body.action === 'resume');
+      results.push(...found.map((id): BulkResult => ({ id, ok: true })));
+    } else if (body.action === 'limit') {
+      for (const id of found) {
+        // A slow start ends at the daily limit, so it cannot run without one.
+        if (body.dailyLimit === null && known.get(id)!.rampStartedAt) {
+          results.push({
+            id,
+            ok: false,
+            error: 'Turn off the slow start first. It needs a daily limit.',
+          });
+          continue;
+        }
+        await prisma.sender.update({ where: { id }, data: { dailyLimit: body.dailyLimit } });
+        results.push({ id, ok: true });
+      }
+    } else if (body.action === 'tag' || body.action === 'untag') {
+      for (const id of found) {
+        const tags = known.get(id)!.tags;
+        const next =
+          body.action === 'tag'
+            ? [...new Set([...tags, body.tag])]
+            : tags.filter((item) => item !== body.tag);
+        if (next.length > 20) {
+          results.push({ id, ok: false, error: 'A mailbox can have at most 20 tags.' });
+          continue;
+        }
+        await prisma.sender.update({ where: { id }, data: { tags: next } });
+        results.push({ id, ok: true });
+      }
+    } else {
+      for (const id of found) {
+        if (known.get(id)!._count.emails) {
+          results.push({
+            id,
+            ok: false,
+            error: 'This account has email history. Pause it instead.',
+          });
+          continue;
+        }
+        await prisma.sender.deleteMany({ where: { id, userId } });
+        results.push({ id, ok: true });
+      }
+    }
+    res.json({
+      action: body.action,
+      done: results.filter((row) => row.ok).length,
+      failed: results.filter((row) => !row.ok).length,
+      results,
+    });
+  }),
+);
+
+/** What happened to this mailbox, newest first. */
+router.get(
+  '/:id/incidents',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const sender = await prisma.sender.findFirst({
+      where: { id, userId: req.userId! },
+      select: { id: true, createdAt: true },
+    });
+    if (!sender) throw new HttpError(404, 'Sender not found');
+    const items = await prisma.senderIncident.findMany({
+      where: { senderId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: { id: true, kind: true, detail: true, createdAt: true },
+    });
+    res.json({ items });
   }),
 );
 
@@ -231,10 +385,26 @@ router.get(
       .parse(req.query);
     const sender = await prisma.sender.findFirst({ where: { id, userId: req.userId! } });
     if (!sender) throw new HttpError(404, 'Sender not found');
-    const health = await domainHealth(domainOf(sender.email), selector).catch(() => {
-      throw new HttpError(502, 'The DNS server did not answer. Try again soon.', 'DNS_FAILED');
+    const domain = domainOf(sender.email);
+    const [health, siblings] = await Promise.all([
+      domainHealth(domain, selector).catch(() => {
+        throw new HttpError(502, 'The DNS server did not answer. Try again soon.', 'DNS_FAILED');
+      }),
+      prisma.sender.findMany({
+        where: { userId: req.userId!, email: { endsWith: `@${domain}` } },
+        select: { id: true },
+      }),
+    ]);
+    const counts = await mailCounts(
+      req.userId!,
+      siblings.map((row) => row.id),
+    );
+    // Every mailbox of this workspace on the domain counts: they share its reputation.
+    res.json({
+      ...health,
+      mailboxes: siblings.length,
+      score: domainScore(health, sumCounts([...counts.values()])),
     });
-    res.json(health);
   }),
 );
 

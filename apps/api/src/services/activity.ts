@@ -15,6 +15,7 @@ export const WEBHOOK_EVENTS = [
   'lead.unsubscribed',
   'campaign.completed',
   'campaign.paused',
+  'sender.quarantined',
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
