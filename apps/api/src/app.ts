@@ -11,7 +11,7 @@ import { streamEvents } from './events/stream.js';
 import { asyncHandler } from './http/asyncHandler.js';
 import { errorHandler, notFound } from './http/errors.js';
 import { redisRateLimit } from './http/rateLimit.js';
-import { securityHeaders, verifyRequestOrigin } from './http/security.js';
+import { securityHeaders, verifyRequestOrigin, webOrigins } from './http/security.js';
 import { requireAuth, requireAuthOrKey } from './lib/auth.js';
 import { elastic, prisma, redis } from './lib/infra.js';
 import { logger } from './lib/logger.js';
@@ -63,7 +63,7 @@ export function createApp() {
     }),
   );
   app.use(securityHeaders);
-  app.use(cors({ origin: env.WEB_ORIGIN, credentials: true, exposedHeaders: ['X-Request-Id'] }));
+  app.use(cors({ origin: webOrigins, credentials: true, exposedHeaders: ['X-Request-Id'] }));
   // 5,000 recipients x 254 bytes plus a 100 KB body fit comfortably in 2 MB.
   app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser());

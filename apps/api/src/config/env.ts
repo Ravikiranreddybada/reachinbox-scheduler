@@ -26,6 +26,24 @@ const schema = z
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+    /** More addresses of the same dashboard, comma list. Links in emails always use WEB_ORIGIN. */
+    WEB_ORIGIN_EXTRA: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+      )
+      .pipe(
+        z.array(
+          z
+            .string()
+            .url()
+            .transform((value) => new URL(value).origin),
+        ),
+      ),
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().default('redis://localhost:6379'),
     ELASTICSEARCH_URL: z.string().url().default('http://localhost:9200'),

@@ -256,6 +256,7 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `API_PUBLIC_URL`                                                                                 | Base URL placed in unsubscribe and tracking links                                                                             |
 | `BULL_BOARD_ADMIN_EMAILS`, `METRICS_TOKEN`                                                       | Operator access to Bull Board; bearer token for `/metrics`                                                                    |
 | `WEB_ORIGIN`, `API_PORT`, `LOG_LEVEL`                                                            | Browser origin, port, log level                                                                                               |
+| `WEB_ORIGIN_EXTRA`                                                                               | More addresses that may open the dashboard, comma list. Links in emails always use `WEB_ORIGIN`                               |
 | `POSTGRES_PORT`, `REDIS_PORT`                                                                    | Host ports of the Docker containers. Keep `DATABASE_URL` and `REDIS_URL` on the same ports                                    |
 
 ## 🔌 API

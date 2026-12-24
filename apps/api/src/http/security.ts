@@ -3,6 +3,9 @@ import { env } from '../config/env.js';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/** Every address that the dashboard is opened on. */
+export const webOrigins = [env.WEB_ORIGIN, ...env.WEB_ORIGIN_EXTRA];
+
 /**
  * CSRF defence in depth for cookie-authenticated writes, on top of
  * SameSite=Lax: reject cross-site requests by Fetch Metadata, and reject an
@@ -16,7 +19,7 @@ export function verifyRequestOrigin(req: Request, res: Response, next: NextFunct
   // Visitor beacons come from the user's own websites and carry no cookie either.
   if (req.path.startsWith('/t/v/')) return next();
   const origin = req.get('origin');
-  if (origin && origin !== env.WEB_ORIGIN) {
+  if (origin && !webOrigins.includes(origin)) {
     return res.status(403).json({ error: 'Request origin is not allowed.' });
   }
   if (!origin && req.get('sec-fetch-site') === 'cross-site') {
