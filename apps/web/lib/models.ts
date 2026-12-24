@@ -274,3 +274,46 @@ export interface Paged<T> extends List<T> {
   page: number;
   limit: number;
 }
+
+export type SkipReason =
+  'invalid' | 'suppressed' | 'blocked_domain' | 'undeliverable' | 'duplicate' | 'missing_variable';
+
+/** What launch would do. The API runs the same checks when you launch. */
+export interface Preflight {
+  problems: string[];
+  warnings: string[];
+  waiting: number;
+  eligible: number;
+  skippedTotal: number;
+  skippedByReason: Partial<Record<SkipReason, number>>;
+  skipped: Array<{ campaignLeadId: string; email: string; reason: SkipReason; message: string }>;
+  mailboxes: Array<{ id: string; email: string; problems: string[] }>;
+  firstSendAt: string | null;
+  lastFirstSendAt: string | null;
+  estimatedFinishAt: string | null;
+}
+
+export interface QueueMailbox {
+  id: string;
+  email: string;
+  displayName: string | null;
+  active: boolean;
+  scheduled: number;
+  waiting: number;
+  sending: number;
+  failed: number;
+  oldestWaiting: {
+    id: string;
+    recipient: string;
+    subject: string;
+    scheduledAt: string;
+    reason: string | null;
+  } | null;
+}
+
+export interface QueueReport {
+  at: string;
+  failedSinceDays: number;
+  totals: { scheduled: number; waiting: number; sending: number; failed: number };
+  mailboxes: QueueMailbox[];
+}

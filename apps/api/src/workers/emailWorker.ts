@@ -21,6 +21,7 @@ import {
   withJitter,
 } from '../services/deliveryGate.js';
 import { attachmentsForEmail } from '../services/attachmentCache.js';
+import { recordEmailEvent } from '../services/emailEvents.js';
 import { notifyQuotaReached } from '../services/notifications.js';
 import { syncEmailsById } from '../services/search.js';
 import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/suppressions.js';
@@ -56,6 +57,19 @@ function smtpResponseCode(error: unknown): number {
 }
 /** Codes that mean "this recipient address is bad": the address is suppressed (a hard bounce). */
 const BOUNCE_CODES = new Set([550, 551, 553, 554]);
+
+const SCOPE_TEXT = {
+  sender: "the mailbox's hourly limit",
+  campaign: "the campaign's hourly limit",
+  tenant: "the workspace's hourly limit",
+  global: "SupMail's hourly limit for all workspaces",
+} as const;
+
+/** The SMTP server's own reply line, when the transport gives one. */
+function serverReply(source: unknown): string {
+  const response = (source as { response?: unknown } | null)?.response;
+  return typeof response === 'string' ? response.slice(0, 500) : '';
+}
 
 function syncSearch(emailId: string): void {
   enqueueSearchSync([emailId]).catch((error) =>
@@ -196,8 +210,14 @@ export async function processDelivery(
       await releaseQuota([{ ...email, emailId: email.id }]).catch(() => undefined);
       await job.updateData({ emailId: email.id });
     }
-    if (policy.kind === 'hold') return;
+    if (policy.kind === 'hold') {
+      await recordEmailEvent(email.id, 'held', policy.reason);
+      return;
+    }
     if (policy.kind === 'defer') {
+      await recordEmailEvent(email.id, 'waiting', policy.reason, {
+        until: policy.at.toISOString(),
+      });
       await prisma.email.updateMany({
         where: { id: email.id, status: 'SCHEDULED' },
         data: { scheduledAt: policy.at },
@@ -251,6 +271,16 @@ export async function processDelivery(
         window: decision.window,
         resumesAt: decision.retryAt,
       }).catch((error) => logger.warn({ event: 'slack.quota_alert_failed', err: error }));
+      await recordEmailEvent(
+        email.id,
+        'quota',
+        `Waiting: ${SCOPE_TEXT[decision.scope]} of ${decision.limit} emails is used up.`,
+        {
+          scope: decision.scope,
+          limit: decision.limit,
+          until: new Date(decision.retryAt).toISOString(),
+        },
+      );
       logger.info({
         event: 'quota.exhausted',
         emailId: email.id,
@@ -261,10 +291,26 @@ export async function processDelivery(
     }
     if (decision.kind === 'defer') {
       increment('pace_deferrals_total');
+      await recordEmailEvent(
+        email.id,
+        'pacing',
+        'Waiting in line behind earlier emails from this mailbox.',
+        {
+          until: new Date(decision.retryAt).toISOString(),
+        },
+      );
       return delayUntil(job, token, withJitter(decision.retryAt, 5_000));
     }
     slotAt = decision.slotAt;
     await job.updateData({ ...job.data, slotAt });
+    if (slotAt - now > 1_000) {
+      await recordEmailEvent(
+        email.id,
+        'pacing',
+        `Waiting its turn: the mailbox sends one email every ${Math.round(env.MIN_SEND_INTERVAL_MS / 1000)} seconds.`,
+        { until: new Date(slotAt).toISOString() },
+      );
+    }
   }
   if (slotAt - Date.now() > SLOT_TOLERANCE_MS) return delayUntil(job, token, slotAt);
   const wait = await acquireSendStart(email.userId, email.senderId);
@@ -328,6 +374,11 @@ export async function processDelivery(
     const finalAttempt = permanent || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
     const status = finalAttempt ? 'FAILED' : 'SCHEDULED';
     const message = error instanceof Error ? error.message.slice(0, 500) : 'Unknown delivery error';
+    await recordEmailEvent(email.id, 'server_reply', serverReply(error) || message, {
+      ...(code ? { code } : {}),
+      attempt: job.attemptsMade + 1,
+      willRetry: !finalAttempt,
+    });
     // A retry must pass through admission again: the failed attempt used its slot.
     await job.updateData({ emailId: email.id });
     await prisma.email.update({
@@ -380,6 +431,13 @@ export async function processDelivery(
 
   // 5. Bookkeeping. Receipt first, then PostgreSQL; see finalizeSent.
   await redis.set(keys.deliveryReceipt(email.id), info.messageId, 'EX', RECEIPT_TTL_SECONDS);
+  await recordEmailEvent(
+    email.id,
+    'server_reply',
+    // Empty when the transport gives no reply line; the page then says it was accepted.
+    serverReply(info),
+    { messageId: info.messageId },
+  );
   const previewUrl =
     env.DELIVERY_TRANSPORT === 'smtp'
       ? nodemailer.getTestMessageUrl(

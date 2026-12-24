@@ -17,8 +17,9 @@ export type DeliveryEmail = Prisma.EmailGetPayload<{ include: typeof deliveryInc
 export type PolicyDecision =
   | { kind: 'send' }
   /** The job ends and the row stays SCHEDULED. Resume publishes it again. */
-  | { kind: 'hold' }
-  | { kind: 'defer'; at: Date }
+  | { kind: 'hold'; reason: string }
+  /** The reason is shown on the email's timeline. */
+  | { kind: 'defer'; at: Date; reason: string }
   /** Leaves out this email and plans the next step. */
   | { kind: 'advance'; reason: string }
   | { kind: 'skip'; reason: string; leadStatus?: CampaignLeadStatus };
@@ -97,7 +98,15 @@ export async function checkCampaignPolicy(
   now = new Date(),
 ): Promise<PolicyDecision> {
   const { campaign, campaignLead } = email;
-  if (campaign.status === 'PAUSED' || campaign.status === 'DRAFT') return { kind: 'hold' };
+  if (campaign.status === 'PAUSED' || campaign.status === 'DRAFT') {
+    return {
+      kind: 'hold',
+      reason:
+        campaign.status === 'PAUSED'
+          ? `Held: the campaign is paused${campaign.pausedReason ? ` (${campaign.pausedReason})` : ''}.`
+          : 'Held: the campaign is a draft.',
+    };
+  }
 
   const domain = domainOf(email.recipient);
   const blocked = await prisma.blockedDomain.count({ where: { userId: email.userId, domain } });
@@ -109,7 +118,11 @@ export async function checkCampaignPolicy(
     };
   }
   if (!email.sender.active) {
-    return { kind: 'defer', at: new Date(now.getTime() + PAUSED_ACCOUNT_RECHECK_MS) };
+    return {
+      kind: 'defer',
+      at: new Date(now.getTime() + PAUSED_ACCOUNT_RECHECK_MS),
+      reason: `Waiting: the mailbox ${email.sender.email} is paused.`,
+    };
   }
   if (campaign.kind !== 'SEQUENCE') return { kind: 'send' };
 
@@ -146,7 +159,9 @@ export async function checkCampaignPolicy(
       leadStatus: 'STOPPED',
     };
   }
-  if (sendAt > now) return { kind: 'defer', at: sendAt };
+  if (sendAt > now) {
+    return { kind: 'defer', at: sendAt, reason: "Waiting: outside the campaign's sending hours." };
+  }
   const unmet = await unmetCondition(email);
   if (unmet) return { kind: 'advance', reason: unmet };
 
@@ -156,7 +171,11 @@ export async function checkCampaignPolicy(
     // On the last day of the campaign there is no later place, so the follow-up competes as usual.
     const later = nextSendTime(schedule, dayEnds);
     if (later && (await newLeadsNeedToday(email, day, dayEnds, options))) {
-      return { kind: 'defer', at: later };
+      return {
+        kind: 'defer',
+        at: later,
+        reason: "Waiting: today's free places are kept for first emails.",
+      };
     }
   }
   const senderLimit = effectiveDailyLimit(email.sender, now);
@@ -186,7 +205,13 @@ export async function checkCampaignPolicy(
     );
     if (!slot) return { kind: 'send' };
     const next = nextSendTime(schedule, new Date(slot));
-    if (next) return { kind: 'defer', at: next };
+    if (next) {
+      return {
+        kind: 'defer',
+        at: next,
+        reason: `Waiting its turn: the campaign leaves ${schedule.gapMinutes} minutes between emails.`,
+      };
+    }
     return {
       kind: 'skip',
       reason: 'Skipped: the campaign end date passed.',
@@ -195,7 +220,12 @@ export async function checkCampaignPolicy(
   }
   const tomorrow = startOfNextDay(now, full.startsWith('sender:') ? 'UTC' : schedule.timezone);
   const at = nextSendTime(schedule, tomorrow);
+  const reached = full.startsWith('sender:')
+    ? `the mailbox's daily limit of ${senderLimit}`
+    : full.startsWith('new:')
+      ? `the campaign's limit of ${options.maxNewLeadsPerDay} new leads a day`
+      : `the campaign's daily limit of ${options.dailyLimit}`;
   return at
-    ? { kind: 'defer', at }
+    ? { kind: 'defer', at, reason: `Waiting: ${reached} is reached for today.` }
     : { kind: 'skip', reason: 'Skipped: the campaign end date passed.', leadStatus: 'STOPPED' };
 }

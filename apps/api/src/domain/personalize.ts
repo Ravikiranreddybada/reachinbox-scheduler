@@ -46,3 +46,18 @@ export const renderSubject = (template: string, lead: LeadFields, seed = '') =>
     .replace(/[\r\n]+/g, ' ')
     .trim()
     .slice(0, 998);
+
+/**
+ * Variables in a template that would come out empty for this lead: no value
+ * and no `{{name|fallback}}`. Uses the same matching as rendering.
+ */
+export function missingVariables(template: string, lead: LeadFields): string[] {
+  const values = valuesFor(lead);
+  const missing = new Set<string>();
+  for (const match of template.matchAll(VARIABLE)) {
+    const [, name, fallback] = match;
+    if (!values.get(normalize(name!))?.trim() && !(fallback ?? '').trim())
+      missing.add(name!.trim());
+  }
+  return [...missing];
+}

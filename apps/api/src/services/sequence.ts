@@ -7,7 +7,12 @@ import {
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
-import { type CampaignOptions, readOptions, readSchedule } from '../domain/campaignConfig.js';
+import {
+  type CampaignOptions,
+  type CampaignSchedule,
+  readOptions,
+  readSchedule,
+} from '../domain/campaignConfig.js';
 import { renderBody, renderSubject } from '../domain/personalize.js';
 import { localDay, nextSendTime, startOfNextDay } from '../domain/sendWindow.js';
 import { chooseVariant, type VariantStats } from '../domain/variants.js';
@@ -20,9 +25,10 @@ import { emitWebhook, inBackground, notify } from './activity.js';
 import { resetCampaignSlots } from './campaignGap.js';
 import { releaseDaily } from './dailyQuota.js';
 import { releaseQuota } from './deliveryGate.js';
+import { checkLeads } from './leadChecks.js';
 import { domainFacts, domainOf } from './mailDomains.js';
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const LAUNCH_TX_MS = 60_000;
 const BOUNCE_SAMPLE = 50;
 
@@ -30,7 +36,7 @@ const BOUNCE_SAMPLE = 50;
 const stepKey = (campaignLeadId: string, position: number) =>
   createHash('sha256').update(`${campaignLeadId}\0step:${position}`).digest('hex');
 
-const stepsInclude = {
+export const stepsInclude = {
   steps: {
     orderBy: { position: 'asc' },
     include: { variants: { where: { enabled: true }, orderBy: { position: 'asc' } } },
@@ -64,7 +70,7 @@ async function variantStats(
 const seedOf = (campaignLeadId: string, position: number) => `${campaignLeadId}:${position}`;
 
 /** DNS facts for the options that need them. Read before the transaction, because DNS is slow. */
-async function factsFor(campaignId: string): Promise<Map<string, MailDomain>> {
+export async function factsFor(campaignId: string): Promise<Map<string, MailDomain>> {
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
     include: { senders: { include: { sender: true } } },
@@ -79,6 +85,72 @@ async function factsFor(campaignId: string): Promise<Map<string, MailDomain>> {
     ...campaign.senders.map((row) => row.sender.email),
     ...leads.map((row) => row.lead.email),
   ]);
+}
+
+export interface PlannedSend {
+  leadId: string;
+  slot: number;
+  at: Date;
+}
+
+/**
+ * When each waiting lead gets the first email, and from which account. Pure:
+ * launch uses it to create the rows and preflight to show the dates.
+ * `ok: false` means the schedule ends before every lead is planned.
+ */
+export function planFirstSends(input: {
+  senders: Array<{ id: string; email: string }>;
+  leads: Array<{ id: string; email: string }>;
+  schedule: CampaignSchedule;
+  options: CampaignOptions;
+  waiting: Array<{ senderId: string; scheduledAt: Date }>;
+  now: Date;
+  providerFor: (email: string) => string | undefined;
+}): { ok: true; sends: PlannedSend[] } | { ok: false; sends: PlannedSend[] } {
+  const { senders, schedule, options, waiting, now, providerFor } = input;
+  const gapMs = Math.max(schedule.gapMinutes * 60_000, env.MIN_SEND_INTERVAL_MS);
+  const perDay = Math.min(options.dailyLimit, options.maxNewLeadsPerDay ?? Infinity);
+  const planned = new Map<string, number>();
+  for (const row of waiting) {
+    const day = localDay(row.scheduledAt, schedule.timezone);
+    planned.set(day, (planned.get(day) ?? 0) + 1);
+  }
+  const cursors = senders.map((sender) => {
+    const last = Math.max(
+      0,
+      ...waiting.filter((row) => row.senderId === sender.id).map((row) => +row.scheduledAt),
+    );
+    return new Date(Math.max(now.getTime(), last ? last + gapMs : 0));
+  });
+  const allSlots = senders.map((_, slot) => slot);
+  const turns = new Map<string, number>();
+  /** Takes the accounts in turn: those of the same provider if asked and available, else all. */
+  const takeSlot = (email: string): number => {
+    const provider = options.matchProvider ? providerFor(email) : undefined;
+    const same =
+      provider === 'google' || provider === 'microsoft'
+        ? allSlots.filter((slot) => providerFor(senders[slot]!.email) === provider)
+        : [];
+    const group = same.length ? provider! : 'all';
+    const slots = same.length ? same : allSlots;
+    const turn = turns.get(group) ?? 0;
+    turns.set(group, turn + 1);
+    return slots[turn % slots.length]!;
+  };
+  const sends: PlannedSend[] = [];
+  for (const lead of input.leads) {
+    const slot = takeSlot(lead.email);
+    let at = nextSendTime(schedule, cursors[slot]!);
+    while (at && (planned.get(localDay(at, schedule.timezone)) ?? 0) >= perDay) {
+      at = nextSendTime(schedule, startOfNextDay(at, schedule.timezone));
+    }
+    if (!at) return { ok: false, sends };
+    const day = localDay(at, schedule.timezone);
+    planned.set(day, (planned.get(day) ?? 0) + 1);
+    cursors[slot] = new Date(at.getTime() + gapMs);
+    sends.push({ leadId: lead.id, slot, at });
+  }
+  return { ok: true, sends };
 }
 
 /** Creates step-one emails for every lead that waits. Safe to repeat. */
@@ -106,17 +178,26 @@ async function schedulePendingLeads(
 
   const schedule = readSchedule(campaign.schedule);
   const options = readOptions(campaign.options);
-  const providerFor = (email: string) => facts.get(domainOf(email))?.provider;
-  const dead = options.skipUndeliverable
-    ? waitingLeads.filter((row) => providerFor(row.lead.email) === 'none')
-    : [];
-  if (dead.length) {
+  // The same checks preflight shows: skipped leads stop here, with their reason.
+  const skipped = await checkLeads(tx, campaign, waitingLeads, facts);
+  // One update per distinct reason keeps a launch of thousands of leads fast.
+  const groups = new Map<string, { status: CampaignLeadStatus; message: string; ids: string[] }>();
+  for (const row of skipped.values()) {
+    const key = `${row.leadStatus}\0${row.message}`;
+    const group = groups.get(key) ?? { status: row.leadStatus, message: row.message, ids: [] };
+    group.ids.push(row.campaignLeadId);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
     await tx.campaignLead.updateMany({
-      where: { id: { in: dead.map((row) => row.id) } },
-      data: { status: 'STOPPED' },
+      where: { id: { in: group.ids }, status: 'PENDING' },
+      data: { status: group.status, stopReason: group.message },
     });
+  }
+  const undeliverable = [...skipped.values()].filter((row) => row.reason === 'undeliverable');
+  if (undeliverable.length) {
     await tx.lead.updateMany({
-      where: { id: { in: dead.map((row) => row.leadId) } },
+      where: { id: { in: undeliverable.map((row) => row.leadId) } },
       data: {
         emailCheck: 'INVALID',
         emailCheckNote: 'This domain cannot receive email.',
@@ -124,64 +205,36 @@ async function schedulePendingLeads(
       },
     });
   }
-  const deadIds = new Set(dead.map((row) => row.id));
-  const pending = waitingLeads.filter((row) => !deadIds.has(row.id));
+  const pending = waitingLeads.filter((row) => !skipped.has(row.id));
   if (!pending.length) return [];
-  const gapMs = Math.max(schedule.gapMinutes * 60_000, env.MIN_SEND_INTERVAL_MS);
-  const perDay = Math.min(options.dailyLimit, options.maxNewLeadsPerDay ?? Infinity);
-  const planned = new Map<string, number>();
   // Leads added later continue after the emails that already wait.
   const waiting = await tx.email.findMany({
     where: { campaignId, status: 'SCHEDULED', stepPosition: 0 },
     select: { senderId: true, scheduledAt: true },
   });
-  for (const row of waiting) {
-    const day = localDay(row.scheduledAt, schedule.timezone);
-    planned.set(day, (planned.get(day) ?? 0) + 1);
-  }
-  const cursors = senders.map((sender) => {
-    const last = Math.max(
-      0,
-      ...waiting.filter((row) => row.senderId === sender.id).map((row) => +row.scheduledAt),
-    );
-    return new Date(Math.max(now.getTime(), last ? last + gapMs : 0));
+  const plan = planFirstSends({
+    senders,
+    leads: pending.map((row) => ({ id: row.id, email: row.lead.email })),
+    schedule,
+    options,
+    waiting,
+    now,
+    providerFor: (email) => facts.get(domainOf(email))?.provider,
   });
+  if (!plan.ok) {
+    throw new HttpError(
+      422,
+      'The schedule ends before every lead gets the first email. Move the end date or raise the daily limit.',
+      'SCHEDULE_TOO_SHORT',
+    );
+  }
   const emails: Prisma.EmailCreateManyInput[] = [];
-  const allSlots = senders.map((_, slot) => slot);
-  const turns = new Map<string, number>();
-  /** Takes the accounts in turn: those of the same provider if asked and available, else all. */
-  const takeSlot = (email: string): number => {
-    const provider = options.matchProvider ? providerFor(email) : undefined;
-    const same =
-      provider === 'google' || provider === 'microsoft'
-        ? allSlots.filter((slot) => providerFor(senders[slot]!.email) === provider)
-        : [];
-    const group = same.length ? provider! : 'all';
-    const slots = same.length ? same : allSlots;
-    const turn = turns.get(group) ?? 0;
-    turns.set(group, turn + 1);
-    return slots[turn % slots.length]!;
-  };
   const slotLeads = senders.map((): string[] => []);
-
-  for (const row of pending) {
-    const slot = takeSlot(row.lead.email);
+  const byId = new Map(pending.map((row) => [row.id, row]));
+  for (const { leadId: id, slot, at } of plan.sends) {
+    const row = byId.get(id)!;
     slotLeads[slot]!.push(row.id);
     const sender = senders[slot]!;
-    let at = nextSendTime(schedule, cursors[slot]!);
-    while (at && (planned.get(localDay(at, schedule.timezone)) ?? 0) >= perDay) {
-      at = nextSendTime(schedule, startOfNextDay(at, schedule.timezone));
-    }
-    if (!at) {
-      throw new HttpError(
-        422,
-        'The schedule ends before every lead gets the first email. Move the end date or raise the daily limit.',
-        'SCHEDULE_TOO_SHORT',
-      );
-    }
-    const day = localDay(at, schedule.timezone);
-    planned.set(day, (planned.get(day) ?? 0) + 1);
-    cursors[slot] = new Date(at.getTime() + gapMs);
     const variant = chooseVariant(first.variants, `${row.id}:0`)!;
     emails.push({
       userId: campaign.userId,
@@ -235,7 +288,7 @@ export async function publishScheduled(campaignId: string, ids?: string[]): Prom
   await enqueueDeliveries(rows);
 }
 
-export function assertLaunchable(campaign: {
+export type LaunchInput = {
   steps: Array<{
     position: number;
     condition: StepCondition;
@@ -244,7 +297,10 @@ export function assertLaunchable(campaign: {
   senders: unknown[];
   leads: number;
   options: unknown;
-}): void {
+};
+
+/** What stops a launch, in plain words. Preflight shows the same list. */
+export function launchProblems(campaign: LaunchInput): string[] {
   const options = readOptions(campaign.options);
   // A plain text email has no tracking, so a condition on it could never be true.
   const seen = (condition: StepCondition) =>
@@ -266,6 +322,11 @@ export function assertLaunchable(campaign: {
         `Step ${step.position + 1} has a condition that needs open or link tracking.`,
     ]),
   ].filter((value): value is string => Boolean(value));
+  return problems;
+}
+
+export function assertLaunchable(campaign: LaunchInput): void {
+  const problems = launchProblems(campaign);
   if (problems.length) throw new HttpError(422, problems.join(' '), 'NOT_READY');
 }
 
@@ -525,7 +586,10 @@ export async function stopLeadsIn(
   });
   if (!rows.length) return { emails: [], campaignIds: [] };
   const ids = rows.map((row) => row.id);
-  await tx.campaignLead.updateMany({ where: { id: { in: ids } }, data: { status } });
+  await tx.campaignLead.updateMany({
+    where: { id: { in: ids } },
+    data: { status, stopReason: message },
+  });
   const emails = await tx.email.findMany({
     where: { campaignLeadId: { in: ids }, status: 'SCHEDULED' },
     select: { id: true, userId: true, senderId: true, campaignId: true },

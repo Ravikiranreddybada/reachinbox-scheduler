@@ -20,11 +20,34 @@ export type Email = {
   starred: boolean;
 };
 export type AttachmentInfo = { id: string; filename: string; contentType: string; size: number };
+export type Explanation = { summary: string; nextStep: string };
+export type EmailEvent = {
+  id: string;
+  /** status, held, waiting, quota, pacing, server_reply */
+  kind: string;
+  status: Email['status'] | null;
+  fromStatus: Email['status'] | null;
+  message: string | null;
+  details: {
+    scheduledAt?: string;
+    attempts?: number;
+    until?: string;
+    code?: number;
+    willRetry?: boolean;
+  };
+  count: number;
+  at: string;
+  lastAt: string;
+  explanation: Explanation | null;
+};
 export type EmailDetail = Omit<Email, 'preview'> & {
   body: string;
   campaignId: string;
   sender: { email: string; displayName?: string | null };
   attachments: AttachmentInfo[];
+  /** Plain words for a failure, when the email failed. */
+  explanation: Explanation | null;
+  events: EmailEvent[];
 };
 export type Mailbox = 'scheduled' | 'sent';
 export type Stats = {

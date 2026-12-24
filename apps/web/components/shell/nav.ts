@@ -2,6 +2,7 @@ import type { IconType } from 'react-icons';
 import {
   MdAssignmentTurnedIn,
   MdBarChart,
+  MdHourglassTop,
   MdInbox,
   MdLanguage,
   MdMail,
@@ -34,6 +35,7 @@ export const MAIN_NAV: NavItem[] = [
     Icon: MdOutlineScheduleSend,
     also: ['/sent', '/compose', '/email/'],
   },
+  { href: '/queue', label: 'Send Queue', Icon: MdHourglassTop },
   { href: '/lead-list', label: 'Lead Lists', Icon: MdViewList },
   { href: '/onebox', label: 'Onebox', Icon: MdInbox, tabBar: true },
   { href: '/analytics', label: 'Analytics', Icon: MdBarChart, tabBar: true },

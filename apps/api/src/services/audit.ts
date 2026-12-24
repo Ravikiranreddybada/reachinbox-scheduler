@@ -30,6 +30,8 @@ export async function recordAudit(
 }
 
 const VERBS: Record<string, string> = { POST: 'created', PATCH: 'updated', PUT: 'updated' };
+/** POST actions that only read, such as a preflight check. They are not changes. */
+const READ_ONLY = new Set(['preflight']);
 const isId = (part?: string) => Boolean(part && /^c[a-z0-9]{20,}$/.test(part));
 
 /**
@@ -48,6 +50,7 @@ export function auditAction(
   const targetId = isId(parts[0]) ? parts[0]! : null;
   // Without an id, the first part is a collection action, like POST /import.
   const tail = (targetId ? parts.slice(1) : parts).filter((part) => !isId(part));
+  if (tail.length && READ_ONLY.has(tail[tail.length - 1]!)) return null;
   if (tail.length) return { action: `${resource}.${tail.join('.')}`, targetId };
   if (verb === 'DELETE') return { action: `${resource}.deleted`, targetId };
   return { action: `${resource}.${VERBS[verb] ?? verb.toLowerCase()}`, targetId };

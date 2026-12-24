@@ -3,8 +3,9 @@ import { ArrowRight, CircleAlert, CircleCheck, Pencil, Send } from 'lucide-react
 import { useRouter } from 'next/navigation';
 import { plainText } from '@/lib/content';
 import { DAYS } from '@/lib/dates';
-import type { Options, Schedule } from '@/lib/models';
+import type { Options, Preflight, Schedule } from '@/lib/models';
 import { Button, Card, IconButton } from '../ui/primitives';
+import { PreflightCard } from './PreflightCard';
 import type { DraftStep } from './SequenceStep';
 import type { StepId } from './steps';
 
@@ -67,6 +68,9 @@ export function ReviewStep({
   onEdit,
   onTest,
   testing,
+  preflight,
+  checking,
+  onCheck,
 }: {
   leads: number;
   steps: DraftStep[];
@@ -77,6 +81,9 @@ export function ReviewStep({
   onEdit: (step: StepId) => void;
   onTest: () => void;
   testing: boolean;
+  preflight: Preflight | null;
+  checking: boolean;
+  onCheck: () => void;
 }) {
   const router = useRouter();
   const versions = steps.reduce((sum, step) => sum + step.variants.length, 0);
@@ -142,6 +149,7 @@ export function ReviewStep({
           </div>
         ))}
       </Card>
+      <PreflightCard report={preflight} busy={checking} onCheck={onCheck} />
       <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
           <h3 className="font-semibold">Send a test email</h3>

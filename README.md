@@ -152,6 +152,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 **Outreach app** (free for everyone, with no plans or credits)
 
 - Campaigns: sequence builder with steps, waits, A/B variants, send days and hours, time zone, daily cap, CC/BCC, tracking and "stop on reply". It uses the same queue, quota and claim path as the scheduler. There is one send path.
+- Explainable sending: every email has a timeline (queued, why it waited, what the mail server said), failures read as a sentence with a next step, a preflight on the Review step shows who gets mail, who is skipped and why, and when the campaign ends (launch runs the same checks), and a Send Queue screen counts each mailbox's queue.
 - Sequences also have: a condition per follow-up (opened, not opened, clicked, not clicked), files per variant, different wordings with `{Hi|Hello}`, new leads first, accounts matched to the lead's mail provider, and an unsubscribe page that can offer "this topic only".
 - Leads: CSV import with column mapping, lists, a finder over your own leads, saved searches, export. An email check reads DNS to find domains that cannot receive mail. It does not prove that a mailbox exists.
 - Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, daily limit with an optional slow start, health from real bounces. Outlook sign-in with Microsoft OAuth when `MICROSOFT_CLIENT_ID` is set.
@@ -268,7 +269,7 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `POST /api/emails`                                                      | Schedule a campaign (≤ 5,000 recipients, idempotent). `202` new, `200` replay |
 | `GET /api/emails?status=&campaignId=&cursor=`                           | Cursor-paginated list with previews                                           |
 | `GET /api/emails/search?q=&status=`                                     | Full-text search with highlights                                              |
-| `GET /api/emails/:id`, `POST /api/emails/:id/cancel`                    | Detail; cancel one scheduled email                                            |
+| `GET /api/emails/:id`, `POST /api/emails/:id/cancel`                    | Detail with timeline; cancel one scheduled email                              |
 | `POST /api/emails/:id/retry`                                            | Re-queue one failed email                                                     |
 | `PATCH /api/emails/:id`, `DELETE /api/emails/:id`                       | Star / archive; delete (cancels first if still scheduled)                     |
 | `POST /api/attachments`, `GET/DELETE /api/attachments/:id`              | Upload (raw body, ≤ 5 MB), download, remove an unsent attachment              |
@@ -278,6 +279,8 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `GET /api/settings`                                                     | Effective pacing and hourly limits (drives the dashboard Delivery Guard)      |
 | `GET /api/campaigns`, `GET /api/campaigns/:id`                          | Campaigns with live progress by status                                        |
 | `POST /api/campaigns/:id/cancel`                                        | Cancel every unclaimed email of a campaign                                    |
+| `POST /api/campaigns/:id/preflight`                                     | What launch would do: eligible and skipped leads, dates. Changes nothing      |
+| `GET /api/queue`                                                        | Send queue per mailbox: scheduled, waiting, sending, failed, oldest waiting   |
 | `GET /api/events`                                                       | Server-Sent Events stream; replays missed events on `Last-Event-ID`           |
 | `GET /auth/google`, `POST /auth/login`, `/auth/me`, `POST /auth/logout` | Google OAuth, email + password (signs up an unknown address), profile, logout |
 | `POST /auth/forgot`, `POST /auth/reset`                                 | Ask for a password reset link; set a new password with it                     |

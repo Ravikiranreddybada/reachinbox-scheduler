@@ -210,7 +210,8 @@ paths:
   /api/emails/{id}:
     get:
       security: [{ sessionCookie: [] }]
-      summary: One email with its full body and delivery details
+      summary: One email with its full body, delivery details and timeline
+      description: "events is the timeline, oldest first. kind status (with status and fromStatus) is written for every insert and status change; held, waiting, quota and pacing say why it waited (details.until); server_reply holds the mail server's answer (details.code, details.willRetry on a failure). explanation is a plain summary and nextStep for a failed email, and for a failed server reply."
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200': { description: Email }
@@ -233,6 +234,13 @@ paths:
         '200': { description: Email is SCHEDULED again with a fresh job }
         '404': { description: Not found }
         '409': { description: Email is not in FAILED state }
+  /api/queue:
+    get:
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      summary: The send queue per mailbox, read from PostgreSQL
+      description: "Per mailbox: scheduled (due later), waiting (due now, held back), sending, failed in the last failedSinceDays days, and oldestWaiting with the worker's last reason. totals adds them up."
+      responses:
+        '200': { description: Queue report }
   /api/settings:
     get:
       security: [{ sessionCookie: [] }]
@@ -1336,11 +1344,25 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/campaigns/{id}/preflight:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'What launch would do, without doing it. Changes nothing'
+      description: "Returns problems (launch refuses while any is listed), warnings, waiting, eligible, skippedTotal, skippedByReason (invalid, suppressed, blocked_domain, undeliverable, duplicate, missing_variable), the first 100 skipped leads with their message, mailbox problems, firstSendAt, lastFirstSendAt and estimatedFinishAt. Launch runs the same lead checks and stores each skipped lead's message in stopReason."
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/campaigns/{id}/launch:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
-      summary: 'Launch a campaign'
+      summary: 'Launch a campaign. Leads that preflight lists as skipped are stopped with their reason, not emailed'
       security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }

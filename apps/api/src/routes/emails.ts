@@ -12,6 +12,8 @@ import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { releaseQuota } from '../services/deliveryGate.js';
 import { searchEmails } from '../services/search.js';
+import { explainFailure } from '../domain/failureExplain.js';
+import { emailTimeline } from '../services/emailEvents.js';
 
 const router = Router();
 const MAX_RECIPIENTS = 5000;
@@ -346,8 +348,23 @@ router.get(
       select: { id: true, filename: true, contentType: true, size: true },
       orderBy: { createdAt: 'asc' },
     });
+    const events = await emailTimeline(email.id);
     const { idempotencyKey: _key, userId: _user, campaign, ...rest } = email;
-    res.json({ ...rest, body: email.body ?? campaign.body ?? '', attachments });
+    res.json({
+      ...rest,
+      body: email.body ?? campaign.body ?? '',
+      attachments,
+      explanation: email.status === 'FAILED' ? explainFailure(email.errorMessage) : null,
+      events: events.map((event) => ({
+        ...event,
+        explanation:
+          event.kind === 'server_reply' &&
+          event.details &&
+          (event.details as { willRetry?: unknown }).willRetry !== undefined
+            ? explainFailure(event.message, Number((event.details as { code?: unknown }).code) || 0)
+            : null,
+      })),
+    });
   }),
 );
 

@@ -305,6 +305,8 @@ model CampaignLead {
   opportunity     Boolean            @default(false)
   lastContactedAt DateTime?
   repliedAt       DateTime?
+  /// Why the lead stopped or was skipped, in plain words.
+  stopReason      String?
   createdAt       DateTime           @default(now())
   emails          Email[]
   threads         Thread[]
@@ -654,6 +656,7 @@ model Email {
   repliedAt           DateTime?
   bouncedAt           DateTime?
   placement           PlacementResult?
+  events              EmailEvent[]
   archivedAt          DateTime?
   deletedAt           DateTime?
   createdAt           DateTime         @default(now())
@@ -718,4 +721,25 @@ model AuditLog {
   createdAt   DateTime @default(now())
 
   @@index([workspaceId, createdAt])
+}
+
+/// The timeline of one email. A database trigger writes a `status` event for
+/// every insert and status change; the worker adds its decisions (waits,
+/// quota, server replies). A wait that repeats updates its row (`count`).
+model EmailEvent {
+  id         String       @id @default(cuid())
+  emailId    String
+  email      Email        @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  /// status, held, waiting, quota, pacing, server_reply
+  kind       String
+  /// For status events: the new status and the one before it.
+  status     EmailStatus?
+  fromStatus EmailStatus?
+  message    String?
+  details    Json         @default("{}")
+  count      Int          @default(1)
+  at         DateTime     @default(now())
+  lastAt     DateTime     @default(now())
+
+  @@index([emailId, at])
 }

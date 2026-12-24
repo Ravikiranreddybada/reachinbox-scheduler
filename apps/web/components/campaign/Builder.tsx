@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/cn';
 import { shortDate } from '@/lib/format';
-import type { CampaignDetail, Options, Schedule } from '@/lib/models';
+import type { CampaignDetail, Options, Preflight, Schedule } from '@/lib/models';
 import { send, useAction } from '@/lib/query';
 import { Page } from '../shell/Page';
 import { Button, Card, IconButton } from '../ui/primitives';
@@ -229,6 +229,19 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     },
     { success: (out) => `Test sent to ${out.to}, filled in with ${out.lead.email}.` },
   );
+  const [preflight, setPreflight] = useState<Preflight | null>(null);
+  const check = useAction(
+    async () => {
+      if (!locked) await store();
+      return send<Preflight>('POST', `/campaigns/${campaign.id}/preflight`);
+    },
+    { onSuccess: setPreflight },
+  );
+  const runCheck = check.mutate;
+  // Preflight runs each time the Review step opens, on the saved draft.
+  useEffect(() => {
+    if (current === 'review') runCheck();
+  }, [current, runCheck]);
   const pause = useAction(() => send('POST', `/campaigns/${campaign.id}/pause`), {
     success: 'Campaign paused.',
   });
@@ -350,6 +363,9 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
                 onEdit={go}
                 onTest={() => test.mutate()}
                 testing={test.isPending}
+                preflight={preflight}
+                checking={check.isPending}
+                onCheck={() => check.mutate()}
               />
             )}
           </motion.div>
@@ -374,7 +390,7 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
               !locked && (
                 <Button
                   busy={launch.isPending}
-                  disabled={problems.length > 0}
+                  disabled={problems.length > 0 || Boolean(preflight?.problems.length)}
                   onClick={() => launch.mutate()}
                 >
                   {launched ? 'Resume campaign' : 'Publish campaign'}

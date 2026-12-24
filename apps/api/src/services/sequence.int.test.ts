@@ -219,7 +219,13 @@ describe('sequence engine', () => {
       data: { status: 'PENDING' },
     });
     await activateCampaign(campaign.id);
-    await deliver((await emailsOf(campaign.id))[0]!.id);
+    // Launch skips the lead up front (the same check preflight shows), so nothing is queued.
+    expect(await emailsOf(campaign.id)).toHaveLength(0);
+    const lead = await prisma.campaignLead.findFirstOrThrow({ where: { campaignId: campaign.id } });
+    expect(lead).toMatchObject({
+      status: 'UNSUBSCRIBED',
+      stopReason: expect.stringMatching(/suppression list/),
+    });
     expect(await statusOf(campaign.id)).toBe('COMPLETED');
   });
 
@@ -298,7 +304,14 @@ describe('sequence engine', () => {
     await prisma.campaignLead.create({
       data: {
         campaign: { connect: { id: campaign.id } },
-        lead: { create: { userId: user.id, email: 'late@corp9.example' } },
+        lead: {
+          create: {
+            userId: user.id,
+            email: 'late@corp9.example',
+            firstName: 'Late',
+            company: 'Nine',
+          },
+        },
       },
     });
     await Promise.all([scheduleNewLeads(campaign.id), scheduleNewLeads(campaign.id)]);

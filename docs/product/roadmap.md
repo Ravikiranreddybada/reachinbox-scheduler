@@ -37,14 +37,14 @@ Many tools already offer AI writing and an inbox, so those alone do not set SupM
 
 Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` on every write route (tested), and the test email arrives with variables filled.
 
-### S2 · Explainable sending (signature feature)
+### S2 · Explainable sending (signature feature, done 24 Dec 2026)
 
-- **Email timeline** (#43, #44): an `EmailEvent` table written by the worker at each decision (queued, waited for slot, waited for quota, outside window, suppressed, claimed, sent, server reply, retry, failed). The email page shows the timeline in plain words.
-- **Failure explanations**: map SMTP codes and errors to a sentence and a next step.
-- **Preflight** (#05): `POST /api/campaigns/:id/preflight` returns eligible leads, skipped leads with the reason (suppressed, blocked domain, invalid, duplicate in another active campaign, missing variable), mailbox problems and the estimated finish date. The Review step shows it, and launch uses the same checks.
-- **Queue monitor** (#46): a screen with scheduled, waiting, sending and failed counts per mailbox, plus the oldest waiting email.
+- [x] **Email timeline** (#43, #44): an `EmailEvent` table. A database trigger writes one event for every insert and status change (queued, claimed, sent, cancelled or suppressed, retry, failed), whatever code path made it. The worker adds its decisions: held (campaign paused), waiting (send window, gap, daily limit, paused mailbox), hourly quota, pacing, and the mail server's reply. A wait that repeats updates one row. The email page shows the timeline in plain words. Done 24 Dec 2026.
+- [x] **Failure explanations**: `domain/failureExplain.ts` maps SMTP codes and errors to a sentence and a next step, shown on a failed email and on the server's reply in the timeline. Done 24 Dec 2026.
+- [x] **Preflight** (#05): `POST /api/campaigns/:id/preflight` returns eligible leads, skipped leads with the reason (suppressed, blocked domain, invalid, undeliverable domain, duplicate in another running campaign, missing variable without a fallback), mailbox problems, the first and last first-email times and the estimated end. The Review step shows it. Launch runs the same checks (`services/leadChecks.ts`) and the same planner, and stores each skipped lead's reason in `CampaignLead.stopReason`. Done 24 Dec 2026.
+- [x] **Queue monitor** (#46): the Send Queue screen shows scheduled, waiting, sending and failed (last 7 days) counts per mailbox, plus the oldest waiting email and the worker's last reason for it. Done 24 Dec 2026.
 
-Done when: every status change writes one event (integration test), and preflight and launch agree on the same fixture.
+Done when: every status change writes one event (integration test), and preflight and launch agree on the same fixture. Both are tested in `services/explainable.int.test.ts`.
 
 ### S3 · Campaign polish
 

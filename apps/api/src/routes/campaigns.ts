@@ -23,6 +23,7 @@ import { campaignStats, variantStatsFor } from '../services/analytics.js';
 import { releaseQuota } from '../services/deliveryGate.js';
 import { systemCampaign } from '../services/inbox.js';
 import { importLeads, MAX_IMPORT } from '../services/leads.js';
+import { preflight } from '../services/preflight.js';
 import {
   activateCampaign,
   completeIfDone,
@@ -476,6 +477,16 @@ router.patch(
     });
     if (!result.count) throw new HttpError(404, 'Lead not found');
     res.json({ opportunity });
+  }),
+);
+
+/** What launch would do: who gets mail, who is skipped and why, and when it ends. Changes nothing. */
+router.post(
+  '/:id/preflight',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    await ownedSequence(id, req.userId!);
+    res.json(await preflight(id));
   }),
 );
 

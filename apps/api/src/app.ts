@@ -42,6 +42,7 @@ import webhookRoutes from './routes/webhooks.js';
 import websiteRoutes from './routes/websites.js';
 import { accountRoutes, workspaceRoutes } from './routes/workspaces.js';
 import auditRoutes from './routes/audit.js';
+import queueRoutes from './routes/queue.js';
 import { auditWrites } from './services/audit.js';
 import senderRoutes from './routes/senders.js';
 import suppressionRoutes from './routes/suppressions.js';
@@ -239,6 +240,7 @@ export function createApp() {
     ['account', accountRoutes],
     ['ai', aiRoutes],
     ['audit-log', auditRoutes],
+    ['queue', queueRoutes],
   ] as const) {
     const audited = AUDITED[path];
     app.use(

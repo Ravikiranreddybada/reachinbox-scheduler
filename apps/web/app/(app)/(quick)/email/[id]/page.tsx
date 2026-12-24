@@ -6,6 +6,7 @@ import { Archive, ArrowLeft, ChevronDown, FileText, RotateCw, Star, Trash2 } fro
 import { useApp } from '@/components/AppProvider';
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Timeline } from '@/components/email/Timeline';
 import { useDismiss } from '@/components/useDismiss';
 import { ApiError, attachmentUrl, request } from '@/lib/api';
 import { formatBytes, fullDateTime, shortDate } from '@/lib/format';
@@ -236,7 +237,20 @@ export default function EmailPage() {
           )}
           {email.status === 'FAILED' && (
             <div className="status-banner status-banner--failed" role="alert">
-              <span>Delivery failed{email.errorMessage ? `: ${email.errorMessage}` : '.'}</span>
+              <span>
+                {email.explanation ? (
+                  <>
+                    <b>{email.explanation.summary}</b> {email.explanation.nextStep}
+                    {email.errorMessage && (
+                      <span className="mt-1 block text-xs opacity-80">
+                        Server said: {email.errorMessage}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>Delivery failed{email.errorMessage ? `: ${email.errorMessage}` : '.'}</>
+                )}
+              </span>
               <button className="btn" onClick={() => void retry()} disabled={busy}>
                 <RotateCw size={15} aria-hidden="true" /> Retry
               </button>
@@ -271,6 +285,7 @@ export default function EmailPage() {
               ))}
             </div>
           )}
+          <Timeline events={email.events ?? []} />
         </article>
       )}
 
