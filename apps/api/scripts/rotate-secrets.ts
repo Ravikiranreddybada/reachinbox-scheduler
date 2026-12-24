@@ -22,10 +22,25 @@ async function rotate() {
     });
     rotated += 1;
   }
-  for (const row of await prisma.sender.findMany({ where: { smtpPassword: { not: null } } })) {
+  for (const row of await prisma.sender.findMany()) {
     const smtpPassword = reencrypt(row.smtpPassword);
-    if (!smtpPassword) continue;
-    await prisma.sender.update({ where: { id: row.id }, data: { smtpPassword } });
+    const imapPassword = reencrypt(row.imapPassword);
+    const oauthRefreshToken = reencrypt(row.oauthRefreshToken);
+    if (!smtpPassword && !imapPassword && !oauthRefreshToken) continue;
+    await prisma.sender.update({
+      where: { id: row.id },
+      data: {
+        ...(smtpPassword ? { smtpPassword } : {}),
+        ...(imapPassword ? { imapPassword } : {}),
+        ...(oauthRefreshToken ? { oauthRefreshToken } : {}),
+      },
+    });
+    rotated += 1;
+  }
+  for (const row of await prisma.webhook.findMany()) {
+    const secret = reencrypt(row.secret);
+    if (!secret) continue;
+    await prisma.webhook.update({ where: { id: row.id }, data: { secret } });
     rotated += 1;
   }
   logger.info({ event: 'secrets.rotated', rotated });

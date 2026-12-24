@@ -30,6 +30,7 @@ export const keys = {
   quotaAlert: (userId: string, scope: string, subject: string, window: number) =>
     `ri:alert:${tag(userId)}:${scope}:${subject}:${window}`,
   revokedSession: (jti: string) => `ri:session:revoked:${jti}`,
+  sessionFloor: (userId: string) => `ri:session:floor:${userId}`,
   httpRate: (bucket: string, subject: string, window: number) =>
     `ri:http:${bucket}:${subject}:${window}`,
   leaderLock: (name: string) => `ri:lock:${name}`,

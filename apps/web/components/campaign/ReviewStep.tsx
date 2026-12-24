@@ -18,9 +18,13 @@ export function findProblems(input: {
   leads: number;
   steps: DraftStep[];
   schedule: Schedule;
+  options: Options;
   senders: number;
 }): Problem[] {
-  const { leads, steps, schedule, senders } = input;
+  const { leads, steps, schedule, options, senders } = input;
+  const tracked = (condition: string) =>
+    options.textOnly !== 'all' &&
+    (condition.endsWith('OPENED') ? options.openTracking : options.linkTracking);
   const live = steps.map((step) => step.variants.filter((variant) => variant.enabled));
   const problems: Array<Problem | false> = [
     leads === 0 && { step: 'leads', text: 'Add one lead or more.' },
@@ -32,6 +36,13 @@ export function findProblems(input: {
     Boolean(live[0]?.some((variant) => !variant.subject.trim())) && {
       step: 'sequences',
       text: 'The first email needs a subject.',
+    },
+    steps.some(
+      ({ condition = 'ALWAYS' }, index) =>
+        index > 0 && condition !== 'ALWAYS' && !tracked(condition),
+    ) && {
+      step: 'options',
+      text: 'A step has a condition. Turn on open or link tracking for it.',
     },
     (!schedule.days.length || schedule.from >= schedule.to) && {
       step: 'schedule',

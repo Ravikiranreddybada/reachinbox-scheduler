@@ -48,6 +48,7 @@ const Line = ({ title, text, children }: { title: string; text: string; children
 
 function GlobalForm({ settings }: { settings: AccountSettings }) {
   const { setTheme } = useTheme();
+  const aiEnabled = useApi<{ enabled: boolean }>('/ai').data?.enabled ?? false;
   const [value, setValue] = useState(String(settings.opportunityValue));
   const [cc, setCc] = useState(settings.cc);
   const [bcc, setBcc] = useState(settings.bcc);
@@ -126,6 +127,18 @@ function GlobalForm({ settings }: { settings: AccountSettings }) {
             onChange={(autoTag) => save.mutate({ autoTag })}
           />
         </Line>
+        {aiEnabled && settings.autoTag && (
+          <Line
+            title="Sort replies with AI"
+            text="Claude reads the new text of each reply and sets the tag. The text goes to Anthropic. The word rules are used when AI does not answer."
+          >
+            <Switch
+              label="Sort replies with AI"
+              checked={settings.aiTag}
+              onChange={(aiTag) => save.mutate({ aiTag })}
+            />
+          </Line>
+        )}
         <Line
           title="Exclude automatic replies in analytics"
           text="Out-of-office messages do not count in your reply rate."

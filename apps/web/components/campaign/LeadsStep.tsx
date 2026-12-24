@@ -83,7 +83,7 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
         {({ items, total, limit }) =>
           items.length ? (
             <>
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-2xl text-left text-sm">
                   <thead className="border-b border-line/70 text-xs text-neutral-600">
                     <tr>

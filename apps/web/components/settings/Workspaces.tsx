@@ -124,7 +124,7 @@ export function Workspaces() {
                 <Plus size={15} aria-hidden /> Add New Workspace
               </Button>
             </div>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full min-w-xl text-left text-sm">
                 <thead className="border-b border-line/70 text-xs text-neutral-600">
                   <tr>

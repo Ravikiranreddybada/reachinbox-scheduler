@@ -52,7 +52,7 @@ Why reserve instead of check-and-retry: with 5,000 emails due at once for one se
 - Quotas are charged at the slot, not the request time, and the window slides, so no 60-minute span exceeds a cap (also across a clock-hour boundary). Cancelled emails and known SMTP failures release their entry; a re-reserve of the same email ID never double-charges.
 - If Redis loses the quota sets, `ensureQuotaState` rebuilds them from emails sent in the last hour in PostgreSQL (at worker start and on every reconcile tick).
 - Reservations look ahead at most 15 minutes. A job further back in line is deferred to the horizon edge without reserving. This bounds how far a cancelled campaign can push the next one.
-- All keys are declared in `KEYS`. The tenant keys share a `{tenantId}` hash tag; the global key does not, so the script assumes one Redis node (the local demo).
+- All keys are declared in `KEYS`. The tenant keys share a `{tenantId}` hash tag; the global key does not, so the script assumes one Redis node.
 - A full window delays the job until it opens, plus up to 60 s of jitter, so thousands of deferred jobs do not wake in the same millisecond. One Slack alert per tenant, scope, and hour is sent through a `SET NX` gate, outside the job's critical path and with a 5 s timeout.
 
 ### 3. Start guard
@@ -66,6 +66,17 @@ A reservation spaces permissions. BullMQ timers can still run a late job right n
 ### 5. Send and record
 
 SMTP send with a stable `Message-ID: <emailId@reachinbox.local>`, through the sender's own SMTP login when it has one (otherwise the shared account), with an unsubscribe link and `List-Unsubscribe` headers. Attachment bytes come from a per-worker LRU cache. Then the receipt goes to Redis, then `SENT` to PostgreSQL, then a status event to Redis pub/sub and a search-sync job. On a temporary SMTP error the row returns to `SCHEDULED` and BullMQ retries with exponential backoff (5 attempts), after which it becomes `FAILED`. A retry passes admission again. A permanent error (SMTP 5xx) fails at once with no retry; 550/551/553/554 also suppress the address.
+
+### Sequence rules
+
+Campaign rules run before the slot reservation, on every attempt:
+
+- **Conditions.** A follow-up can depend on an open or a click of an earlier email. If the condition is not met, one transaction cancels that email and creates the next step, so a crash cannot end the sequence early.
+- **New leads first.** With this option a follow-up moves to the next sending day while first emails still need the places of today.
+- **Slow start.** The daily limit of an account can begin low and grow each UTC day up to its normal limit.
+- **Wording.** `{a|b}` picks one text per lead and step from a hash, so an edit or a retry gives the same text. It runs before lead values are filled in.
+
+Password reset mail uses the same path as a `SYSTEM` campaign of a tenant that nobody can sign in to. The link is made at the moment of sending and is never stored.
 
 ## State machine
 
@@ -123,9 +134,11 @@ Writes are state-based: the sync job loads the current row and indexes it with `
 ## Security
 
 - Google ID tokens verified for audience; only verified emails sign in. OAuth state is signed, expires in 10 minutes, and is bound to a browser nonce cookie.
-- Sessions: HS256 JWT with issuer, audience, expiry, and `jti`; HTTP-only, SameSite=Lax, Secure in production. Logout revokes the `jti` immediately.
+- Sessions: HS256 JWT with issuer, audience, expiry, and `jti`; HTTP-only, SameSite=Lax, Secure in production. Logout revokes the `jti` immediately. A password reset ends all sessions of the person through a time floor in Redis.
+- API keys: only a SHA-256 hash is stored. They reach outreach data only, never mailbox logins, workspaces or other keys, and they stop when the creator leaves the workspace.
+- Outlook sign-in uses PKCE and a signed state that is bound to the signed-in user.
 - Writes: Origin must equal the dashboard; cross-site Fetch-Metadata is rejected.
-- Slack webhook URL, token and per-sender SMTP passwords are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
+- Slack webhook URL and token, webhook secrets, SMTP and IMAP passwords, and Microsoft refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
 - Elasticsearch runs with security on in docker-compose; the API signs in as `elastic`. Disconnect revokes the token at Slack and always removes the local record.
 - Bull Board is restricted to operator emails; `/metrics` can require a bearer token.
 - Logs redact cookies, authorization headers, webhook URLs, and tokens.

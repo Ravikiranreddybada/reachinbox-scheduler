@@ -12,7 +12,7 @@ import { asyncHandler } from './http/asyncHandler.js';
 import { errorHandler, notFound } from './http/errors.js';
 import { redisRateLimit } from './http/rateLimit.js';
 import { securityHeaders, verifyRequestOrigin } from './http/security.js';
-import { requireAuth } from './lib/auth.js';
+import { requireAuth, requireAuthOrKey } from './lib/auth.js';
 import { elastic, prisma, redis } from './lib/infra.js';
 import { logger } from './lib/logger.js';
 import { renderMetrics } from './observability/prometheus.js';
@@ -25,9 +25,16 @@ import emailRoutes from './routes/emails.js';
 import leadListRoutes from './routes/leadLists.js';
 import leadRoutes from './routes/leads.js';
 import aiRoutes from './routes/ai.js';
+import apiKeyRoutes from './routes/apiKeys.js';
 import blocklistRoutes from './routes/blocklist.js';
 import { analyticsRoutes, homeRoutes, notificationRoutes } from './routes/insights.js';
-import { savedSearchRoutes, signatureRoutes, templateRoutes } from './routes/library.js';
+import {
+  savedSearchRoutes,
+  scheduleTemplateRoutes,
+  signatureRoutes,
+  templateRoutes,
+} from './routes/library.js';
+import microsoftRoutes from './routes/microsoft.js';
 import placementRoutes from './routes/placement.js';
 import threadRoutes from './routes/threads.js';
 import trackRoutes from './routes/track.js';
@@ -115,6 +122,16 @@ export function createApp() {
     }),
   );
   app.use(
+    '/auth/microsoft',
+    redisRateLimit({
+      bucket: 'oauth',
+      limit: 30,
+      windowMs: 60_000,
+      subject: (req) => req.ip ?? 'ip',
+    }),
+    microsoftRoutes,
+  );
+  app.use(
     '/auth',
     redisRateLimit({
       bucket: 'auth',
@@ -184,11 +201,13 @@ export function createApp() {
   });
   app.use(
     '/api/campaigns',
-    requireAuth,
+    requireAuthOrKey,
     redisRateLimit({ bucket: 'campaigns', limit: 120, windowMs: 60_000, subject: perUser }),
     campaignRoutes,
   );
 
+  // What an API key may use. Everything else needs a signed-in person.
+  const KEY_PATHS = new Set(['leads', 'lead-lists', 'threads', 'analytics', 'blocklist']);
   for (const [path, routes] of [
     ['leads', leadRoutes],
     ['lead-lists', leadListRoutes],
@@ -203,13 +222,15 @@ export function createApp() {
     ['webhooks', webhookRoutes],
     ['websites', websiteRoutes],
     ['placement-tests', placementRoutes],
+    ['schedule-templates', scheduleTemplateRoutes],
+    ['api-keys', apiKeyRoutes],
     ['workspaces', workspaceRoutes],
     ['account', accountRoutes],
     ['ai', aiRoutes],
   ] as const) {
     app.use(
       `/api/${path}`,
-      requireAuth,
+      KEY_PATHS.has(path) ? requireAuthOrKey : requireAuth,
       redisRateLimit({ bucket: path, limit: 240, windowMs: 60_000, subject: perUser }),
       routes,
     );

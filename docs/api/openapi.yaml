@@ -11,6 +11,10 @@ components:
       type: apiKey
       in: cookie
       name: session
+    apiKey:
+      type: http
+      scheme: bearer
+      description: A key from Settings, Integrations. It starts with ri_.
   schemas:
     ScheduleRequest:
       type: object
@@ -232,7 +236,7 @@ paths:
         '200': { description: Settings }
   /api/campaigns:
     get:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: Campaigns with progress by status, newest first
       parameters:
         - { in: query, name: cursor, schema: { type: string } }
@@ -252,14 +256,14 @@ paths:
                   items: { type: array, items: { $ref: '#/components/schemas/Campaign' } }
                   nextCursor: { type: [string, 'null'] }
     post:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: Create a draft campaign
       responses:
         '2XX': { description: OK }
         '4XX': { description: Error }
   /api/campaigns/{id}:
     get:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: One campaign with progress
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
@@ -270,14 +274,14 @@ paths:
               schema: { $ref: '#/components/schemas/Campaign' }
         '404': { description: Not found or owned by another tenant }
     patch:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: Change a campaign
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '2XX': { description: OK }
         '4XX': { description: Error }
     delete:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: Delete a campaign
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
@@ -285,7 +289,7 @@ paths:
         '4XX': { description: Error }
   /api/campaigns/{id}/cancel:
     post:
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       summary: Cancel every email of the campaign that no worker has claimed
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
@@ -440,7 +444,7 @@ paths:
   /api/leads:
     get:
       summary: 'Search leads'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -450,7 +454,7 @@ paths:
           }
     post:
       summary: 'Add one lead'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -461,7 +465,7 @@ paths:
   /api/leads/import:
     post:
       summary: 'Import leads (rows, optional listId)'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -472,7 +476,7 @@ paths:
   /api/leads/delete:
     post:
       summary: 'Delete leads by ids'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -485,7 +489,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       summary: 'Change a lead'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -496,7 +500,7 @@ paths:
   /api/lead-lists:
     get:
       summary: 'Lead lists'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -506,7 +510,7 @@ paths:
           }
     post:
       summary: 'Create a list'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -519,7 +523,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       summary: 'Rename a list'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -529,7 +533,7 @@ paths:
           }
     delete:
       summary: 'Delete a list; the leads stay'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -542,7 +546,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Add leads to a list'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -555,7 +559,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Remove leads from a list'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -602,7 +606,7 @@ paths:
   /api/threads:
     get:
       summary: 'Onebox conversations'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -612,7 +616,7 @@ paths:
           }
     patch:
       summary: 'Change many conversations'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -623,7 +627,7 @@ paths:
   /api/threads/counts:
     get:
       summary: 'Conversations per folder'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -636,7 +640,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       summary: 'One conversation with its timeline'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -646,7 +650,7 @@ paths:
           }
     patch:
       summary: 'Change read, done, archive, tag, reminder or draft'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -659,7 +663,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Queue a reply, now or at sendAt (idempotent)'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -673,7 +677,7 @@ paths:
       - { name: emailId, in: path, required: true, schema: { type: string } }
     delete:
       summary: 'Cancel a scheduled reply'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -684,7 +688,7 @@ paths:
   /api/analytics:
     get:
       summary: 'Totals, days and accounts between two dates'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -860,7 +864,7 @@ paths:
   /api/blocklist:
     get:
       summary: 'Blocked emails and domains'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -870,7 +874,7 @@ paths:
           }
     post:
       summary: 'Add entries'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -883,7 +887,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     delete:
       summary: 'Remove an entry'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1225,7 +1229,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     put:
       summary: 'Replace steps'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1238,7 +1242,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       summary: 'Read leads'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1248,7 +1252,7 @@ paths:
           }
     post:
       summary: 'Run leads'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1261,7 +1265,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Remove leads from a campaign'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1275,7 +1279,7 @@ paths:
       - { name: leadId, in: path, required: true, schema: { type: string } }
     patch:
       summary: 'Change leads :leadId'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1288,7 +1292,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Launch a campaign'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1301,7 +1305,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Pause a campaign'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1314,7 +1318,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Resume a campaign'
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -1327,7 +1331,177 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       summary: 'Copy a campaign as a draft'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/forgot:
+    post:
+      summary: 'Send a password reset link. Same answer for an unknown address'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/reset:
+    post:
+      summary: 'Set a new password with the token of the link'
+      security: []
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/microsoft:
+    get:
+      summary: 'Start the Outlook sign-in (redirect)'
       security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /auth/microsoft/callback:
+    get:
+      summary: 'End of the Outlook sign-in (redirect)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/check:
+    post:
+      summary: 'Check the mail domains of leads. Sends no mail'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/{id}/dns:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: 'SPF, DKIM and DMARC of the sending domain'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/senders/{id}/tracking-domain:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Set or remove an own tracking host'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/schedule-templates:
+    get:
+      summary: 'Saved schedules'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Save a schedule'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/schedule-templates/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 'Change a saved schedule'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a saved schedule'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/api-keys:
+    get:
+      summary: 'API keys of the workspace, without the key text'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Create a key. The full key is in this answer only'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/api-keys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: 'Delete a key'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /t/ping:
+    get:
+      summary: 'Signed answer that proves a tracking host reaches this API (public)'
+      security: []
       responses:
         '2XX': { description: OK }
         '4XX':

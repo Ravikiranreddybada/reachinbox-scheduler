@@ -337,7 +337,7 @@ export default function CampaignsPage() {
             </div>
           )}
           {items.length ? (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-left md:min-w-3xl text-sm">
                 <thead>
                   <tr className="border-b border-line/70 text-xs text-neutral-600">

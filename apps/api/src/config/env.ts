@@ -104,6 +104,15 @@ const schema = z
     /** Optional. AI writing and reply drafts are off without it. */
     ANTHROPIC_API_KEY: optionalString,
     ANTHROPIC_MODEL: z.string().default('claude-opus-5-6'),
+    /** Optional. Outlook mailboxes need this app registration to connect. */
+    MICROSOFT_CLIENT_ID: optionalString,
+    MICROSOFT_CLIENT_SECRET: optionalString,
+    MICROSOFT_REDIRECT_URI: z
+      .string()
+      .url()
+      .default('http://localhost:4000/auth/microsoft/callback'),
+    /** From address of account mail, such as a password reset. Default: ETHEREAL_USER. */
+    SYSTEM_MAIL_FROM: optionalString,
     SLACK_CLIENT_ID: optionalString,
     SLACK_CLIENT_SECRET: optionalString,
     SLACK_REDIRECT_URI: optionalString,

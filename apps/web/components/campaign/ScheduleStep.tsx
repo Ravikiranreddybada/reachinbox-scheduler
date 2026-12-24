@@ -1,9 +1,9 @@
 'use client';
 import { ArrowRight, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useMemo } from 'react';
 import { allZones, dateInZone, DAYS, endOfDay, startOfDay } from '@/lib/dates';
-import type { Schedule } from '@/lib/models';
+import type { List, Schedule, ScheduleTemplate } from '@/lib/models';
+import { send, useAction, useApi } from '@/lib/query';
 import { Menu } from '../ui/overlay';
 import { Button, Card, Checkbox, Field, Input, NativeSelect } from '../ui/primitives';
 
@@ -18,12 +18,20 @@ const clock = (value: string) =>
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 type Saved = Omit<Schedule, 'startsAt' | 'endsAt'>;
 
-function readSaved(): Saved[] {
-  try {
-    return JSON.parse(localStorage.getItem(STORE) ?? '[]') as Saved[];
-  } catch {
-    return [];
+/** Templates were kept in the browser before. Moves them to the account one time. */
+async function moveOldTemplates(): Promise<number> {
+  const old = JSON.parse(localStorage.getItem(STORE) ?? '[]') as Saved[];
+  // Removed first, so a second call cannot copy them again.
+  localStorage.removeItem(STORE);
+  for (const [index, schedule] of old.entries()) {
+    try {
+      await send('POST', '/schedule-templates', { name: schedule.name || 'Schedule', schedule });
+    } catch (error) {
+      localStorage.setItem(STORE, JSON.stringify(old.slice(index)));
+      throw error;
+    }
   }
+  return old.length;
 }
 
 export function ScheduleStep({
@@ -34,17 +42,29 @@ export function ScheduleStep({
   onChange: (value: Schedule) => void;
 }) {
   const zones = useMemo(() => allZones(), []);
-  const [saved, setSaved] = useState<Saved[]>(readSaved);
+  const templates = useApi<List<ScheduleTemplate>>('/schedule-templates');
+  const saved = templates.data?.items ?? [];
+  const { refetch } = templates;
+  useEffect(() => {
+    moveOldTemplates().then(
+      (moved) => void (moved && refetch()),
+      () => undefined,
+    );
+  }, [refetch]);
   const set = (change: Partial<Schedule>) => onChange({ ...value, ...change });
-  const store = (items: Saved[]) => {
-    localStorage.setItem(STORE, JSON.stringify(items));
-    setSaved(items);
-  };
-  const saveTemplate = () => {
-    const { startsAt: _start, endsAt: _end, ...rest } = value;
-    store([...saved.filter((item) => item.name !== rest.name), rest]);
-    toast.success('Template saved in this browser.');
-  };
+  const saveTemplate = useAction(
+    () => {
+      const { startsAt: _start, endsAt: _end, ...schedule } = value;
+      const same = saved.find((item) => item.name === value.name.trim());
+      return same
+        ? send('PUT', `/schedule-templates/${same.id}`, { name: same.name, schedule })
+        : send('POST', '/schedule-templates', { name: value.name, schedule });
+    },
+    { success: 'Template saved.' },
+  );
+  const removeTemplate = useAction((id: string) => send('DELETE', `/schedule-templates/${id}`), {
+    success: 'Template removed.',
+  });
   const setZone = (timezone: string) =>
     // The chosen calendar days stay the same in the new zone.
     set({
@@ -177,16 +197,21 @@ export function ScheduleStep({
             </Button>
           }
           items={[
-            ...saved.map((item) => ({ label: item.name, onSelect: () => set(item) })),
-            {
-              label: 'Remove all templates',
+            ...saved.map((item) => ({ label: item.name, onSelect: () => set(item.schedule) })),
+            ...saved.map((item) => ({
+              label: `Remove ${item.name}`,
               icon: <Trash2 size={13} aria-hidden />,
               danger: true,
-              onSelect: () => store([]),
-            },
+              onSelect: () => removeTemplate.mutate(item.id),
+            })),
           ]}
         />
-        <Button variant="panel" disabled={!value.name.trim()} onClick={saveTemplate}>
+        <Button
+          variant="panel"
+          busy={saveTemplate.isPending}
+          disabled={!value.name.trim() || !value.days.length || value.from >= value.to}
+          onClick={() => saveTemplate.mutate()}
+        >
           Save as a New Template
         </Button>
       </div>

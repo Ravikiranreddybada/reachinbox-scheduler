@@ -1,5 +1,10 @@
+import { Suspense } from 'react';
 import { AccountsScreen } from '@/components/accounts/AccountsScreen';
 
 export default function EmailAccountsPage() {
-  return <AccountsScreen />;
+  return (
+    <Suspense>
+      <AccountsScreen />
+    </Suspense>
+  );
 }

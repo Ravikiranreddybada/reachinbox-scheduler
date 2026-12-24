@@ -14,8 +14,8 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
-import { checkContent, plainText, preview } from '@/lib/content';
-import type { CampaignLead, Paged, Step, Variant, VariantStats } from '@/lib/models';
+import { checkContent, hasChoices, plainText, preview, spin } from '@/lib/content';
+import type { CampaignLead, Paged, Step, StepCondition, Variant, VariantStats } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { CATEGORIES, STARTERS } from '@/lib/starters';
 import { MailEditor } from '../editor/MailEditor';
@@ -32,6 +32,7 @@ import {
   Textarea,
 } from '../ui/primitives';
 import { percent } from './status';
+import { StepFiles } from './StepFiles';
 
 /** `key` keeps React and drag and drop stable while a step has no ID yet. */
 export type DraftStep = Step & { key: string };
@@ -45,6 +46,13 @@ const blankStep = (waitDays: number): DraftStep => ({
   waitDays,
   variants: [blankVariant()],
 });
+const CONDITIONS: Array<{ value: StepCondition; label: string }> = [
+  { value: 'ALWAYS', label: 'always send' },
+  { value: 'OPENED', label: 'if opened' },
+  { value: 'NOT_OPENED', label: 'if not opened' },
+  { value: 'CLICKED', label: 'if clicked' },
+  { value: 'NOT_CLICKED', label: 'if not clicked' },
+];
 const letter = (index: number) => String.fromCharCode(65 + index);
 const SAMPLE = {
   email: 'maya@example.com',
@@ -235,7 +243,7 @@ function StepCard({
   return (
     <li ref={ref} className={cn('relative', isDragging && 'z-10 opacity-70')}>
       {index > 0 && (
-        <div className="flex items-center gap-2 py-2 pl-5 text-xs text-neutral-600">
+        <div className="flex flex-wrap items-center gap-2 py-2 pl-5 text-xs text-neutral-600">
           <span className="h-8 w-px bg-line" aria-hidden />
           Wait
           <Input
@@ -251,6 +259,21 @@ function StepCard({
             }
           />
           days, then
+          <NativeSelect
+            aria-label={`Condition of step ${index + 1}`}
+            className="h-8 basis-full text-xs"
+            disabled={locked}
+            value={step.condition ?? 'ALWAYS'}
+            onChange={({ target }) =>
+              onChange({ ...step, condition: target.value as StepCondition })
+            }
+          >
+            {CONDITIONS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
       )}
       <Card className={cn('p-3 transition-colors', selected && 'border-primary-500')}>
@@ -369,6 +392,7 @@ function Preview({
       limit: 20,
     }).data?.items.map((row) => row.lead) ?? [];
   const [index, setIndex] = useState(0);
+  const [turn, setTurn] = useState(0);
   const lead = leads[index] ?? SAMPLE;
   return (
     <Modal
@@ -395,15 +419,23 @@ function Preview({
             </NativeSelect>
           )}
           <p className="mb-3 border-b border-line/50 pb-3 font-semibold">
-            {preview(variant.subject, lead) || '(subject of step 1)'}
+            {preview(spin(variant.subject, turn), lead) || '(subject of step 1)'}
           </p>
           {/* An empty sandbox: the user's HTML cannot run scripts or reach this page. */}
           <iframe
             title="Email preview"
             sandbox=""
             className="h-80 w-full rounded-lg bg-white"
-            srcDoc={`<body style="font:14px/1.5 sans-serif;margin:16px">${preview(variant.body, lead, true)}</body>`}
+            srcDoc={`<body style="font:14px/1.5 sans-serif;margin:16px">${preview(spin(variant.body, turn), lead, true)}</body>`}
           />
+          {hasChoices(`${variant.subject} ${variant.body}`) && (
+            <div className="mt-3 flex items-center justify-between gap-3 text-xs text-neutral-600">
+              Each lead gets one of the wordings.
+              <Button size="sm" variant="soft" onClick={() => setTurn((value) => value + 1)}>
+                Show Another Wording
+              </Button>
+            </div>
+          )}
         </>
       )}
     </Modal>
@@ -596,8 +628,14 @@ export function SequenceStep({
                 )
               }
             />
+            <StepFiles
+              files={variant.attachments ?? []}
+              locked={locked}
+              onChange={(attachments) => edit({ attachments })}
+            />
             <p className="mt-2 text-xs text-neutral-500">
-              Fallback for an empty value: <code>{'{{firstName|there}}'}</code>
+              Fallback for an empty value: <code>{'{{firstName|there}}'}</code>. Different wordings:{' '}
+              <code>{'{Hi|Hello}'}</code>
               {/\[[^\]]+\]/.test(`${variant.subject} ${plainText(variant.body)}`) && (
                 <span className="ml-2 text-warning-600">
                   Replace the words in [brackets] before you launch.

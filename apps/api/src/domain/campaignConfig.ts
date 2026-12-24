@@ -43,10 +43,19 @@ export const optionsSchema = z.object({
   dailyLimit: z.number().int().min(1).max(10_000).default(200),
   maxNewLeadsPerDay: z.number().int().min(1).max(10_000).nullable().default(null),
   autoOptimize: z.enum(['off', 'reply', 'open', 'click']).default('off'),
+  /** First emails take the free places of a day before follow-ups do. */
+  prioritizeNewLeads: z.boolean().default(false),
   unsubscribeLink: z.boolean().default(true),
+  /** What the unsubscribe page offers. `campaign` adds a choice to stop this campaign only. */
+  unsubscribeScope: z.enum(['all', 'campaign']).default('all'),
   openTracking: z.boolean().default(true),
   linkTracking: z.boolean().default(true),
   textOnly: z.enum(['off', 'all', 'first']).default('off'),
+  /** Give a lead an account of the same mail provider when one is selected. */
+  matchProvider: z.boolean().default(false),
+  /** Do not email an address whose domain cannot receive mail. */
+  skipUndeliverable: z.boolean().default(false),
+  /** Write a reply draft for each new answer. A person sends it. */
   aiReplyDrafts: z.boolean().default(false),
   prospectValue: z.number().min(0).max(10_000_000).default(100),
   cc: addresses,

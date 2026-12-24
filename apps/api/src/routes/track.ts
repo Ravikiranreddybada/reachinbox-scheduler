@@ -42,6 +42,11 @@ async function record(emailId: string, kind: 'open' | 'click') {
   });
 }
 
+/** Proves that a custom tracking host reaches this API. */
+router.get('/ping', (_req, res) => {
+  res.type('text/plain').send(signToken({ ping: true }));
+});
+
 router.get('/o/:token', (req, res) => {
   const token = readToken<{ e?: string }>(String(req.params.token));
   if (token?.e) inBackground(record(token.e, 'open'), 'track.open');

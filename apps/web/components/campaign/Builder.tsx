@@ -177,7 +177,14 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     const path = `/campaigns/${campaign.id}`;
     if (list !== saved.steps) {
       await send('PUT', `${path}/steps`, {
-        steps: list.map(({ waitDays, variants }) => ({ waitDays, variants })),
+        steps: list.map(({ waitDays, condition, variants }) => ({
+          waitDays,
+          condition,
+          variants: variants.map(({ attachments = [], ...variant }) => ({
+            ...variant,
+            attachmentIds: attachments.map((file) => file.id),
+          })),
+        })),
       });
       // New variants get their IDs on the server. Read them, so the next save keeps them.
       const fresh = await send<CampaignDetail>('GET', path);
@@ -224,6 +231,7 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     leads: campaign.leadCount,
     steps: draft.steps,
     schedule: draft.schedule,
+    options: draft.options,
     senders: draft.senderIds.length,
   });
   const scheduleOk = !problems.some((problem) => problem.text.startsWith('Check the days'));

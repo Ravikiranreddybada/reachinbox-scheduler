@@ -1,3 +1,5 @@
+import type { AttachmentInfo } from './types';
+
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
 export interface CampaignStats {
   leads: number;
@@ -29,10 +31,13 @@ export interface Variant {
   subject: string;
   body: string;
   enabled: boolean;
+  attachments?: AttachmentInfo[];
 }
+export type StepCondition = 'ALWAYS' | 'OPENED' | 'NOT_OPENED' | 'CLICKED' | 'NOT_CLICKED';
 export interface Step {
   id?: string;
   waitDays: number;
+  condition?: StepCondition;
   variants: Variant[];
 }
 export interface Schedule {
@@ -52,11 +57,15 @@ export interface Options {
   bounceThreshold: number;
   dailyLimit: number;
   maxNewLeadsPerDay: number | null;
+  prioritizeNewLeads: boolean;
   autoOptimize: 'off' | 'reply' | 'open' | 'click';
   unsubscribeLink: boolean;
+  unsubscribeScope: 'all' | 'campaign';
   openTracking: boolean;
   linkTracking: boolean;
   textOnly: 'off' | 'all' | 'first';
+  matchProvider: boolean;
+  skipUndeliverable: boolean;
   aiReplyDrafts: boolean;
   prospectValue: number;
   cc: string[];
@@ -90,6 +99,8 @@ export interface Lead {
   linkedin: string;
   createdAt: string;
   custom: Record<string, string>;
+  emailCheck: 'OK' | 'RISKY' | 'INVALID' | null;
+  emailCheckNote: string;
   lists: Array<{ id: string; name: string }>;
   campaigns: number;
 }
@@ -124,6 +135,13 @@ export interface Sender {
   imapUser: string | null;
   imapSyncedAt: string | null;
   imapError: string | null;
+  oauthProvider: string | null;
+  trackingDomain: string | null;
+  rampStartedAt: string | null;
+  rampStart: number | null;
+  rampStep: number | null;
+  /** Lower than dailyLimit during a slow start. */
+  todayLimit: number | null;
   sentToday: number;
   bouncedToday: number;
   sent30: number;
@@ -175,6 +193,7 @@ export interface AccountSettings {
   timezone: string;
   opportunityValue: number;
   autoTag: boolean;
+  aiTag: boolean;
   excludeAutomatic: boolean;
   cc: string[];
   bcc: string[];
@@ -203,6 +222,30 @@ export interface Template {
   subject: string;
   body: string;
   createdAt: string;
+}
+export interface ScheduleTemplate {
+  id: string;
+  name: string;
+  schedule: Omit<Schedule, 'startsAt' | 'endsAt'>;
+}
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+export interface DnsResult {
+  state: 'pass' | 'warn' | 'fail';
+  record: string | null;
+  message: string;
+}
+export interface DomainHealth {
+  domain: string;
+  provider: string;
+  spf: DnsResult;
+  dkim: DnsResult;
+  dmarc: DnsResult;
 }
 export interface Signature {
   id: string;

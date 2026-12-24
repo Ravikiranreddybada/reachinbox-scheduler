@@ -9,6 +9,8 @@ export const accountSettings = z.object({
   opportunityValue: z.number().min(0).max(10_000_000).default(100),
   /** Tags replies by simple word rules. See domain/replyIntent.ts. */
   autoTag: z.boolean().default(true),
+  /** Lets AI sort the replies. The word rules stay as the fallback. */
+  aiTag: z.boolean().default(false),
   excludeAutomatic: z.boolean().default(true),
   cc: addresses,
   bcc: addresses,

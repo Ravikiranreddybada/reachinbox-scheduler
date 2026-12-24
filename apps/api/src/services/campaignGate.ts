@@ -1,9 +1,11 @@
-import type { CampaignLeadStatus, Prisma } from '@prisma/client';
+import type { CampaignLeadStatus, Prisma, StepCondition } from '@prisma/client';
 import { readOptions, readSchedule } from '../domain/campaignConfig.js';
+import { effectiveDailyLimit } from '../domain/ramp.js';
 import { localDay, nextSendTime, startOfNextDay, windowCloses } from '../domain/sendWindow.js';
 import { prisma } from '../lib/infra.js';
 import { takeCampaignSlot } from './campaignGap.js';
 import { chargeDaily, type DailyCharge } from './dailyQuota.js';
+import { domainOf } from './mailDomains.js';
 
 export const deliveryInclude = {
   sender: true,
@@ -17,11 +19,12 @@ export type PolicyDecision =
   /** The job ends and the row stays SCHEDULED. Resume publishes it again. */
   | { kind: 'hold' }
   | { kind: 'defer'; at: Date }
+  /** Leaves out this email and plans the next step. */
+  | { kind: 'advance'; reason: string }
   | { kind: 'skip'; reason: string; leadStatus?: CampaignLeadStatus };
 
 const PAUSED_ACCOUNT_RECHECK_MS = 10 * 60_000;
 
-const domainOf = (address: string) => address.split('@')[1]?.toLowerCase() ?? '';
 /** A reply from one gmail.com user says nothing about another gmail.com user. */
 const SHARED_DOMAINS = new Set([
   'gmail.com',
@@ -35,6 +38,55 @@ const SHARED_DOMAINS = new Set([
   'proton.me',
   'protonmail.com',
 ]);
+
+const CONDITION_TEXT: Record<StepCondition, string> = {
+  ALWAYS: '',
+  OPENED: 'the lead opened no email',
+  NOT_OPENED: 'the lead opened an email',
+  CLICKED: 'the lead clicked no link',
+  NOT_CLICKED: 'the lead clicked a link',
+};
+
+/** Why a conditional follow-up must not go out, or null when it may. */
+async function unmetCondition(email: DeliveryEmail): Promise<string | null> {
+  if (!email.campaignLeadId || !email.stepPosition) return null;
+  const step = await prisma.sequenceStep.findUnique({
+    where: {
+      campaignId_position: { campaignId: email.campaignId, position: email.stepPosition },
+    },
+    select: { condition: true },
+  });
+  const condition = step?.condition ?? 'ALWAYS';
+  if (condition === 'ALWAYS') return null;
+  const field = condition.endsWith('OPENED') ? 'openedAt' : 'clickedAt';
+  const happened = await prisma.email.count({
+    where: { campaignLeadId: email.campaignLeadId, status: 'SENT', [field]: { not: null } },
+  });
+  const met = condition.startsWith('NOT_') ? happened === 0 : happened > 0;
+  return met ? null : `Skipped: ${CONDITION_TEXT[condition]}.`;
+}
+
+/** True when the free places of today are all needed for first emails that still wait. */
+async function newLeadsNeedToday(
+  email: DeliveryEmail,
+  day: string,
+  dayEnds: Date,
+  limits: { dailyLimit: number; maxNewLeadsPerDay: number | null },
+): Promise<boolean> {
+  const scope = `campaign:${email.campaignId}`;
+  const [charged, used, waiting] = await Promise.all([
+    prisma.dailySend.count({ where: { scope, day, emailId: email.id } }),
+    prisma.dailySend.count({ where: { scope, day } }),
+    prisma.$queryRaw<Array<{ count: number }>>`
+      SELECT count(*)::int AS count FROM "Email" e
+      WHERE e."campaignId" = ${email.campaignId} AND e."status" = 'SCHEDULED'
+        AND e."stepPosition" = 0 AND e."scheduledAt" < ${dayEnds}
+        AND NOT EXISTS (SELECT 1 FROM "DailySend" d WHERE d."emailId" = e."id")`,
+  ]);
+  if (charged) return false;
+  const needed = Math.min(waiting[0]?.count ?? 0, limits.maxNewLeadsPerDay ?? Infinity);
+  return needed > 0 && limits.dailyLimit - used <= needed;
+}
 
 /**
  * Campaign rules for one send. Runs before the hourly quota is reserved, on
@@ -95,17 +147,28 @@ export async function checkCampaignPolicy(
     };
   }
   if (sendAt > now) return { kind: 'defer', at: sendAt };
+  const unmet = await unmetCondition(email);
+  if (unmet) return { kind: 'advance', reason: unmet };
 
   const day = localDay(now, schedule.timezone);
+  if (options.prioritizeNewLeads && email.stepPosition) {
+    const dayEnds = startOfNextDay(now, schedule.timezone);
+    // On the last day of the campaign there is no later place, so the follow-up competes as usual.
+    const later = nextSendTime(schedule, dayEnds);
+    if (later && (await newLeadsNeedToday(email, day, dayEnds, options))) {
+      return { kind: 'defer', at: later };
+    }
+  }
+  const senderLimit = effectiveDailyLimit(email.sender, now);
   const charges: DailyCharge[] = [
     { scope: `campaign:${campaign.id}`, day, limit: options.dailyLimit },
-    ...(email.sender.dailyLimit
+    ...(senderLimit
       ? // One fixed zone per account, because several campaigns share the account.
         [
           {
             scope: `sender:${email.senderId}`,
             day: localDay(now, 'UTC'),
-            limit: email.sender.dailyLimit,
+            limit: senderLimit,
           },
         ]
       : []),

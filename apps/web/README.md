@@ -1,32 +1,36 @@
 # @reachinbox/web
 
-Next.js dashboard that follows the Figma ("ONB") screens: login, Scheduled and Sent lists, email detail, compose with Send Later. Cookie session; live status changes over Server-Sent Events.
+Next.js dashboard for the outreach app. Cookie session; live status changes over Server-Sent Events.
 
 ## Routes
 
-| Route         | Screen                                                                |
-| ------------- | --------------------------------------------------------------------- |
-| `/login`      | Google OAuth and email + password                                     |
-| `/scheduled`  | Scheduled emails: recipient, subject, scheduled time, status, star    |
-| `/sent`       | Sent emails: recipient, subject, sent time, Sent / Failed status      |
-| `/email/[id]` | Detail: star, archive, delete, attachments, retry for failed sends    |
-| `/compose`    | Rich-text compose, lead list upload (shows count), Send Later, limits |
-
-Every list has loading, empty and error states. Toasts report results.
+| Route                                            | Screen                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `/signin`, `/signup`                             | Google OAuth and email + password                                                         |
+| `/forgot-password`, `/reset-password`            | Password reset by email                                                                   |
+| `/home`                                          | Setup steps                                                                               |
+| `/campaigns`, `/campaign/[id]`                   | Campaign table and builder                                                                |
+| `/lead-finder`, `/lead-list`, `/lead-list/[id]`  | Search over own leads, and lists                                                          |
+| `/email-accounts`                                | SMTP, IMAP and Outlook accounts, limits, domain checks                                    |
+| `/onebox`                                        | Replies from all mailboxes                                                                |
+| `/analytics`                                     | Campaign and account results                                                              |
+| `/website-visitor`, `/inbox-placement`           | First-party visits, and placement tests                                                   |
+| `/notifications`                                 | All notifications                                                                         |
+| `/settings/*`                                    | Account, global, workspace, integration (webhooks, Slack, API keys), templates, blocklist |
+| `/compose`, `/scheduled`, `/sent`, `/email/[id]` | Quick send: compose, lists, and detail with retry for failed sends                        |
 
 ## Files
 
-| Path                             | Role                                                  |
-| -------------------------------- | ----------------------------------------------------- |
-| `app/(app)/layout.tsx`           | Session guard + toasts + live updates (`AppProvider`) |
-| `app/(app)/(mailbox)/layout.tsx` | Sidebar shell for Scheduled / Sent                    |
-| `components/MailList.tsx`        | Search, filter, refresh, rows, pagination             |
-| `components/RichTextEditor.tsx`  | Toolbar + contentEditable editor                      |
-| `components/SlackCard.tsx`       | Connect / disconnect Slack, log out                   |
-| `components/UserMenu.tsx`        | Account card with name, email, avatar                 |
-| `components/ConfirmDialog.tsx`   | Reusable confirm modal                                |
-| `lib/api.ts`, `lib/types.ts`     | API client and shared types                           |
-| `lib/format.ts`                  | Date, size and lead-file helpers                      |
+| Path                         | Role                                                             |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `app/(app)/layout.tsx`       | Layout for signed-in screens                                     |
+| `app/(app)/(quick)/`         | Quick send screens, with their own stylesheet (`app/legacy.css`) |
+| `components/shell/`          | Rail, header, phone tab bar                                      |
+| `components/ui/`             | Shared controls, modals, loading and empty states                |
+| `components/<area>/`         | Screens: accounts, campaign, insights, leads, onebox, settings   |
+| `components/editor/`         | Rich-text mail editor                                            |
+| `lib/api.ts`, `lib/query.ts` | API client and query helpers                                     |
+| `lib/models.ts`, `types.ts`  | Shared types                                                     |
 
 Import with the `@/` alias (maps to this folder).
 

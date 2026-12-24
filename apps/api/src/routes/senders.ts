@@ -1,10 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { effectiveDailyLimit } from '../domain/ramp.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { withLeaderLock } from '../lib/leaderLock.js';
+import { env } from '../config/env.js';
+import { assertPublicHost, getText } from '../lib/safeHttp.js';
+import { readToken } from '../lib/tracking.js';
+import { domainHealth, domainOf } from '../services/mailDomains.js';
+import { microsoftEnabled } from '../services/microsoft.js';
 import { syncOne, verifyImapLogin } from '../services/imapSync.js';
 import { verifySmtpLogin } from '../services/transports.js';
 
@@ -48,6 +54,11 @@ const publicFields = {
   imapUser: true,
   imapSyncedAt: true,
   imapError: true,
+  oauthProvider: true,
+  trackingDomain: true,
+  rampStartedAt: true,
+  rampStart: true,
+  rampStep: true,
   createdAt: true,
 } as const;
 
@@ -106,13 +117,18 @@ router.get(
       FROM "Email" WHERE "userId" = ${req.userId!}
         AND ("sentAt" > now() - interval '30 days' OR "bouncedAt" > now() - interval '30 days')
       GROUP BY 1`;
+    const now = new Date();
     res.json({
+      /** False when the server has no Microsoft app registration. */
+      microsoft: microsoftEnabled,
       items: senders.map((sender) => {
         const row = stats.find((item) => item.id === sender.id);
         const attempts = Math.max(row?.sent ?? 0, row?.bounced ?? 0);
         return {
           ...sender,
           smtpConfigured: !!sender.smtpUser,
+          /** Today's limit. It is lower than dailyLimit during a slow start. */
+          todayLimit: effectiveDailyLimit(sender, now),
           sentToday: row?.today ?? 0,
           bouncedToday: row?.bouncedToday ?? 0,
           sent30: row?.sent ?? 0,
@@ -149,19 +165,114 @@ router.patch(
   '/:id',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    const { smtp, imap, ...fields } = accountSchema
+    const { smtp, imap, ramp, ...fields } = accountSchema
       .omit({ email: true })
       .extend({
         displayName: z.string().trim().max(120).optional(),
         active: z.boolean().optional(),
         dailyLimit: z.number().int().min(1).max(10_000).nullable().optional(),
+        /** Slow start: begin at `start` emails and add `step` each day. Null turns it off. */
+        ramp: z
+          .object({
+            start: z.number().int().min(1).max(1_000),
+            step: z.number().int().min(1).max(1_000),
+          })
+          .nullable()
+          .optional(),
       })
       .parse(req.body);
     const where = { id, userId: req.userId! };
-    if (!(await prisma.sender.count({ where }))) throw new HttpError(404, 'Sender not found');
-    const data = { ...fields, ...(await connectionData({ smtp, imap })) };
+    const sender = await prisma.sender.findFirst({ where });
+    if (!sender) throw new HttpError(404, 'Sender not found');
+    if (sender.oauthProvider && Boolean(smtp) !== Boolean(imap)) {
+      throw new HttpError(422, 'Enter the SMTP and the IMAP login together.');
+    }
+    const dailyLimit = fields.dailyLimit === undefined ? sender.dailyLimit : fields.dailyLimit;
+    if (ramp && !dailyLimit) {
+      throw new HttpError(422, 'Set a daily limit first. The slow start ends there.');
+    }
+    // The same numbers again must not start the slow start from day one.
+    const sameRamp =
+      ramp &&
+      sender.rampStartedAt &&
+      sender.rampStart === ramp.start &&
+      sender.rampStep === ramp.step;
+    const data = {
+      ...fields,
+      ...(await connectionData({ smtp, imap })),
+      ...(smtp && imap ? { oauthProvider: null, oauthRefreshToken: null } : {}),
+      ...(ramp === undefined || sameRamp
+        ? {}
+        : {
+            rampStartedAt: ramp ? new Date() : null,
+            rampStart: ramp?.start ?? null,
+            rampStep: ramp?.step ?? null,
+          }),
+    };
     await prisma.sender.updateMany({ where, data });
     res.json({ id });
+  }),
+);
+
+/** Reads SPF, DKIM and DMARC of the sending domain from DNS. */
+router.get(
+  '/:id/dns',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { selector } = z
+      .object({
+        selector: z
+          .string()
+          .trim()
+          .toLowerCase()
+          .regex(/^[a-z0-9]([a-z0-9._-]{0,60}[a-z0-9])?$/, 'This is not a DKIM selector.')
+          .optional(),
+      })
+      .parse(req.query);
+    const sender = await prisma.sender.findFirst({ where: { id, userId: req.userId! } });
+    if (!sender) throw new HttpError(404, 'Sender not found');
+    const health = await domainHealth(domainOf(sender.email), selector).catch(() => {
+      throw new HttpError(502, 'The DNS server did not answer. Try again soon.', 'DNS_FAILED');
+    });
+    res.json(health);
+  }),
+);
+
+const trackingSchema = z.object({
+  domain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(253)
+    .regex(
+      /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+      'Enter a host like track.example.com.',
+    )
+    .nullable(),
+});
+
+/** Saves the host only when it already reaches this API over HTTPS, so no sent link is dead. */
+router.put(
+  '/:id/tracking-domain',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { domain } = trackingSchema.parse(req.body);
+    const where = { id, userId: req.userId! };
+    if (!(await prisma.sender.count({ where }))) throw new HttpError(404, 'Sender not found');
+    if (domain) {
+      assertPublicHost(domain);
+      const answer = await getText(`https://${domain}/t/ping`).catch(() => null);
+      if (answer?.status !== 200 || !readToken<{ ping?: boolean }>(answer.text.trim())?.ping) {
+        const target = new URL(env.API_PUBLIC_URL).hostname;
+        throw new HttpError(
+          422,
+          `https://${domain} does not reach this server yet. Point a CNAME record to ${target} and add a certificate for it.`,
+          'TRACKING_DOMAIN_UNREACHABLE',
+        );
+      }
+    }
+    await prisma.sender.updateMany({ where, data: { trackingDomain: domain } });
+    res.json({ id, trackingDomain: domain });
   }),
 );
 
@@ -172,7 +283,7 @@ router.post(
     const { id } = idParam.parse(req.params);
     const sender = await prisma.sender.findFirst({ where: { id, userId: req.userId! } });
     if (!sender) throw new HttpError(404, 'Sender not found');
-    if (!sender.imapHost || !sender.imapPassword) {
+    if (!sender.imapHost || !(sender.imapPassword || sender.oauthRefreshToken)) {
       throw new HttpError(409, 'Connect IMAP for this account first.');
     }
     // The same lock as the timer, so two readers never share one cursor.
@@ -209,7 +320,12 @@ router.put(
     }
     await prisma.sender.update({
       where: { id },
-      data: { smtpUser: body.user, smtpPassword: encryptSecret(body.password) },
+      data: {
+        smtpUser: body.user,
+        smtpPassword: encryptSecret(body.password),
+        oauthProvider: null,
+        oauthRefreshToken: null,
+      },
     });
     res.json({ id, smtpConfigured: true });
   }),
@@ -221,7 +337,12 @@ router.delete(
     const { id } = idParam.parse(req.params);
     const result = await prisma.sender.updateMany({
       where: { id, userId: req.userId! },
-      data: { smtpUser: null, smtpPassword: null },
+      data: {
+        smtpUser: null,
+        smtpPassword: null,
+        oauthProvider: null,
+        oauthRefreshToken: null,
+      },
     });
     if (!result.count) throw new HttpError(404, 'Sender not found');
     res.status(204).end();

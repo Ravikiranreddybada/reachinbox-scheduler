@@ -139,6 +139,7 @@ export function OptionsStep({
   onTags: (tags: string[]) => void;
 }) {
   const [active, setActive] = useState<SectionId>('email');
+  const aiEnabled = useApi<{ enabled: boolean }>('/ai').data?.enabled ?? false;
   const set = (change: Partial<Options>) => onChange({ ...value, ...change });
   const toggle = (field: keyof Options, label: string) => (
     <Switch
@@ -234,6 +235,12 @@ export function OptionsStep({
             />
           </Row>
           <Row
+            title="Prioritize New Leads"
+            text="When the daily limit is short, first emails go out today and follow-ups wait for the next day."
+          >
+            {toggle('prioritizeNewLeads', 'Prioritize new leads')}
+          </Row>
+          <Row
             title="Auto-Optimize A/Z Tests"
             text="Use the best version more often. This changes follow-up steps only, because the first emails are planned at launch."
           >
@@ -251,10 +258,26 @@ export function OptionsStep({
           </Row>
           <Row
             title="Unsubscribe Link"
-            text="Add a link at the end of each email. A person who uses it gets no more emails from any campaign."
+            text="Add a link at the end of each email. A person who uses it gets no more emails."
           >
             {toggle('unsubscribeLink', 'Unsubscribe link')}
           </Row>
+          {value.unsubscribeLink && (
+            <Row
+              title="Unsubscribe Choices"
+              text="What a person can choose on the unsubscribe page. The button in mail apps always stops all emails."
+            >
+              <Picker
+                label="Unsubscribe choices"
+                value={value.unsubscribeScope}
+                onChange={(unsubscribeScope) => set({ unsubscribeScope })}
+                options={[
+                  { value: 'all', label: 'Stop all emails' },
+                  { value: 'campaign', label: 'All, or this campaign' },
+                ]}
+              />
+            </Row>
+          )}
         </Section>
         <Section id="tracking">
           <Row
@@ -268,6 +291,18 @@ export function OptionsStep({
           </Row>
         </Section>
         <Section id="deliverability">
+          <Row
+            title="Match Mail Provider"
+            text="Send to Google addresses from a Google account, and to Microsoft addresses from a Microsoft account, when you selected one."
+          >
+            {toggle('matchProvider', 'Match mail provider')}
+          </Row>
+          <Row
+            title="Skip Dead Domains"
+            text="Do not email a lead whose domain cannot receive mail. This does not check that the mailbox exists."
+          >
+            {toggle('skipUndeliverable', 'Skip dead domains')}
+          </Row>
           <Row
             title="Text Only"
             text="Send without HTML. Opens and clicks are not counted for these emails."
@@ -285,6 +320,14 @@ export function OptionsStep({
           </Row>
         </Section>
         <Section id="additional">
+          {aiEnabled && (
+            <Row
+              title="AI Reply Drafts"
+              text="Write a draft answer for each new reply. It waits in the Onebox under Drafts, and nothing is sent by itself."
+            >
+              {toggle('aiReplyDrafts', 'AI reply drafts')}
+            </Row>
+          )}
           <Row title="Prospect Value" text="What one opportunity is worth. Analytics uses it.">
             <NumberInput
               label="Prospect value"

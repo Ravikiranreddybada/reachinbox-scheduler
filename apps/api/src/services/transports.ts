@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
+import { MICROSOFT_HOSTS, microsoftToken } from './microsoft.js';
 
 export interface SenderCredentials {
   id: string;
@@ -10,6 +11,7 @@ export interface SenderCredentials {
   smtpPassword: string | null;
   smtpHost?: string | null;
   smtpPort?: number | null;
+  oauthProvider?: string | null;
 }
 
 /** A mail server chosen by the user. Without one, the default host is used. */
@@ -31,7 +33,10 @@ async function serverOptions(server?: SmtpServer) {
   };
 }
 
-function smtpOptions(auth?: { user: string; pass: string }, maxConnections = 10) {
+type SmtpAuth =
+  { user: string; pass: string } | { type: 'OAuth2'; user: string; accessToken: string };
+
+function smtpOptions(auth?: SmtpAuth, maxConnections = 10) {
   return {
     host: env.ETHEREAL_HOST,
     port: env.ETHEREAL_PORT,
@@ -68,20 +73,30 @@ const senderTransports = new Map<string, Transporter>();
  * on the next send, and at most 50 pools stay open.
  */
 export async function transportFor(sender: SenderCredentials): Promise<Transporter> {
-  if (env.DELIVERY_TRANSPORT === 'stream' || !sender.smtpUser || !sender.smtpPassword) {
-    return defaultTransport;
-  }
+  if (env.DELIVERY_TRANSPORT === 'stream' || !sender.smtpUser) return defaultTransport;
+  const token = sender.oauthProvider === 'microsoft' ? await microsoftToken(sender.id) : null;
+  if (!token && !sender.smtpPassword) return defaultTransport;
   const server = sender.smtpHost
     ? { host: sender.smtpHost, port: sender.smtpPort ?? 587 }
     : undefined;
-  const cacheKey = `${sender.id}:${server?.host ?? ''}:${server?.port ?? ''}:${sender.smtpUser}:${createHash('sha256').update(sender.smtpPassword).digest('hex').slice(0, 16)}`;
+  const cacheKey = `${sender.id}:${server?.host ?? ''}:${server?.port ?? ''}:${sender.smtpUser}:${createHash(
+    'sha256',
+  )
+    .update(token ?? sender.smtpPassword!)
+    .digest('hex')
+    .slice(0, 16)}`;
   const cached = senderTransports.get(cacheKey);
   if (cached) return cached;
   const custom = await serverOptions(server);
   const raced = senderTransports.get(cacheKey);
   if (raced) return raced;
   const transport = nodemailer.createTransport({
-    ...smtpOptions({ user: sender.smtpUser, pass: decryptSecret(sender.smtpPassword) }, 2),
+    ...smtpOptions(
+      token
+        ? { type: 'OAuth2', user: sender.smtpUser, accessToken: token }
+        : { user: sender.smtpUser, pass: decryptSecret(sender.smtpPassword!) },
+      2,
+    ),
     ...custom,
   });
   senderTransports.set(cacheKey, transport);
@@ -106,14 +121,16 @@ export async function verifyDefaultTransport(): Promise<void> {
 }
 
 /** Checks a login against the SMTP server without caching it. */
-export async function verifySmtpLogin(
-  user: string,
-  pass: string,
-  server?: SmtpServer,
-): Promise<void> {
+export const verifySmtpLogin = (user: string, pass: string, server?: SmtpServer): Promise<void> =>
+  probeLogin({ user, pass }, server);
+
+export const verifyMicrosoftSmtp = (user: string, accessToken: string): Promise<void> =>
+  probeLogin({ type: 'OAuth2', user, accessToken }, { host: MICROSOFT_HOSTS.smtp, port: 587 });
+
+async function probeLogin(auth: SmtpAuth, server?: SmtpServer): Promise<void> {
   if (env.DELIVERY_TRANSPORT === 'stream') return;
   const probe = nodemailer.createTransport({
-    ...smtpOptions({ user, pass }, 1),
+    ...smtpOptions(auth, 1),
     ...(await serverOptions(server)),
     pool: false,
   });

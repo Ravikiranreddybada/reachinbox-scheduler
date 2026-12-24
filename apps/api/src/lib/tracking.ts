@@ -26,15 +26,23 @@ export function readToken<T>(token: string): T | null {
   }
 }
 
-export const openPixel = (emailId: string) =>
-  `<img src="${env.API_PUBLIC_URL}/t/o/${signToken({ e: emailId })}" width="1" height="1" alt="" style="display:none">`;
+/** The own host of an account, or the host of this API. */
+export const trackingBase = (domain: string | null) =>
+  domain ? `https://${domain}` : env.API_PUBLIC_URL;
+
+export const openPixel = (emailId: string, base: string = env.API_PUBLIC_URL) =>
+  `<img src="${base}/t/o/${signToken({ e: emailId })}" width="1" height="1" alt="" style="display:none">`;
 
 const decodeAttribute = (value: string) => value.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 /** Rewrites web links in sanitized HTML. mailto links stay as they are. */
-export function trackLinks(html: string, emailId: string): string {
+export function trackLinks(
+  html: string,
+  emailId: string,
+  base: string = env.API_PUBLIC_URL,
+): string {
   return html.replace(/href="(https?:\/\/[^"]+)"/gi, (_match, url: string) => {
     const token = signToken({ e: emailId, u: decodeAttribute(url) });
-    return `href="${env.API_PUBLIC_URL}/t/c/${token}"`;
+    return `href="${base}/t/c/${token}"`;
   });
 }

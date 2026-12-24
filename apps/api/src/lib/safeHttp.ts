@@ -110,3 +110,29 @@ export function postJson(
     request.end(body);
   });
 }
+
+const MAX_TEXT = 2_000;
+
+/** GETs a short text from a user-supplied host, with the same address checks. */
+export function getText(target: string): Promise<{ status: number; text: string }> {
+  const url = new URL(target);
+  assertPublicHost(url.hostname);
+  const client = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const request = client.get(
+      url,
+      { lookup: guardedLookup, signal: AbortSignal.timeout(TIMEOUT_MS) },
+      (response) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => {
+          text += chunk;
+          if (text.length > MAX_TEXT) response.destroy(new Error('The answer is too long.'));
+        });
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, text }));
+        response.on('error', reject);
+      },
+    );
+    request.on('error', reject);
+  });
+}

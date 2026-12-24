@@ -79,6 +79,25 @@ const key = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const CHOICE = /\{([^{}]*\|[^{}]*)\}/;
+export const hasChoices = (template: string) => CHOICE.test(template.replace(VARIABLE, ''));
+
+/** Picks one wording from each {a|b}. `turn` moves every choice to its next wording. */
+export function spin(template: string, turn = 0): string {
+  const variables: string[] = [];
+  let text = template.replace(VARIABLE, (match) => {
+    variables.push(match);
+    return `\0${variables.length - 1}\0`;
+  });
+  for (let count = 0; count < 200 && CHOICE.test(text); count += 1) {
+    text = text.replace(CHOICE, (_match, body: string) => {
+      const options = body.split('|');
+      return options[turn % options.length]!;
+    });
+  }
+  return text.replace(/\0(\d+)\0/g, (_match, index: string) => variables[Number(index)]!);
+}
+
 /** Fills variables for a preview, with the same rules as the API uses when it sends. */
 export function preview(template: string, lead: object, html = false): string {
   const { custom, ...known } = lead as { custom?: Record<string, unknown> };

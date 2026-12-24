@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
@@ -24,7 +24,7 @@ export async function issueSession(userId: string) {
     .setJti(randomUUID())
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
-    .setIssuedAt()
+    .setIssuedAt(Date.now() / 1000) // With milliseconds, so endSessions is exact.
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
     .sign(key);
 }
@@ -65,9 +65,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const token = req.cookies?.session;
     if (!token) return res.status(401).json({ error: 'Authentication required' });
     const payload = await verifySession(token);
-    if (await redis.exists(keys.revokedSession(payload.jti))) {
-      throw new Error('Session revoked');
-    }
+    const [revoked, floor] = await redis.mget(
+      keys.revokedSession(payload.jti),
+      keys.sessionFloor(payload.sub),
+    );
+    if (revoked || (payload.iat ?? 0) <= Number(floor ?? 0)) throw new Error('Session revoked');
     req.accountId = payload.sub;
     req.userId = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
     next();
@@ -75,6 +77,44 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     res.clearCookie('session', { ...sessionCookieOptions, maxAge: undefined });
     return res.status(401).json({ error: 'Session expired' });
   }
+}
+
+export const API_KEY_PREFIX = 'ri_';
+export const hashApiKey = (key: string) => createHash('sha256').update(key).digest('hex');
+const KEY_USE_STEP_MS = 60_000;
+
+/**
+ * Accepts a session or an API key. Use it only for outreach data: a key must
+ * never reach mailbox passwords, workspaces, other keys, or the operator tools.
+ */
+export async function requireAuthOrKey(req: Request, res: Response, next: NextFunction) {
+  const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1];
+  if (!token) return requireAuth(req, res, next);
+  try {
+    const key = token.startsWith(API_KEY_PREFIX)
+      ? await prisma.apiKey.findUnique({ where: { hash: hashApiKey(token) } })
+      : null;
+    if (!key || (await activeWorkspace(key.createdById, key.userId)) !== key.userId) {
+      return res.status(401).json({ error: 'This API key is not valid.' });
+    }
+    await prisma.apiKey.updateMany({
+      where: {
+        id: key.id,
+        OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(Date.now() - KEY_USE_STEP_MS) } }],
+      },
+      data: { lastUsedAt: new Date() },
+    });
+    req.accountId = key.createdById;
+    req.userId = key.userId;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** Signs a person out everywhere, for example after a password reset. */
+export async function endSessions(userId: string): Promise<void> {
+  await redis.set(keys.sessionFloor(userId), String(Date.now() / 1000), 'EX', SESSION_TTL_SECONDS);
 }
 
 export async function revokeSession(token: string | undefined): Promise<void> {

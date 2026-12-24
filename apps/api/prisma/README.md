@@ -6,11 +6,14 @@ PostgreSQL is the source of truth ([ADR 0001](../../../docs/adr/0001-postgres-is
 
 ## Migrations
 
+The main ones. The folder has the full list.
+
 | Folder                                 | Change                                                     |
 | -------------------------------------- | ---------------------------------------------------------- |
 | `20261028120000_initial`               | Initial schema                                             |
 | `20261109090000_campaign_hourly_limit` | Per-campaign hourly cap                                    |
 | `20261109120000_delivery_hardening`    | Campaign summary columns, Slack channel name, list indexes |
+| `20261224120000_outreach_tools` | Step conditions and files, email checks, OAuth and slow start on accounts, API keys, schedule templates, mail domains, and the `system` user that sends account mail |
 
 ## Rules
 

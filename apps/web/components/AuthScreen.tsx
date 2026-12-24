@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { API, request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { EMAIL_RE } from '@/lib/format';
@@ -35,7 +35,7 @@ const FACTS = [
   { value: '1', label: 'Inbox for replies' },
 ];
 const SLIDE_MS = 4500;
-const MIN_PASSWORD = 8;
+export const MIN_PASSWORD = 8;
 
 function Showcase() {
   const [index, setIndex] = useState(0);
@@ -107,6 +107,41 @@ function Showcase() {
   );
 }
 
+/** The frame of all pages before sign-in. */
+export function AuthFrame({
+  onSubmit,
+  children,
+}: {
+  onSubmit: (event: FormEvent) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="dark flex min-h-dvh bg-black text-[#e0e0e2]">
+      <Showcase />
+      <main className="relative flex flex-1 flex-col items-center px-6 py-10">
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[linear-gradient(#ffffff0d_1px,transparent_1px),linear-gradient(90deg,#ffffff0d_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(80%_70%_at_70%_0%,#000,transparent)]"
+        />
+        <div className="relative flex items-center gap-2.5">
+          <LogoTile className="size-8" />
+          <Logo className="h-5" />
+        </div>
+        <motion.form
+          noValidate
+          onSubmit={onSubmit}
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="relative my-auto w-full max-w-xs space-y-4"
+        >
+          {children}
+        </motion.form>
+      </main>
+    </div>
+  );
+}
+
 export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const signup = mode === 'signup';
   const router = useRouter();
@@ -153,90 +188,78 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   }
 
   return (
-    <div className="dark flex min-h-dvh bg-black text-[#e0e0e2]">
-      <Showcase />
-      <main className="relative flex flex-1 flex-col items-center px-6 py-10">
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-[linear-gradient(#ffffff0d_1px,transparent_1px),linear-gradient(90deg,#ffffff0d_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(80%_70%_at_70%_0%,#000,transparent)]"
+    <AuthFrame onSubmit={submit}>
+      <h1 className="text-center text-[28px] font-bold tracking-tight">
+        {signup ? 'Create New Account' : 'Welcome Back'}
+      </h1>
+      <a
+        href={`${API}/auth/google`}
+        className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#262626] font-semibold transition-colors hover:bg-[#404040]"
+      >
+        <GoogleMark /> {signup ? 'Sign Up' : 'Log In'} with Google
+      </a>
+      <div className="flex items-center gap-3 py-2">
+        <span className="h-px flex-1 bg-[#262626]" /> or
+        <span className="h-px flex-1 bg-[#262626]" />
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg bg-error-100 px-3 py-2 text-sm text-error-700">
+          {error}
+        </p>
+      )}
+      {signup && (
+        <Input
+          aria-label="Full Name"
+          placeholder="Full Name"
+          autoComplete="name"
+          value={form.name}
+          onChange={set('name')}
         />
-        <div className="relative flex items-center gap-2.5">
-          <LogoTile className="size-8" />
-          <Logo className="h-5" />
-        </div>
-        <motion.form
-          noValidate
-          onSubmit={submit}
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="relative my-auto w-full max-w-xs space-y-4"
+      )}
+      <Input
+        aria-label="Email"
+        type="email"
+        placeholder="Email"
+        autoComplete="email"
+        value={form.email}
+        onChange={set('email')}
+      />
+      <div className="relative">
+        <Input
+          aria-label="Password"
+          type={visible ? 'text' : 'password'}
+          placeholder="Password"
+          autoComplete={signup ? 'new-password' : 'current-password'}
+          value={form.password}
+          onChange={set('password')}
+          className="pr-11"
+        />
+        <button
+          type="button"
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          onClick={() => setVisible((value) => !value)}
+          className="absolute top-1/2 right-3 -translate-y-1/2 text-neutral-500 hover:text-ink"
         >
-          <h1 className="text-center text-[28px] font-bold tracking-tight">
-            {signup ? 'Create New Account' : 'Welcome Back'}
-          </h1>
-          <a
-            href={`${API}/auth/google`}
-            className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#262626] font-semibold transition-colors hover:bg-[#404040]"
-          >
-            <GoogleMark /> {signup ? 'Sign Up' : 'Log In'} with Google
-          </a>
-          <div className="flex items-center gap-3 py-2">
-            <span className="h-px flex-1 bg-[#262626]" /> or
-            <span className="h-px flex-1 bg-[#262626]" />
-          </div>
-          {error && (
-            <p role="alert" className="rounded-lg bg-error-100 px-3 py-2 text-sm text-error-700">
-              {error}
-            </p>
-          )}
-          {signup && (
-            <Input
-              aria-label="Full Name"
-              placeholder="Full Name"
-              autoComplete="name"
-              value={form.name}
-              onChange={set('name')}
-            />
-          )}
-          <Input
-            aria-label="Email"
-            type="email"
-            placeholder="Email"
-            autoComplete="email"
-            value={form.email}
-            onChange={set('email')}
-          />
-          <div className="relative">
-            <Input
-              aria-label="Password"
-              type={visible ? 'text' : 'password'}
-              placeholder="Password"
-              autoComplete={signup ? 'new-password' : 'current-password'}
-              value={form.password}
-              onChange={set('password')}
-              className="pr-11"
-            />
-            <button
-              type="button"
-              aria-label={visible ? 'Hide password' : 'Show password'}
-              onClick={() => setVisible((value) => !value)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-neutral-500 hover:text-ink"
-            >
-              {visible ? <Eye size={16} /> : <EyeOff size={16} />}
-            </button>
-          </div>
-          <Button type="submit" size="lg" busy={busy} className="mt-2 w-full">
-            {signup ? 'Sign Up' : 'Log In'}
-          </Button>
-          <p className="text-center text-sm text-neutral-600">
-            {signup ? 'Already have an account?' : "Don't have an account?"}{' '}
-            <Link href={signup ? '/signin' : '/signup'} className="font-bold text-ink">
-              {signup ? 'Log In' : 'Sign Up'}
-            </Link>
-          </p>
-        </motion.form>
-      </main>
-    </div>
+          {visible ? <Eye size={16} /> : <EyeOff size={16} />}
+        </button>
+      </div>
+      {!signup && (
+        <Link
+          href="/forgot-password"
+          className="block text-right text-sm text-neutral-600 hover:text-ink"
+        >
+          Forgot your password?
+        </Link>
+      )}
+      <Button type="submit" size="lg" busy={busy} className="mt-2 w-full">
+        {signup ? 'Sign Up' : 'Log In'}
+      </Button>
+      <p className="text-center text-sm text-neutral-600">
+        {signup ? 'Already have an account?' : "Don't have an account?"}{' '}
+        <Link href={signup ? '/signin' : '/signup'} className="font-bold text-ink">
+          {signup ? 'Log In' : 'Sign Up'}
+        </Link>
+      </p>
+    </AuthFrame>
   );
 }

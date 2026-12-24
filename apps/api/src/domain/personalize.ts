@@ -1,4 +1,5 @@
 import { escapeHtml } from '../lib/html.js';
+import { spin } from './spintax.js';
 
 export interface LeadFields {
   email: string;
@@ -36,12 +37,12 @@ function render(template: string, lead: LeadFields, encode: (value: string) => s
 }
 
 /** Lead values are untrusted CSV data, so they are escaped inside HTML. */
-export const renderBody = (template: string, lead: LeadFields) =>
-  render(template, lead, escapeHtml);
+export const renderBody = (template: string, lead: LeadFields, seed = '') =>
+  render(spin(template, seed), lead, escapeHtml);
 
 /** Subjects are one header line: line breaks from lead data must not survive. */
-export const renderSubject = (template: string, lead: LeadFields) =>
-  render(template, lead, (value) => value)
+export const renderSubject = (template: string, lead: LeadFields, seed = '') =>
+  render(spin(template, seed), lead, (value) => value)
     .replace(/[\r\n]+/g, ' ')
     .trim()
     .slice(0, 998);

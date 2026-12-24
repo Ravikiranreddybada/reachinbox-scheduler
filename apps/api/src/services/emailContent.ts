@@ -1,6 +1,6 @@
 import { readOptions } from '../domain/campaignConfig.js';
 import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
-import { openPixel, trackLinks } from '../lib/tracking.js';
+import { openPixel, trackingBase, trackLinks } from '../lib/tracking.js';
 import { unsubscribeUrl } from '../lib/unsubscribe.js';
 import type { DeliveryEmail } from './campaignGate.js';
 
@@ -21,8 +21,8 @@ export function buildContent(email: DeliveryEmail, body: string): EmailContent {
   const safeBody = sanitizeEmailHtml(body);
   const { kind } = email.campaign;
   const thread = email.inReplyTo ? { inReplyTo: email.inReplyTo, references: email.inReplyTo } : {};
-  // One-to-one replies and placement tests are not bulk mail.
-  if (kind === 'REPLY' || kind === 'PLACEMENT') {
+  // One-to-one replies, placement tests and account mail are not bulk mail.
+  if (kind === 'REPLY' || kind === 'PLACEMENT' || kind === 'SYSTEM') {
     return { message: { html: safeBody, text: htmlToText(body), ...thread }, headers: {} };
   }
 
@@ -48,10 +48,11 @@ export function buildContent(email: DeliveryEmail, body: string): EmailContent {
   const text = `${htmlToText(body)}${options.unsubscribeLink ? textFooter : ''}`;
   const plain =
     options.textOnly === 'all' || (options.textOnly === 'first' && email.stepPosition === 0);
+  const base = trackingBase(email.sender.trackingDomain);
   const html = [
-    options.linkTracking ? trackLinks(safeBody, email.id) : safeBody,
+    options.linkTracking ? trackLinks(safeBody, email.id, base) : safeBody,
     options.unsubscribeLink ? footer : '',
-    options.openTracking ? openPixel(email.id) : '',
+    options.openTracking ? openPixel(email.id, base) : '',
   ].join('');
   return {
     message: {

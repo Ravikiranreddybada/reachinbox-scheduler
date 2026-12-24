@@ -7,8 +7,7 @@ Start here. Each folder has one job.
 | [architecture/](architecture/) | Understand guarantees, failure handling, scaling, diagrams |
 | [adr/](adr/)                   | Know why a key decision was made, and what it costs        |
 | [api/](api/)                   | Call the API: OpenAPI contract and conventions             |
-| [guides/](guides/)             | Run, develop, operate, or demo the system                  |
-| [project/](project/)           | Check the original assignment requirements                 |
+| [guides/](guides/)             | Run, develop, or operate the system                        |
 
 ## Reading order
 

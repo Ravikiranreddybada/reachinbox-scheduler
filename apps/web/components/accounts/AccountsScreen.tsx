@@ -1,10 +1,12 @@
 'use client';
 import { AtSign, CircleCheck, Ellipsis, Plus, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { FcGoogle } from 'react-icons/fc';
 import { PiMicrosoftOutlookLogoFill } from 'react-icons/pi';
 import { toast } from 'sonner';
+import { API } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/dates';
 import { download } from '@/lib/leadCsv';
@@ -14,7 +16,8 @@ import { Bar, Frame, Tile, Wire } from '../art';
 import { Page } from '../shell/Page';
 import { Empty, Intro, Load } from '../ui/feedback';
 import { Confirm, Menu, Modal } from '../ui/overlay';
-import { Badge, Button, Card, Field, IconButton, Input, SearchInput } from '../ui/primitives';
+import { Badge, Button, Card, IconButton, SearchInput } from '../ui/primitives';
+import { DomainHealthDialog, LimitForm, TrackingDomainForm } from './AccountDialogs';
 import { AccountForm, type Provider } from './AccountForm';
 import { ACCOUNT_CSV, readAccounts } from './csv';
 
@@ -160,40 +163,6 @@ function Connect({ onPick, onDone }: { onPick: (provider: Provider) => void; onD
   );
 }
 
-function LimitForm({ sender, onClose }: { sender: Sender; onClose: () => void }) {
-  const [limit, setLimit] = useState(String(sender.dailyLimit ?? ''));
-  const save = useAction(
-    () =>
-      send('PATCH', `/senders/${sender.id}`, {
-        dailyLimit: limit ? Math.min(10_000, Math.max(1, Math.round(Number(limit)))) : null,
-      }),
-    { success: 'Daily limit saved.', onSuccess: onClose },
-  );
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Daily Limit"
-      description={sender.email}
-      footer={
-        <Button busy={save.isPending} onClick={() => save.mutate()}>
-          Save
-        </Button>
-      }
-    >
-      <Field label="Emails per day" hint="Empty: no daily limit. The hourly limit still applies.">
-        <Input
-          type="number"
-          min={1}
-          max={10_000}
-          value={limit}
-          onChange={(event) => setLimit(event.target.value)}
-        />
-      </Field>
-    </Modal>
-  );
-}
-
 const healthTone = (value: number) =>
   value >= 97 ? 'text-success-600' : value >= 90 ? 'text-warning-600' : 'text-error-600';
 
@@ -201,11 +170,15 @@ function AccountRow({
   sender,
   onEdit,
   onLimit,
+  onHealth,
+  onTracking,
   onDelete,
 }: {
   sender: Sender;
   onEdit: () => void;
   onLimit: () => void;
+  onHealth: () => void;
+  onTracking: () => void;
   onDelete: () => void;
 }) {
   const toggle = useAction(
@@ -223,14 +196,21 @@ function AccountRow({
         <b className="block truncate font-semibold">{sender.email}</b>
         <span className="block truncate text-xs text-neutral-500">
           {sender.displayName || 'No sender name'}
-          {!sender.smtpConfigured && ' · shared test server'}
+          {sender.oauthProvider === 'microsoft'
+            ? ' · Microsoft sign-in'
+            : !sender.smtpConfigured && ' · shared test server'}
         </span>
       </td>
       <td className="pr-4 tabular-nums">
         {sender.sentToday}
         <span className="text-neutral-500">
-          {sender.dailyLimit ? ` / ${sender.dailyLimit}` : ''} today
+          {sender.todayLimit ? ` / ${sender.todayLimit}` : ''} today
         </span>
+        {sender.todayLimit !== sender.dailyLimit && (
+          <span className="block text-xs text-neutral-500">
+            Slow start, up to {sender.dailyLimit}
+          </span>
+        )}
       </td>
       <td className="pr-4 tabular-nums">{sender.bouncedToday}</td>
       <td className="pr-4 tabular-nums">
@@ -277,7 +257,9 @@ function AccountRow({
             }
             items={[
               { label: 'Edit connection', onSelect: onEdit },
-              { label: 'Daily limit', onSelect: onLimit },
+              { label: 'Daily limit and slow start', onSelect: onLimit },
+              { label: 'Check domain records', onSelect: onHealth },
+              { label: 'Tracking domain', onSelect: onTracking },
               { label: sender.active ? 'Pause' : 'Activate', onSelect: () => toggle.mutate() },
               { label: 'Delete', danger: true, onSelect: onDelete },
             ]}
@@ -289,17 +271,36 @@ function AccountRow({
 }
 
 export function AccountsScreen() {
-  const query = useApi<List<Sender>>('/senders');
+  const query = useApi<List<Sender> & { microsoft: boolean }>('/senders');
+  const microsoft = query.data?.microsoft ?? false;
+  const params = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const connected = params.get('connected');
+  const failed = params.get('connect_error');
+  // Microsoft sends the user back here with the result in the address.
+  useEffect(() => {
+    if (!connected && !failed) return;
+    if (connected) toast.success(`${connected} connected.`, { id: 'microsoft' });
+    else toast.error(failed, { id: 'microsoft' });
+    router.replace(path);
+  }, [connected, failed, path, router]);
   const [search, setSearch] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [form, setForm] = useState<{ provider: Provider; sender?: Sender } | null>(null);
   const [limiting, setLimiting] = useState<Sender | null>(null);
+  const [checking, setChecking] = useState<Sender | null>(null);
+  const [tracking, setTracking] = useState<Sender | null>(null);
   const [deleting, setDeleting] = useState<Sender | null>(null);
   const remove = useAction((id: string) => send('DELETE', `/senders/${id}`), {
     success: 'Account deleted.',
     onSuccess: () => setDeleting(null),
   });
   const pick = (provider: Provider) => {
+    if (provider === 'outlook' && microsoft) {
+      window.location.assign(`${API}/auth/microsoft`);
+      return;
+    }
     setConnecting(false);
     setForm({ provider });
   };
@@ -346,7 +347,7 @@ export function AccountsScreen() {
                 </Button>
               </div>
               {shown.length ? (
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-4xl text-left text-sm">
                     <thead className="border-b border-line/70 text-xs text-neutral-600">
                       <tr>
@@ -367,6 +368,8 @@ export function AccountsScreen() {
                           sender={sender}
                           onEdit={() => setForm({ provider: 'custom', sender })}
                           onLimit={() => setLimiting(sender)}
+                          onHealth={() => setChecking(sender)}
+                          onTracking={() => setTracking(sender)}
                           onDelete={() => setDeleting(sender)}
                         />
                       ))}
@@ -394,6 +397,8 @@ export function AccountsScreen() {
       </Modal>
       {form && <AccountForm {...form} onClose={() => setForm(null)} />}
       {limiting && <LimitForm sender={limiting} onClose={() => setLimiting(null)} />}
+      {checking && <DomainHealthDialog sender={checking} onClose={() => setChecking(null)} />}
+      {tracking && <TrackingDomainForm sender={tracking} onClose={() => setTracking(null)} />}
       <Confirm
         open={deleting !== null}
         onClose={() => setDeleting(null)}

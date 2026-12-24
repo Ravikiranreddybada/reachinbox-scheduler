@@ -251,44 +251,14 @@
         <h1>ReachInbox Scheduler, explained</h1>
         <p class="lead">
           Plain-English tour of the whole repo: what it solves, how it works, why each choice was
-          made, what breaks at 1,000,000 users, and what to say in the demo.
+          made, and what breaks at 1,000,000 users.
         </p>
       </header>
       <nav>
-        <a href="#verdict">0 Verdict</a><a href="#what">1 What it is</a
-        ><a href="#diagram">2 Diagram</a><a href="#flow">3 Life of an email</a
-        ><a href="#decisions">4 Why these choices</a><a href="#fail">5 Crash safety</a
-        ><a href="#scale">6 1M users</a><a href="#flaws">7 Flaws</a><a href="#demo">8 Demo script</a
-        ><a href="#qa">9 Likely questions</a>
+        <a href="#what">1 What it is</a><a href="#diagram">2 Diagram</a
+        ><a href="#flow">3 Life of an email</a><a href="#decisions">4 Why these choices</a
+        ><a href="#fail">5 Crash safety</a><a href="#scale">6 1M users</a><a href="#flaws">7 Flaws</a>
       </nav>
-
-      <h2 id="verdict">0. Is the repo built? Short answer</h2>
-      <div class="card verdict">
-        <p>
-          <b>Yes. Every requirement in the brief is built</b> (API, Postgres, BullMQ delayed jobs,
-          no cron, Ethereal SMTP, multiple senders, rate limit, concurrency, Elasticsearch search,
-          Bull Board, Google login, Slack OAuth + live alert, Next.js dashboard, README). The status
-          table in <code>docs/project/assignment-brief.md</code> says each item was verified on 10
-          Nov 2026, including a real kill -9 restart test.
-        </p>
-        <p>
-          <b>Not done, and only you can do them:</b> record the demo video (max 5 min), add
-          <b>Mitrajit</b> and <b>Yadav036</b> as repo collaborators, submit the ClickUp form.
-        </p>
-        <p class="mute">
-          Last verified 10 Nov 2026: 100 tests pass (46 unit, 54 integration on real Redis and
-          Postgres), plus a live kill -9 restart test. All 11 flaws from the audit are fixed
-          (section 7). Quotas are sliding-window with refunds, Redis-loss rebuild and a global cap.
-          A crash mid-send fails the email instead of resending it.
-        </p>
-      </div>
-      <div class="card warnbox">
-        <p>
-          <b>Honest framing for the interviewer:</b> this is a very strong
-          <i>single-region, laptop-to-small-fleet</i> design. It is <b>not</b> a 1M-user design as
-          written. Section 6 shows what changes. Say this first. It shows maturity.
-        </p>
-      </div>
 
       <h2 id="what">1. What problem does it solve?</h2>
       <div class="card">
@@ -632,7 +602,7 @@
         </p>
         <p class="mute">
           This is <code>setInterval</code>, not cron. Scheduling itself is BullMQ delayed jobs. The
-          reconciler is only a safety net. Say that clearly in the demo.
+          reconciler is only a safety net.
         </p>
       </div>
 
@@ -688,7 +658,7 @@
           </tr>
           <tr>
             <td>Over-limit &rarr; next hour, not fail</td>
-            <td>Brief says never drop or fail. Jitter (up to 60 s) avoids a thundering herd.</td>
+            <td>An email over the limit must wait, not drop or fail. Jitter (up to 60 s) avoids a thundering herd.</td>
             <td>Order within the hour is approximate.</td>
           </tr>
           <tr>
@@ -808,7 +778,7 @@
           have their own SMTP login (section 7), but sharding is still future work.
         </p>
       </div>
-      <h3>Assumptions (say them out loud)</h3>
+      <h3>Assumptions</h3>
       <div class="card">
         <p>
           1M registered users. 10% active a day. Each active user schedules 500 emails/day &rArr;
@@ -884,7 +854,8 @@
             <td>SMTP identity and reputation</td>
             <td>
               Senders can now have their own login, and unsubscribe, complaint and bounce handling
-              exist. No DKIM/SPF or warm-up; Ethereal sends no async bounces.
+              exist. The app checks SPF, DKIM and DMARC, and an account can start
+              slowly; there is no warm-up network.
             </td>
             <td>
               SES/SendGrid. Provider bounce + complaint webhooks into
@@ -998,9 +969,8 @@
 
       <h2 id="flaws">7. Flaws and gaps (all 11 fixed)</h2>
       <p class="mute">
-        Each flaw from the earlier audit now has a fix in the repo, a test, and a trade-off. Per
-        your project rules, this is assignment-scope work, not production hardening. Fixed means the
-        code changed and is covered by the unit or integration suite.
+        Each flaw from the earlier audit now has a fix in the repo, a test, and a trade-off. Fixed
+        means the code changed and is covered by the unit or integration suite.
       </p>
       <div class="tbl">
         <table>
@@ -1099,7 +1069,7 @@
             <td>
               docker-compose turns Elasticsearch security on (user <code>elastic</code>); the API
               signs in with <code>ELASTICSEARCH_USERNAME/PASSWORD</code>. Verified: no-auth request
-              gets 401. Still a single node, which is fine for the demo.
+              gets 401. Still a single node, which is fine for one machine.
             </td>
           </tr>
           <tr>
@@ -1125,113 +1095,6 @@
             </td>
           </tr>
         </table>
-      </div>
-
-      <h2 id="demo">8. Demo script (5 minutes max)</h2>
-      <div class="card">
-        <ol class="steps">
-          <li>
-            <b>0:00</b> One sentence: "Scheduler that never loses or duplicates an email, and
-            respects rate limits across workers." Show the diagram.
-          </li>
-          <li><b>0:30</b> Google login. Point at name, email, avatar in header.</li>
-          <li>
-            <b>1:00</b> Compose: upload CSV, show detected count, set start time, delay, hourly
-            limit. Schedule.
-          </li>
-          <li>
-            <b>1:45</b> Scheduled tab fills; Sent tab fills live (SSE). Open an email, show the
-            Ethereal preview URL.
-          </li>
-          <li>
-            <b>2:15</b> Search a typo (e.g. "restrt") and find the email. Say "Elasticsearch,
-            fuzzy".
-          </li>
-          <li>
-            <b>2:45</b> Open <code>/admin/queues</code> (Bull Board): delayed jobs are future
-            emails. Say "delayed jobs, no cron".
-          </li>
-          <li>
-            <b>3:15</b> <b>Restart test:</b> schedule 3 emails 1 min out. Kill API + worker. Start
-            again. They still send on time, attempts = 1.
-          </li>
-          <li>
-            <b>4:00</b> Set a low hourly cap, schedule more than the cap. Slack message arrives. Say
-            "the rest move to the next hour, none dropped".
-          </li>
-          <li>
-            <b>4:40</b> Close: "Postgres is truth, Redis runs the clock, a reconciler heals gaps.
-            Known limit: millions of users needs just-in-time dispatch and sharding."
-          </li>
-        </ol>
-      </div>
-
-      <h2 id="qa">9. Likely interview questions, short answers</h2>
-      <div class="grid">
-        <div class="card">
-          <b>Why not cron?</b>
-          <p>
-            Brief forbids it. BullMQ stores the run time in Redis; workers wake when due. The
-            reconciler uses <code>setInterval</code> only to repair gaps.
-          </p>
-        </div>
-        <div class="card">
-          <b>How do you avoid duplicates?</b>
-          <p>
-            Four layers: idempotency key at API, job ID = email ID, CAS claim in Postgres, Redis
-            receipt after SMTP. SMTP cannot be exactly-once; say so.
-          </p>
-        </div>
-        <div class="card">
-          <b>What if Redis dies?</b>
-          <p>
-            Schedules are in Postgres. Reconciler recreates jobs. Hourly quota sets are rebuilt from
-            Postgres sent rows.
-          </p>
-        </div>
-        <div class="card">
-          <b>Why Lua?</b>
-          <p>
-            Read-check-increment must be atomic across many workers. A Lua script runs as one step
-            in Redis.
-          </p>
-        </div>
-        <div class="card">
-          <b>Why reserve slots, not retry?</b>
-          <p>
-            5,000 due emails: retry = every job wakes every 2 s. Reserve = each job gets its time
-            once and sleeps.
-          </p>
-        </div>
-        <div class="card">
-          <b>What if the limit is hit?</b>
-          <p>
-            Job moves to next hour (+ up to 60 s jitter). Never fails, never dropped. Slack alert
-            once per hour per scope.
-          </p>
-        </div>
-        <div class="card">
-          <b>1000 emails at once?</b>
-          <p>
-            All become jobs. Reservation spreads them 2 s apart per sender, capped 200/hour; the
-            rest roll to later hours. 8 workers run in parallel safely.
-          </p>
-        </div>
-        <div class="card">
-          <b>Slack not connected?</b>
-          <p>
-            Lookup finds no connection and returns. No crash. Connect later and it works with no
-            redeploy.
-          </p>
-        </div>
-        <div class="card">
-          <b>Does it scale to 1M?</b>
-          <p>
-            Not as is. Keep the schedule only in Postgres with a dispatcher, shard Redis and
-            Postgres, use object storage, real SMTP per sender, outbox + Kafka for search. Core
-            ideas stay.
-          </p>
-        </div>
       </div>
     </div>
   </body>

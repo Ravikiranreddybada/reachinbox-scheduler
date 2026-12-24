@@ -207,7 +207,7 @@ function NewTest({ onClose }: { onClose: () => void }) {
 function Rows({ tests, onDelete }: { tests: Test[]; onDelete: (test: Test) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-2xl text-left text-sm">
         <thead className="border-b border-line/70 text-xs text-neutral-600">
           <tr>

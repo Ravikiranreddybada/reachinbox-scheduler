@@ -47,6 +47,14 @@ services:
         sync: false
       - key: SLACK_REDIRECT_URI
         sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_REDIRECT_URI
+        sync: false
+      - key: SYSTEM_MAIL_FROM
+        sync: false
       - key: ETHEREAL_USER
         sync: false
       - key: ETHEREAL_PASSWORD

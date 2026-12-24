@@ -19,6 +19,8 @@ const FOLDERS = {
   unread: { ...OPEN, unread: true },
   awaiting: { ...OPEN, lastDirection: 'OUTBOUND' },
   done: { done: true },
+  /** Conversations that got an answer from the Onebox. */
+  sent: { emails: { some: { status: 'SENT' } } },
   drafts: { draft: { not: null } },
   automated: { automatic: true, archived: false },
   archive: { archived: true },

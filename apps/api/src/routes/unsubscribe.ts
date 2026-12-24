@@ -3,6 +3,8 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { escapeHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { verifyUnsubscribeToken } from '../lib/unsubscribe.js';
+import { readOptions } from '../domain/campaignConfig.js';
+import { stopLeads } from '../services/sequence.js';
 import { suppressRecipient } from '../services/suppressions.js';
 
 /**
@@ -25,9 +27,20 @@ async function load(token: string) {
   if (!emailId) return null;
   return prisma.email.findUnique({
     where: { id: emailId },
-    select: { userId: true, recipient: true },
+    select: {
+      userId: true,
+      recipient: true,
+      campaignLeadId: true,
+      campaign: { select: { kind: true, options: true } },
+    },
   });
 }
+
+/** The person may also stop only this campaign, if the sender allows that choice. */
+const canStopOne = (email: NonNullable<Awaited<ReturnType<typeof load>>>) =>
+  email.campaign.kind === 'SEQUENCE' &&
+  email.campaignLeadId !== null &&
+  readOptions(email.campaign.options).unsubscribeScope === 'campaign';
 
 router.get(
   '/:token',
@@ -42,7 +55,11 @@ router.get(
       page(
         'Unsubscribe',
         `<p>Stop emails to <b>${escapeHtml(email.recipient)}</b>?</p>
-<form method="post"><button type="submit">Unsubscribe</button></form>`,
+<form method="post">${
+          canStopOne(email)
+            ? '<p><button type="submit" name="scope" value="campaign">Stop this topic only</button></p>'
+            : ''
+        }<button type="submit">Stop all emails</button></form>`,
       ),
     );
   }),
@@ -58,6 +75,23 @@ router.post(
         .status(404)
         .type('html')
         .send(page('Link not valid', '<p>This link is invalid or expired.</p>'));
+    // Mail apps post without a scope, and that always means "all emails".
+    const { scope } = (req.body ?? {}) as { scope?: unknown };
+    if (scope === 'campaign' && canStopOne(email)) {
+      await stopLeads(
+        { id: email.campaignLeadId! },
+        'UNSUBSCRIBED',
+        'The lead left this campaign.',
+      );
+      return res
+        .type('html')
+        .send(
+          page(
+            'You are unsubscribed',
+            `<p>${escapeHtml(email.recipient)} will not get more emails about this topic.</p>`,
+          ),
+        );
+    }
     await suppressRecipient(email.userId, email.recipient, 'UNSUBSCRIBE', 'Unsubscribe link');
     res
       .type('html')

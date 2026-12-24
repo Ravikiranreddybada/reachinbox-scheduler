@@ -7,6 +7,7 @@ import { prisma } from '../lib/infra.js';
 import { withLeaderLock } from '../lib/leaderLock.js';
 import { logger } from '../lib/logger.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
+import { microsoftToken } from './microsoft.js';
 import { fireReminders, ingestMessage, newMessageId, type ReceivedMessage } from './inbox.js';
 
 const FIRST_SYNC_DAYS = 7;
@@ -18,10 +19,11 @@ export interface ImapLogin {
   host: string;
   port: number;
   user: string;
-  pass: string;
+  pass?: string;
+  accessToken?: string;
 }
 
-async function openClient({ host, port, user, pass }: ImapLogin): Promise<ImapFlow> {
+async function openClient({ host, port, user, pass, accessToken }: ImapLogin): Promise<ImapFlow> {
   const client = new ImapFlow({
     host: await resolvePublicHost(host),
     servername: host,
@@ -29,7 +31,7 @@ async function openClient({ host, port, user, pass }: ImapLogin): Promise<ImapFl
     secure: port === 993,
     // Without implicit TLS the server must offer STARTTLS: never send a password in clear text.
     ...(port === 993 ? {} : { doSTARTTLS: true }),
-    auth: { user, pass },
+    auth: accessToken ? { user, accessToken } : { user, pass },
     logger: false,
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
@@ -46,11 +48,13 @@ export async function verifyImapLogin(login: ImapLogin): Promise<void> {
   await client.logout();
 }
 
-const loginOf = (sender: Sender): ImapLogin => ({
+const loginOf = async (sender: Sender): Promise<ImapLogin> => ({
   host: sender.imapHost!,
   port: sender.imapPort ?? 993,
   user: sender.imapUser ?? sender.email,
-  pass: decryptSecret(sender.imapPassword!),
+  ...(sender.oauthProvider === 'microsoft'
+    ? { accessToken: await microsoftToken(sender.id) }
+    : { pass: decryptSecret(sender.imapPassword!) }),
 });
 
 const addressText = (value?: AddressObject | AddressObject[]) =>
@@ -118,7 +122,7 @@ async function importOne(sender: Sender, uid: number, source: Buffer): Promise<b
 
 /** Imports new INBOX messages of one account. The UID cursor makes a restart continue. */
 export async function syncAccount(sender: Sender): Promise<number> {
-  const client = await openClient(loginOf(sender));
+  const client = await openClient(await loginOf(sender));
   let imported = 0;
   try {
     const lock = await client.getMailboxLock('INBOX', { readOnly: true });
@@ -217,7 +221,11 @@ export async function syncOne(sender: Sender): Promise<number> {
 
 async function syncAll(): Promise<void> {
   const accounts = await prisma.sender.findMany({
-    where: { active: true, imapHost: { not: null }, imapPassword: { not: null } },
+    where: {
+      active: true,
+      imapHost: { not: null },
+      OR: [{ imapPassword: { not: null } }, { oauthRefreshToken: { not: null } }],
+    },
     orderBy: { imapSyncedAt: { sort: 'asc', nulls: 'first' } },
   });
   const queue = [...accounts];

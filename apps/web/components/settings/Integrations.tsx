@@ -8,6 +8,7 @@ import { API, request } from '@/lib/api';
 import { useAction, useApi } from '@/lib/query';
 import { useApp } from '../AppProvider';
 import { Badge, Button, buttonClass, Card, PillTabs } from '../ui/primitives';
+import { ApiKeys } from './ApiKeys';
 import { Webhooks } from './Webhooks';
 
 function App({
@@ -68,7 +69,7 @@ function SlackApp() {
 }
 
 export function Integrations() {
-  const [tab, setTab] = useState<'apps' | 'webhooks'>('apps');
+  const [tab, setTab] = useState<'apps' | 'webhooks' | 'keys'>('apps');
   const ai = useApi<{ enabled: boolean }>('/ai').data?.enabled;
   const params = useSearchParams();
   const router = useRouter();
@@ -85,17 +86,20 @@ export function Integrations() {
   return (
     <>
       <PillTabs
-        label="Apps or webhooks"
+        label="Apps, webhooks or API keys"
         className="mb-5 w-fit"
         value={tab}
         onChange={setTab}
         items={[
           { value: 'apps', label: 'Apps' },
           { value: 'webhooks', label: 'Webhooks' },
+          { value: 'keys', label: 'API Keys' },
         ]}
       />
       {tab === 'webhooks' ? (
         <Webhooks />
+      ) : tab === 'keys' ? (
+        <ApiKeys />
       ) : (
         <>
           <h2 className="text-base font-semibold">Integrate With Popular Apps</h2>

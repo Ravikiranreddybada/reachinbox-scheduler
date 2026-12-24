@@ -15,6 +15,8 @@ let other: string;
 let tenant: Awaited<ReturnType<typeof createTenant>>;
 
 beforeAll(async () => {
+  // Login attempts of an earlier test file count for the same address.
+  await redis.flushdb();
   server = createApp().listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   tenant = await createTenant('mail');

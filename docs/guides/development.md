@@ -6,7 +6,7 @@ Needs Node.js 20+, pnpm, Docker.
 
 ```bash
 cp .env.example .env
-docker compose up -d        # PostgreSQL, Redis, Elasticsearch
+docker compose up -d        # PostgreSQL, Redis, Elasticsearch (ports: POSTGRES_PORT, REDIS_PORT in .env)
 pnpm install
 pnpm db:generate && pnpm db:migrate
 pnpm dev                    # API :4000, web :3000

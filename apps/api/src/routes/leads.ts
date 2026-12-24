@@ -4,6 +4,7 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
 import { prisma } from '../lib/infra.js';
+import { checkLeads } from '../services/mailDomains.js';
 import {
   addToList,
   importLeads,
@@ -68,6 +69,15 @@ router.post(
     const result = await importLeads(req.userId!, body.rows);
     if (body.listId) await addToList(req.userId!, body.listId, result.leadIds);
     res.status(201).json(result);
+  }),
+);
+
+/** Checks the mail domain of each address. No message is sent to the person. */
+router.post(
+  '/check',
+  asyncHandler(async (req, res) => {
+    const { ids } = idList.parse(req.body);
+    res.json(await checkLeads(req.userId!, ids));
   }),
 );
 

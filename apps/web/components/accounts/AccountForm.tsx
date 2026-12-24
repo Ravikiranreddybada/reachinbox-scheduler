@@ -23,6 +23,7 @@ const TIPS: Record<Provider, string[]> = {
   outlook: [
     'Many Microsoft accounts do not allow password login for mail apps.',
     'Use an app password if your organization allows it.',
+    'Without one, the server needs a Microsoft app registration to offer Microsoft sign-in.',
   ],
   custom: [
     'Turn on SMTP and IMAP in your mail provider settings.',

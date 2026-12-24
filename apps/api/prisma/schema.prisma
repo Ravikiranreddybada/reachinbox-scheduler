@@ -16,39 +16,41 @@ enum EmailStatus {
 }
 
 model User {
-  id              String            @id @default(cuid())
-  googleId        String?           @unique
-  passwordHash    String?
-  email           String            @unique
-  name            String
-  avatarUrl       String?
-  createdAt       DateTime          @default(now())
-  senders         Sender[]
-  emails          Email[]
-  campaigns       Campaign[]
-  attachments     Attachment[]
-  suppressions    Suppression[]
-  slackConnection SlackConnection?
+  id                String             @id @default(cuid())
+  googleId          String?            @unique
+  passwordHash      String?
+  email             String             @unique
+  name              String
+  avatarUrl         String?
+  createdAt         DateTime           @default(now())
+  senders           Sender[]
+  emails            Email[]
+  campaigns         Campaign[]
+  attachments       Attachment[]
+  suppressions      Suppression[]
+  slackConnection   SlackConnection?
   /// Free-form preferences (theme, auto-tag, CC/BCC). Validated in routes/account.ts.
-  settings        Json              @default("{}")
+  settings          Json               @default("{}")
   /// A workspace is a tenant row of its own, so every query that filters by userId isolates it.
   /// Null for a real person. Set to the owner for an extra workspace.
-  ownerId         String?
-  owner           User?             @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  workspaces      User[]            @relation("WorkspaceOwner")
-  memberships     WorkspaceMember[] @relation("Member")
-  members         WorkspaceMember[] @relation("Workspace")
-  leads           Lead[]
-  leadLists       LeadList[]
-  threads         Thread[]
-  templates       Template[]
-  signatures      Signature[]
-  webhooks        Webhook[]
-  notifications   Notification[]
-  savedSearches   SavedSearch[]
-  websites        Website[]
-  placementTests  PlacementTest[]
-  blockedDomains  BlockedDomain[]
+  ownerId           String?
+  owner             User?              @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  workspaces        User[]             @relation("WorkspaceOwner")
+  memberships       WorkspaceMember[]  @relation("Member")
+  members           WorkspaceMember[]  @relation("Workspace")
+  leads             Lead[]
+  leadLists         LeadList[]
+  threads           Thread[]
+  templates         Template[]
+  signatures        Signature[]
+  webhooks          Webhook[]
+  notifications     Notification[]
+  savedSearches     SavedSearch[]
+  websites          Website[]
+  placementTests    PlacementTest[]
+  blockedDomains    BlockedDomain[]
+  scheduleTemplates ScheduleTemplate[]
+  apiKeys           ApiKey[]
 
   @@index([ownerId])
 }
@@ -79,13 +81,15 @@ enum CampaignStatus {
   COMPLETED
 }
 
-/// QUICK: one-shot compose. SEQUENCE: multi-step campaign. REPLY and PLACEMENT are
-/// hidden system campaigns, so every message still goes through the one delivery path.
+/// QUICK: one-shot compose. SEQUENCE: multi-step campaign. REPLY, PLACEMENT and SYSTEM
+/// (account mail, such as a password reset) are hidden campaigns, so every message still
+/// goes through the one delivery path.
 enum CampaignKind {
   QUICK
   SEQUENCE
   REPLY
   PLACEMENT
+  SYSTEM
 }
 
 enum CampaignLeadStatus {
@@ -96,6 +100,22 @@ enum CampaignLeadStatus {
   BOUNCED
   UNSUBSCRIBED
   STOPPED
+}
+
+/// Sends a follow-up only when the lead did, or did not do, this in the campaign.
+enum StepCondition {
+  ALWAYS
+  OPENED
+  NOT_OPENED
+  CLICKED
+  NOT_CLICKED
+}
+
+/// Result of the address check. OK means that the domain accepts mail, not that the mailbox exists.
+enum EmailCheck {
+  OK
+  RISKY
+  INVALID
 }
 
 enum MessageDirection {
@@ -185,43 +205,50 @@ model SequenceStep {
   position   Int
   /// Days to wait after the previous step was sent. Ignored for the first step.
   waitDays   Int           @default(2)
+  condition  StepCondition @default(ALWAYS)
   variants   StepVariant[]
 
   @@unique([campaignId, position])
 }
 
 model StepVariant {
-  id       String       @id @default(cuid())
-  stepId   String
-  step     SequenceStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
-  position Int
+  id            String       @id @default(cuid())
+  stepId        String
+  step          SequenceStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  position      Int
   /// Empty on a follow-up means "reply in the same thread".
-  subject  String       @default("")
-  body     String       @default("") @db.Text
-  enabled  Boolean      @default(true)
+  subject       String       @default("")
+  body          String       @default("") @db.Text
+  enabled       Boolean      @default(true)
+  /// Files sent with this variant. The rows belong to the campaign.
+  attachmentIds String[]     @default([])
 
   @@unique([stepId, position])
 }
 
 model Lead {
-  id        String           @id @default(cuid())
-  userId    String
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email     String
-  firstName String           @default("")
-  lastName  String           @default("")
-  company   String           @default("")
-  title     String           @default("")
-  location  String           @default("")
-  phone     String           @default("")
-  website   String           @default("")
-  linkedin  String           @default("")
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email          String
+  firstName      String           @default("")
+  lastName       String           @default("")
+  company        String           @default("")
+  title          String           @default("")
+  location       String           @default("")
+  phone          String           @default("")
+  website        String           @default("")
+  linkedin       String           @default("")
   /// Extra CSV columns, usable as {{variables}}.
-  custom    Json             @default("{}")
-  createdAt DateTime         @default(now())
-  lists     LeadListMember[]
-  campaigns CampaignLead[]
-  visits    Visit[]
+  custom         Json             @default("{}")
+  /// Null until the address is checked.
+  emailCheck     EmailCheck?
+  emailCheckNote String           @default("")
+  emailCheckedAt DateTime?
+  createdAt      DateTime         @default(now())
+  lists          LeadListMember[]
+  campaigns      CampaignLead[]
+  visits         Visit[]
 
   @@unique([userId, email])
   @@index([userId, createdAt])
@@ -354,6 +381,45 @@ model Template {
   updatedAt DateTime @updatedAt
 
   @@index([userId, createdAt])
+}
+
+/// A saved campaign schedule, without its start and end dates.
+model ScheduleTemplate {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  schedule  Json
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// A key for the public API. Only its SHA-256 hash is stored.
+model ApiKey {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The key stops working when this person loses access to the workspace.
+  createdById String
+  name        String
+  /// The first characters, so the user can recognise the key.
+  prefix      String
+  hash        String    @unique
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// DNS facts of a mail domain, shared by all users. Refreshed after 30 days.
+model MailDomain {
+  domain    String   @id
+  /// google, microsoft, other, or none when the domain cannot receive mail.
+  provider  String
+  /// False when there is no MX record and only an address record.
+  hasMx     Boolean
+  checkedAt DateTime
 }
 
 model Signature {
@@ -491,37 +557,47 @@ model PlacementResult {
 }
 
 model Sender {
-  id              String            @id @default(cuid())
-  userId          String
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email           String
-  displayName     String?
+  id                String            @id @default(cuid())
+  userId            String
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email             String
+  displayName       String?
   /// Optional own SMTP login. Without it the sender uses the shared default account.
-  smtpUser        String?
+  smtpUser          String?
   /// AES-256-GCM ciphertext (enc:v1:...). See src/lib/crypto.ts.
-  smtpPassword    String?
-  createdAt       DateTime          @default(now())
+  smtpPassword      String?
+  createdAt         DateTime          @default(now())
   /// Own SMTP server. Null uses the default host from the environment.
-  smtpHost        String?
-  smtpPort        Int?
-  imapHost        String?
-  imapPort        Int?
-  imapUser        String?
+  smtpHost          String?
+  smtpPort          Int?
+  imapHost          String?
+  imapPort          Int?
+  imapUser          String?
   /// AES-256-GCM ciphertext (enc:v1:...).
-  imapPassword    String?
+  imapPassword      String?
   /// Highest imported UID, valid only for this UIDVALIDITY.
-  imapLastUid     Int               @default(0)
-  imapUidValidity String?
-  imapSyncedAt    DateTime?
-  imapError       String?
+  imapLastUid       Int               @default(0)
+  imapUidValidity   String?
+  imapSyncedAt      DateTime?
+  imapError         String?
   /// Emails per day for this account, all campaigns together. Null means no daily cap.
-  dailyLimit      Int?
-  active          Boolean           @default(true)
-  emails          Email[]
-  campaigns       CampaignSender[]
-  campaignLeads   CampaignLead[]
-  threads         Thread[]
-  placements      PlacementResult[]
+  dailyLimit        Int?
+  active            Boolean           @default(true)
+  /// "microsoft" when the account signed in with OAuth instead of a password.
+  oauthProvider     String?
+  /// AES-256-GCM ciphertext (enc:v1:...).
+  oauthRefreshToken String?
+  /// Own host for open and click links. Saved only after it was reached.
+  trackingDomain    String?
+  /// Slow start: the daily limit begins at rampStart and grows by rampStep per day.
+  rampStartedAt     DateTime?
+  rampStart         Int?
+  rampStep          Int?
+  emails            Email[]
+  campaigns         CampaignSender[]
+  campaignLeads     CampaignLead[]
+  threads           Thread[]
+  placements        PlacementResult[]
 
   @@unique([userId, email])
   @@index([userId])

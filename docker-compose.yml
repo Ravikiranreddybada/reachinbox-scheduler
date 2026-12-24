@@ -1,4 +1,5 @@
 # Infrastructure only:        docker compose up -d
+# Port already in use:        set POSTGRES_PORT / REDIS_PORT in .env
 # Full stack, 3 workers:      docker compose --profile app up -d --build --scale worker=3
 x-app-env: &app-env
   DATABASE_URL: postgresql://reachinbox:reachinbox@postgres:5432/reachinbox?schema=public
@@ -12,7 +13,7 @@ services:
     image: postgres:16-alpine
     environment:
       { POSTGRES_USER: reachinbox, POSTGRES_PASSWORD: reachinbox, POSTGRES_DB: reachinbox }
-    ports: ['5432:5432']
+    ports: ['127.0.0.1:${POSTGRES_PORT:-5432}:5432']
     volumes: ['postgres_data:/var/lib/postgresql/data']
     healthcheck:
       { test: ['CMD-SHELL', 'pg_isready -U reachinbox'], interval: 5s, timeout: 3s, retries: 10 }
@@ -31,7 +32,7 @@ services:
         '--maxmemory-policy',
         'noeviction',
       ]
-    ports: ['6379:6379']
+    ports: ['127.0.0.1:${REDIS_PORT:-6379}:6379']
     volumes: ['redis_data:/data']
     healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 5s, timeout: 3s, retries: 10 }
   elasticsearch:

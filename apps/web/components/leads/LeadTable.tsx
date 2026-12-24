@@ -10,6 +10,11 @@ import { LeadForm } from './LeadForm';
 import { ListName } from './ListName';
 
 const HEADERS = ['Name', 'Job Title', 'Company', 'Location', 'Lists', 'Campaigns'];
+const CHECKS = {
+  OK: { label: 'Domain OK', tone: 'success' },
+  RISKY: { label: 'Risky', tone: 'warning' },
+  INVALID: { label: 'Invalid', tone: 'error' },
+} as const;
 const fullName = (lead: Lead) => `${lead.firstName} ${lead.lastName}`.trim();
 /** LinkedIn values come from imported files, so only real web addresses become links. */
 const webUrl = (value: string) => (/^https?:\/\//i.test(value) ? value : null);
@@ -49,7 +54,14 @@ function LeadRow({
             </a>
           )}
         </span>
-        <span className="block truncate text-xs text-neutral-500">{lead.email}</span>
+        <span className="flex items-center gap-1.5 text-xs text-neutral-500">
+          <span className="truncate">{lead.email}</span>
+          {lead.emailCheck && (
+            <span title={lead.emailCheckNote}>
+              <Badge tone={CHECKS[lead.emailCheck].tone}>{CHECKS[lead.emailCheck].label}</Badge>
+            </span>
+          )}
+        </span>
       </td>
       <td className="max-w-44 truncate pr-4">{lead.title || '—'}</td>
       <td className="max-w-44 truncate pr-4">{lead.company || '—'}</td>
@@ -110,6 +122,17 @@ export function LeadTable({
       send<{ added: number }>('POST', `/campaigns/${id}/leads`, { leadIds: selected }),
     { success: ({ added }) => `${added} leads added to the campaign.`, onSuccess: clear },
   );
+  const check = useAction(
+    () =>
+      send<Record<'ok' | 'risky' | 'invalid' | 'unknown', number>>('POST', '/leads/check', {
+        ids: selected,
+      }),
+    {
+      success: ({ ok, risky, invalid, unknown }) =>
+        `${ok} OK, ${risky} risky, ${invalid} invalid${unknown ? `, ${unknown} without an answer` : ''}.`,
+      onSuccess: clear,
+    },
+  );
   const removeFromList = useAction(
     () =>
       send<{ removed: number }>('POST', `/lead-lists/${listId}/leads/remove`, { ids: selected }),
@@ -158,6 +181,15 @@ export function LeadTable({
               onSelect: () => addToCampaign.mutate(item.id),
             }))}
           />
+          <Button
+            size="sm"
+            variant="soft"
+            busy={check.isPending}
+            title="Checks the mail domain. It does not prove that the mailbox exists."
+            onClick={() => check.mutate()}
+          >
+            Check Emails
+          </Button>
           {listId && (
             <Button
               size="sm"
@@ -173,7 +205,7 @@ export function LeadTable({
           </Button>
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-3xl text-left text-sm">
           <thead className="border-b border-line/70 text-xs text-neutral-600">
             <tr>

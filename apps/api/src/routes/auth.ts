@@ -19,6 +19,8 @@ import { prisma } from '../lib/infra.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import { z } from 'zod';
 import { logger } from '../lib/logger.js';
+import { inBackground } from '../services/activity.js';
+import { requestReset, resetPassword, systemMailEnabled } from '../services/passwordReset.js';
 
 const router = Router();
 const key = new TextEncoder().encode(env.SESSION_SECRET);
@@ -190,6 +192,46 @@ router.post(
       .cookie('session', await issueSession(user.id), sessionCookieOptions)
       .status(201)
       .json({ ok: true });
+  }),
+);
+
+const resetLimit = redisRateLimit({
+  bucket: 'password-reset',
+  limit: 3,
+  windowMs: 60 * 60_000,
+  subject: (req) =>
+    String((req.body as { email?: unknown })?.email ?? '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 254),
+});
+
+/** The answer is the same for an unknown address, so it does not show who has an account. */
+router.post(
+  '/forgot',
+  attemptLimit,
+  resetLimit,
+  asyncHandler(async (req, res) => {
+    const { email } = readForm(credentials.pick({ email: true }), req.body);
+    if (!systemMailEnabled) {
+      throw new HttpError(503, 'This server cannot send account email yet.', 'MAIL_NOT_CONFIGURED');
+    }
+    inBackground(requestReset(email), 'auth.reset_request');
+    res.status(202).json({ ok: true });
+  }),
+);
+
+router.post(
+  '/reset',
+  attemptLimit,
+  asyncHandler(async (req, res) => {
+    const form = credentials
+      .pick({ password: true })
+      .extend({ token: z.string().min(20).max(2000) });
+    const { token, password } = readForm(form, req.body);
+    await resetPassword(token, password);
+    logger.info({ event: 'auth.password_reset' });
+    res.json({ ok: true });
   }),
 );
 

@@ -20,7 +20,7 @@ import {
   reserveSendSlot,
   withJitter,
 } from '../services/deliveryGate.js';
-import { attachmentsForCampaign } from '../services/attachmentCache.js';
+import { attachmentsForEmail } from '../services/attachmentCache.js';
 import { notifyQuotaReached } from '../services/notifications.js';
 import { syncEmailsById } from '../services/search.js';
 import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/suppressions.js';
@@ -28,11 +28,13 @@ import { emitWebhook, inBackground } from '../services/activity.js';
 import { checkCampaignPolicy, deliveryInclude } from '../services/campaignGate.js';
 import { releaseDaily } from '../services/dailyQuota.js';
 import { buildContent } from '../services/emailContent.js';
+import { fillSystemBody } from '../services/passwordReset.js';
 import {
   advanceSequence,
   applyBounceProtection,
   completeIfDone,
   publishNextStep,
+  skipStep,
   stopLeads,
 } from '../services/sequence.js';
 import { transportFor, verifyDefaultTransport } from '../services/transports.js';
@@ -201,12 +203,17 @@ export async function processDelivery(
       });
       return delayUntil(job, token, withJitter(policy.at.getTime(), 30_000));
     }
-    await prisma.email.updateMany({
-      where: { id: email.id, status: 'SCHEDULED' },
-      data: { status: 'CANCELLED', errorMessage: policy.reason },
-    });
+    if (policy.kind === 'advance') {
+      await skipStep(email, policy.reason);
+      await publishNextStep(email);
+    } else {
+      await prisma.email.updateMany({
+        where: { id: email.id, status: 'SCHEDULED' },
+        data: { status: 'CANCELLED', errorMessage: policy.reason },
+      });
+    }
     await releaseDaily([email.id]);
-    if (policy.leadStatus && email.campaignLeadId) {
+    if (policy.kind === 'skip' && policy.leadStatus && email.campaignLeadId) {
       await stopLeads({ id: email.campaignLeadId }, policy.leadStatus, policy.reason);
     }
     await completeIfDone(email.campaignId);
@@ -291,8 +298,11 @@ export async function processDelivery(
   // 4. Side effect.
   let info: { messageId: string };
   try {
-    const attachments = await attachmentsForCampaign(email.campaignId);
-    const content = buildContent(email, body);
+    const attachments = await attachmentsForEmail(email);
+    const content = buildContent(
+      email,
+      email.campaign.kind === 'SYSTEM' ? await fillSystemBody(email, body) : body,
+    );
     const transport = await transportFor(email.sender);
     info = await transport.sendMail({
       from: {

@@ -167,13 +167,18 @@ export function OneboxScreen() {
           />
         ) : filtered ? (
           <Empty title="No conversation matches" text="Remove a filter to see more." />
+        ) : folder === 'sent' ? (
+          <Empty
+            title="Nothing sent yet"
+            text="Answers that you send from the Onebox show up here."
+          />
         ) : (
           <Empty
-            title="You're all caught up"
-            text="When someone replies to your campaigns, those conversations will show up here."
+            title="No conversations here"
+            text="Replies to your campaigns arrive in this list."
           >
             <Link href="/campaigns" className={buttonClass({}, 'rounded-full px-6')}>
-              <Send size={15} aria-hidden /> Launch A Campaign
+              <Send size={15} aria-hidden /> Open Campaigns
             </Link>
           </Empty>
         )

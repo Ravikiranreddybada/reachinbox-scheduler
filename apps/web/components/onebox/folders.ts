@@ -9,6 +9,7 @@ import {
   Inbox,
   type LucideIcon,
   MailOpen,
+  Send,
 } from 'lucide-react';
 
 export type Folder =
@@ -18,6 +19,7 @@ export type Folder =
   | 'done'
   | 'automated'
   | 'drafts'
+  | 'sent'
   | 'archive'
   | 'scheduled'
   | 'reminders';
@@ -36,6 +38,7 @@ export const FOLDERS: FolderInfo[] = [
   { id: 'done', label: 'Done', Icon: CheckCheck, key: 'shift+e' },
   { id: 'automated', label: 'Automatic Replies', Icon: Bot, key: 'o' },
   { id: 'drafts', label: 'Drafts', Icon: FilePen, key: 'shift+d' },
+  { id: 'sent', label: 'Sent', Icon: Send, key: 'shift+s' },
   { id: 'archive', label: 'Archive', Icon: Archive, key: 'shift+y' },
 ];
 export const VIEWS: FolderInfo[] = [

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { scheduleSchema } from '../domain/campaignConfig.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idParam } from '../http/pagination.js';
@@ -97,6 +98,15 @@ signatureRoutes.use(
   }),
 );
 signatureRoutes.use(ownedItems(prisma.signature as unknown as Store, 'Signature', signatureSchema));
+/** Start and end dates belong to one campaign, so a template never keeps them. */
+export const scheduleTemplateRoutes = ownedItems(
+  prisma.scheduleTemplate as unknown as Store,
+  'Schedule template',
+  z.object({
+    name: z.string().trim().min(1).max(80),
+    schedule: scheduleSchema.transform(({ startsAt: _start, endsAt: _end, ...rest }) => rest),
+  }),
+);
 export const savedSearchRoutes = ownedItems(
   prisma.savedSearch as unknown as Store,
   'Saved search',

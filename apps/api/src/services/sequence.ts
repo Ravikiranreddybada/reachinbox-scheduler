@@ -1,4 +1,10 @@
-import { type CampaignLeadStatus, type Email, Prisma } from '@prisma/client';
+import {
+  type CampaignLeadStatus,
+  type Email,
+  type MailDomain,
+  Prisma,
+  type StepCondition,
+} from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
 import { type CampaignOptions, readOptions, readSchedule } from '../domain/campaignConfig.js';
@@ -14,6 +20,7 @@ import { emitWebhook, inBackground, notify } from './activity.js';
 import { resetCampaignSlots } from './campaignGap.js';
 import { releaseDaily } from './dailyQuota.js';
 import { releaseQuota } from './deliveryGate.js';
+import { domainFacts, domainOf } from './mailDomains.js';
 
 const DAY_MS = 86_400_000;
 const LAUNCH_TX_MS = 60_000;
@@ -53,22 +60,44 @@ async function variantStats(
   }));
 }
 
+/** The seed of one email's wording, so an edit or a retry keeps the same choices. */
+const seedOf = (campaignLeadId: string, position: number) => `${campaignLeadId}:${position}`;
+
+/** DNS facts for the options that need them. Read before the transaction, because DNS is slow. */
+async function factsFor(campaignId: string): Promise<Map<string, MailDomain>> {
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    include: { senders: { include: { sender: true } } },
+  });
+  const options = readOptions(campaign?.options);
+  if (!campaign || !(options.matchProvider || options.skipUndeliverable)) return new Map();
+  const leads = await prisma.campaignLead.findMany({
+    where: { campaignId, status: 'PENDING' },
+    select: { lead: { select: { email: true } } },
+  });
+  return domainFacts([
+    ...campaign.senders.map((row) => row.sender.email),
+    ...leads.map((row) => row.lead.email),
+  ]);
+}
+
 /** Creates step-one emails for every lead that waits. Safe to repeat. */
 async function schedulePendingLeads(
   tx: Prisma.TransactionClient,
   campaignId: string,
   now: Date,
+  facts: Map<string, MailDomain>,
 ): Promise<string[]> {
   const campaign = await tx.campaign.findUniqueOrThrow({
     where: { id: campaignId },
     include: { ...stepsInclude, senders: { include: { sender: true } } },
   });
-  const pending = await tx.campaignLead.findMany({
+  const waitingLeads = await tx.campaignLead.findMany({
     where: { campaignId, status: 'PENDING' },
     include: { lead: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  if (!pending.length) return [];
+  if (!waitingLeads.length) return [];
   const first = campaign.steps[0];
   const senders = campaign.senders.map((row) => row.sender).filter((sender) => sender.active);
   if (!first?.variants.length || !senders.length) {
@@ -77,6 +106,27 @@ async function schedulePendingLeads(
 
   const schedule = readSchedule(campaign.schedule);
   const options = readOptions(campaign.options);
+  const providerFor = (email: string) => facts.get(domainOf(email))?.provider;
+  const dead = options.skipUndeliverable
+    ? waitingLeads.filter((row) => providerFor(row.lead.email) === 'none')
+    : [];
+  if (dead.length) {
+    await tx.campaignLead.updateMany({
+      where: { id: { in: dead.map((row) => row.id) } },
+      data: { status: 'STOPPED' },
+    });
+    await tx.lead.updateMany({
+      where: { id: { in: dead.map((row) => row.leadId) } },
+      data: {
+        emailCheck: 'INVALID',
+        emailCheckNote: 'This domain cannot receive email.',
+        emailCheckedAt: now,
+      },
+    });
+  }
+  const deadIds = new Set(dead.map((row) => row.id));
+  const pending = waitingLeads.filter((row) => !deadIds.has(row.id));
+  if (!pending.length) return [];
   const gapMs = Math.max(schedule.gapMinutes * 60_000, env.MIN_SEND_INTERVAL_MS);
   const perDay = Math.min(options.dailyLimit, options.maxNewLeadsPerDay ?? Infinity);
   const planned = new Map<string, number>();
@@ -97,9 +147,26 @@ async function schedulePendingLeads(
     return new Date(Math.max(now.getTime(), last ? last + gapMs : 0));
   });
   const emails: Prisma.EmailCreateManyInput[] = [];
+  const allSlots = senders.map((_, slot) => slot);
+  const turns = new Map<string, number>();
+  /** Takes the accounts in turn: those of the same provider if asked and available, else all. */
+  const takeSlot = (email: string): number => {
+    const provider = options.matchProvider ? providerFor(email) : undefined;
+    const same =
+      provider === 'google' || provider === 'microsoft'
+        ? allSlots.filter((slot) => providerFor(senders[slot]!.email) === provider)
+        : [];
+    const group = same.length ? provider! : 'all';
+    const slots = same.length ? same : allSlots;
+    const turn = turns.get(group) ?? 0;
+    turns.set(group, turn + 1);
+    return slots[turn % slots.length]!;
+  };
+  const slotLeads = senders.map((): string[] => []);
 
-  for (const [index, row] of pending.entries()) {
-    const slot = index % senders.length;
+  for (const row of pending) {
+    const slot = takeSlot(row.lead.email);
+    slotLeads[slot]!.push(row.id);
     const sender = senders[slot]!;
     let at = nextSendTime(schedule, cursors[slot]!);
     while (at && (planned.get(localDay(at, schedule.timezone)) ?? 0) >= perDay) {
@@ -124,15 +191,15 @@ async function schedulePendingLeads(
       stepPosition: 0,
       variantId: variant.id,
       recipient: row.lead.email,
-      subject: renderSubject(variant.subject, row.lead),
-      body: sanitizeEmailHtml(renderBody(variant.body, row.lead)),
+      subject: renderSubject(variant.subject, row.lead, seedOf(row.id, 0)),
+      body: sanitizeEmailHtml(renderBody(variant.body, row.lead, seedOf(row.id, 0))),
       scheduledAt: at,
       idempotencyKey: stepKey(row.id, 0),
     });
   }
   await tx.email.createMany({ data: emails, skipDuplicates: true });
   for (const [slot, sender] of senders.entries()) {
-    const ids = pending.filter((_, index) => index % senders.length === slot).map((row) => row.id);
+    const ids = slotLeads[slot]!;
     await tx.campaignLead.updateMany({
       where: { id: { in: ids }, status: 'PENDING' },
       data: { status: 'ACTIVE', senderId: sender.id },
@@ -169,10 +236,21 @@ export async function publishScheduled(campaignId: string, ids?: string[]): Prom
 }
 
 export function assertLaunchable(campaign: {
-  steps: Array<{ position: number; variants: Array<{ subject: string; body: string }> }>;
+  steps: Array<{
+    position: number;
+    condition: StepCondition;
+    variants: Array<{ subject: string; body: string }>;
+  }>;
   senders: unknown[];
   leads: number;
+  options: unknown;
 }): void {
+  const options = readOptions(campaign.options);
+  // A plain text email has no tracking, so a condition on it could never be true.
+  const seen = (condition: StepCondition) =>
+    condition === 'ALWAYS' ||
+    (options.textOnly !== 'all' &&
+      (condition.endsWith('OPENED') ? options.openTracking : options.linkTracking));
   const problems = [
     !campaign.leads && 'Add at least one lead.',
     !campaign.senders.length && 'Choose at least one email account.',
@@ -184,6 +262,8 @@ export function assertLaunchable(campaign: {
         'Step 1 needs a subject.',
       step.variants.some((variant) => !htmlToText(variant.body)) &&
         `Step ${step.position + 1} has an empty message.`,
+      !seen(step.condition) &&
+        `Step ${step.position + 1} has a condition that needs open or link tracking.`,
     ]),
   ].filter((value): value is string => Boolean(value));
   if (problems.length) throw new HttpError(422, problems.join(' '), 'NOT_READY');
@@ -191,6 +271,7 @@ export function assertLaunchable(campaign: {
 
 /** Starts a draft, or continues a paused or completed campaign. */
 export async function activateCampaign(campaignId: string, now = new Date()): Promise<void> {
+  const facts = await factsFor(campaignId);
   const activated = await prisma.$transaction(
     async (tx) => {
       const changed = await tx.campaign.updateMany({
@@ -213,7 +294,7 @@ export async function activateCampaign(campaignId: string, now = new Date()): Pr
           preview: htmlToText(firstBody.body).replace(/\s+/g, ' ').slice(0, 140),
         },
       });
-      await schedulePendingLeads(tx, campaignId, now);
+      await schedulePendingLeads(tx, campaignId, now, facts);
       return campaign;
     },
     { timeout: LAUNCH_TX_MS, maxWait: 10_000 },
@@ -233,15 +314,18 @@ export async function activateCampaign(campaignId: string, now = new Date()): Pr
 export async function scheduleNewLeads(campaignId: string, now = new Date()): Promise<void> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
   if (campaign?.status !== 'ACTIVE') return;
+  const facts = await factsFor(campaignId);
   const ids = await prisma.$transaction(
     async (tx) => {
       // Two parallel imports must not both plan the same pending leads.
       await tx.$executeRaw`SELECT 1 FROM "Campaign" WHERE "id" = ${campaignId} FOR UPDATE`;
-      return schedulePendingLeads(tx, campaignId, now);
+      return schedulePendingLeads(tx, campaignId, now, facts);
     },
     { timeout: LAUNCH_TX_MS, maxWait: 10_000 },
   );
   if (ids.length) await publishScheduled(campaignId, ids);
+  // Every new lead can be at a domain without email, and then nothing else ends the campaign.
+  else await completeIfDone(campaignId);
 }
 
 export async function pauseCampaign(campaignId: string, reason?: string): Promise<boolean> {
@@ -282,14 +366,15 @@ export async function rerenderPending(campaignId: string): Promise<void> {
       await stopLeads({ id: email.campaignLead.id }, 'COMPLETED', 'The step was removed.');
       continue;
     }
-    const subject = renderSubject(variant.subject, email.campaignLead.lead);
+    const seed = seedOf(email.campaignLead.id, email.stepPosition ?? 0);
+    const subject = renderSubject(variant.subject, email.campaignLead.lead, seed);
     await prisma.email.updateMany({
       where: { id: email.id, status: 'SCHEDULED' },
       data: {
         variantId: variant.id,
         // An empty follow-up subject keeps the "Re:" subject made at scheduling time.
         ...(subject ? { subject } : {}),
-        body: sanitizeEmailHtml(renderBody(variant.body, email.campaignLead.lead)),
+        body: sanitizeEmailHtml(renderBody(variant.body, email.campaignLead.lead, seed)),
       },
     });
   }
@@ -311,13 +396,29 @@ export async function advanceSequence(
   const row = await tx.campaignLead.update({
     where: { id: email.campaignLeadId },
     data: { stepsSent: position + 1, lastContactedAt: sentAt },
-    include: { lead: true, campaign: { include: stepsInclude } },
+    include: nextStepInclude,
   });
+  await createNextStep(tx, row, position, { subject: email.subject, messageId }, sentAt);
+}
+
+const nextStepInclude = {
+  lead: true,
+  campaign: { include: stepsInclude },
+} satisfies Prisma.CampaignLeadInclude;
+
+/** Stores the email after `position`, or ends the sequence when there is none. */
+async function createNextStep(
+  tx: Prisma.TransactionClient,
+  row: Prisma.CampaignLeadGetPayload<{ include: typeof nextStepInclude }>,
+  position: number,
+  previous: { subject: string; messageId: string | null },
+  from: Date,
+): Promise<void> {
   const options = readOptions(row.campaign.options);
   if (row.status !== 'ACTIVE' && !(row.status === 'REPLIED' && !options.stopOnReply)) return;
 
   const step = row.campaign.steps.find((item) => item.position === position + 1);
-  const dueAt = new Date(sentAt.getTime() + (step?.waitDays ?? 0) * DAY_MS);
+  const dueAt = new Date(from.getTime() + (step?.waitDays ?? 0) * DAY_MS);
   const at = step?.variants.length
     ? nextSendTime(readSchedule(row.campaign.schedule), dueAt)
     : null;
@@ -334,7 +435,8 @@ export async function advanceSequence(
     `${row.id}:${step.position}`,
     await variantStats(tx, ids, options.autoOptimize),
   )!;
-  const subject = renderSubject(variant.subject, row.lead);
+  const seed = seedOf(row.id, step.position);
+  const subject = renderSubject(variant.subject, row.lead, seed);
   await tx.email.createMany({
     skipDuplicates: true,
     data: [
@@ -346,14 +448,44 @@ export async function advanceSequence(
         stepPosition: step.position,
         variantId: variant.id,
         recipient: row.lead.email,
-        subject: subject || `Re: ${email.subject.replace(/^(re:\s*)+/i, '')}`,
+        subject: subject || `Re: ${previous.subject.replace(/^(re:\s*)+/i, '')}`,
         // Same subject line means same thread; a new subject starts a new one.
-        inReplyTo: subject ? null : messageId,
-        body: sanitizeEmailHtml(renderBody(variant.body, row.lead)),
+        inReplyTo: subject ? null : previous.messageId,
+        body: sanitizeEmailHtml(renderBody(variant.body, row.lead, seed)),
         scheduledAt: at,
         idempotencyKey: stepKey(row.id, step.position),
       },
     ],
+  });
+}
+
+/**
+ * Leaves out a follow-up whose condition is not met, and plans the one after it.
+ * Both happen in one transaction, so a crash cannot end the sequence early.
+ */
+export async function skipStep(
+  email: Pick<Email, 'id' | 'campaignLeadId' | 'stepPosition'>,
+  reason: string,
+  now = new Date(),
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const cancelled = await tx.email.updateMany({
+      where: { id: email.id, status: 'SCHEDULED' },
+      data: { status: 'CANCELLED', errorMessage: reason },
+    });
+    if (!cancelled.count || !email.campaignLeadId || email.stepPosition === null) return false;
+    const row = await tx.campaignLead.findUniqueOrThrow({
+      where: { id: email.campaignLeadId },
+      include: nextStepInclude,
+    });
+    // The next email continues the last conversation that the lead really got.
+    const last = await tx.email.findFirst({
+      where: { campaignLeadId: row.id, status: 'SENT' },
+      orderBy: { stepPosition: 'desc' },
+    });
+    const previous = { subject: last?.subject ?? '', messageId: last?.providerMessageId ?? null };
+    await createNextStep(tx, row, email.stepPosition, previous, now);
+    return true;
   });
 }
 

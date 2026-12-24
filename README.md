@@ -13,7 +13,7 @@ A durable, horizontally scalable email scheduler with a live dashboard.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-source_of_truth-4169E1?logo=postgresql&logoColor=white)
 ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-search-005571?logo=elasticsearch&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-dashboard-000000?logo=nextdotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-177_passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-204_passing-2EA44F)
 ![No cron](https://img.shields.io/badge/cron-none-critical)
 
 [Quick start](#-quick-start) · [Architecture](#-architecture) · [Configuration](#-configuration) · [Trade-offs](#-trade-offs-stated-plainly)
@@ -147,23 +147,29 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Compose: subject, rich-text body, CSV/text lead upload with address count, start time, delay between emails, hourly limit.
 - Slack connect card (Settings → Integrations); email detail page with star, archive, delete and retry.
 
-**Outreach app** (more than the brief asks; free, with no plans or credits)
+**Outreach app** (free for everyone, with no plans or credits)
 
 - Campaigns: sequence builder with steps, waits, A/B variants, send days and hours, time zone, daily cap, CC/BCC, tracking and "stop on reply". It uses the same queue, quota and claim path as the scheduler. There is one send path.
-- Leads: CSV import with column mapping, lists, a finder over your own leads, saved searches, export.
-- Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, daily limit, health from real bounces.
+- Sequences also have: a condition per follow-up (opened, not opened, clicked, not clicked), files per variant, different wordings with `{Hi|Hello}`, new leads first, accounts matched to the lead's mail provider, and an unsubscribe page that can offer "this topic only".
+- Leads: CSV import with column mapping, lists, a finder over your own leads, saved searches, export. An email check reads DNS to find domains that cannot receive mail. It does not prove that a mailbox exists.
+- Email accounts: own SMTP and IMAP login per account (checked before it is saved, encrypted at rest), CSV import, daily limit with an optional slow start, health from real bounces. Outlook sign-in with Microsoft OAuth when `MICROSOFT_CLIENT_ID` is set.
+- Domain tools: a check of SPF, DKIM and DMARC, and an own tracking host per account.
+- API keys for your own tools (Settings → Integrations). A key reaches campaigns, leads, lists, conversations, analytics and the blocklist only.
+- Password reset by email. The link works for one hour and one time, and a reset signs out all devices.
 - Onebox: replies from all IMAP mailboxes, folders, tags, reminders, signatures, scheduled replies, keyboard shortcuts.
 - Analytics, notifications, website visitors (only people from a tracked link get a name), inbox placement test with your own mailboxes.
 - Workspaces with members, templates, blocklist, signed webhooks, light and dark theme.
-- AI drafts with Claude when `ANTHROPIC_API_KEY` is set. A person reviews each draft; nothing is sent by AI.
+- AI drafts with Claude when `ANTHROPIC_API_KEY` is set. A person reviews each draft; nothing is sent by AI. AI can also sort replies and prepare an answer for each new reply; both are off until you turn them on.
 
-## 📝 Assumptions and shortcuts
+## 📝 Known limits
 
-- Local demo only. It runs on localhost with Docker for PostgreSQL, Redis and Elasticsearch.
+- The steps below run it on localhost, with Docker for PostgreSQL, Redis and Elasticsearch.
 - The shared Ethereal account is a fake inbox. An email account with its own SMTP login sends real mail.
-- Email and password signup does not verify the address, and there is no password reset. Google sign-in proves the address.
+- Email and password signup does not verify the address. Google sign-in proves it. Password reset needs a server that can send mail (`SYSTEM_MAIL_FROM` or `ETHEREAL_USER`).
 - The Lead Finder searches your own leads. There is no bought contact database.
-- Schedule presets are stored in the browser. Mailboxes connect with an app password, not with OAuth.
+- Google mailboxes connect with an app password. Microsoft OAuth needs your own app registration, and it was not tested against a real Microsoft account.
+- The slow start only limits how many emails go out per day. There is no warm-up network that sends fake conversations.
+- An own tracking host needs a CNAME record and a TLS certificate that you set up.
 - SMTP cannot be exactly-once; see the trade-offs below.
 - A send request is capped at 5,000 recipients.
 
@@ -185,7 +191,8 @@ pnpm ethereal:account             # creates a free Ethereal account, prints 4 li
 3. Set `SESSION_SECRET` (≥ 32 characters, e.g. `openssl rand -base64 32`) and `DATA_ENCRYPTION_KEY` (required, `openssl rand -base64 32`). Elasticsearch runs with security on: keep `ELASTICSEARCH_USERNAME=elastic` and `ELASTICSEARCH_PASSWORD=reachinbox-dev` from `.env.example`.
 4. Add Google OAuth values: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Redirect URI: `http://localhost:4000/auth/google/callback`.
 5. Add Slack app values: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`. Redirect URI: `http://localhost:4000/auth/slack/callback`.
-6. Tune limits if you want: `WORKER_CONCURRENCY`, `MIN_SEND_INTERVAL_MS`, `MAX_EMAILS_PER_HOUR_*`. Full list in [Configuration](#-configuration).
+6. Optional, Outlook sign-in: register an app in Microsoft Entra, then set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Redirect URI: `http://localhost:4000/auth/microsoft/callback`. Delegated permissions: `SMTP.Send`, `IMAP.AccessAsUser.All`, `offline_access`.
+7. Tune limits if you want: `WORKER_CONCURRENCY`, `MIN_SEND_INTERVAL_MS`, `MAX_EMAILS_PER_HOUR_*`. Full list in [Configuration](#-configuration).
 
 The worker checks the SMTP login at start. It refuses to start with wrong Ethereal values.
 
@@ -200,6 +207,8 @@ pnpm db:generate && pnpm db:migrate
 pnpm --filter @reachinbox/api dev # Express API on :4000
 pnpm worker                       # BullMQ worker, in a second terminal
 ```
+
+If port 5432 or 6379 is already in use, set `POSTGRES_PORT` or `REDIS_PORT` in `.env` and use the same port in `DATABASE_URL` or `REDIS_URL`. Both containers listen on this computer only (`127.0.0.1`).
 
 Start more `pnpm worker` processes for more capacity. They share Redis and PostgreSQL, so no extra setup.
 
@@ -231,9 +240,11 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`                                               | Elasticsearch login (docker-compose enables security; user `elastic`)                                                         |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`                                | Google OAuth web client (callback `http://localhost:4000/auth/google/callback`)                                               |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI`                                   | Slack app with the `incoming-webhook` scope                                                                                   |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_REDIRECT_URI`                       | Optional Outlook sign-in (callback `http://localhost:4000/auth/microsoft/callback`)                                           |
+| `SYSTEM_MAIL_FROM`                                                                               | From address of password reset mail; falls back to `ETHEREAL_USER`. It goes out through the `ETHEREAL_*` server               |
 | `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`                           | SMTP; the worker verifies them at startup and refuses to start if they are wrong                                              |
 | `IMAP_POLL_INTERVAL_MS`                                                                          | How often IMAP mailboxes are read (default 60000)                                                                             |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                                           | Optional AI drafts; off when empty                                                                                            |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                                           | Optional AI drafts and reply sorting; off when empty                                                                          |
 | `ALLOW_PRIVATE_HOSTS`                                                                            | Webhooks and mail servers on private addresses (default `false`)                                                              |
 | `DELIVERY_TRANSPORT`                                                                             | `smtp` (default) or `stream` (in-process stub for load tests)                                                                 |
 | `WORKER_CONCURRENCY`                                                                             | Jobs in flight per worker process (1–100)                                                                                     |
@@ -242,9 +253,10 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `PROCESSING_LEASE_MS`, `RECONCILE_INTERVAL_MS`                                                   | Lease after which a stuck send is reclaimed; reconciliation period                                                            |
 | `ENQUEUE_HORIZON_MS`                                                                             | Only emails due within this window own a BullMQ job (default 6 h; at least 2 × `RECONCILE_INTERVAL_MS`)                       |
 | `ATTACHMENT_CACHE_BYTES`                                                                         | Per-worker memory budget for cached attachment bytes (default 64 MB)                                                          |
-| `API_PUBLIC_URL`                                                                                 | Base URL placed in unsubscribe links                                                                                          |
+| `API_PUBLIC_URL`                                                                                 | Base URL placed in unsubscribe and tracking links                                                                             |
 | `BULL_BOARD_ADMIN_EMAILS`, `METRICS_TOKEN`                                                       | Operator access to Bull Board; bearer token for `/metrics`                                                                    |
 | `WEB_ORIGIN`, `API_PORT`, `LOG_LEVEL`                                                            | Browser origin, port, log level                                                                                               |
+| `POSTGRES_PORT`, `REDIS_PORT`                                                                    | Host ports of the Docker containers. Keep `DATABASE_URL` and `REDIS_URL` on the same ports                                    |
 
 ## 🔌 API
 
@@ -265,6 +277,11 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `POST /api/campaigns/:id/cancel`                                        | Cancel every unclaimed email of a campaign                                    |
 | `GET /api/events`                                                       | Server-Sent Events stream; replays missed events on `Last-Event-ID`           |
 | `GET /auth/google`, `POST /auth/login`, `/auth/me`, `POST /auth/logout` | Google OAuth, email + password (signs up an unknown address), profile, logout |
+| `POST /auth/forgot`, `POST /auth/reset`                                 | Ask for a password reset link; set a new password with it                     |
+| `GET /auth/microsoft`                                                   | Connect an Outlook mailbox                                                    |
+| `GET/POST /api/api-keys`, `DELETE /api/api-keys/:id`                    | API keys. Send one as `Authorization: Bearer ri_…`                            |
+| `GET /api/senders/:id/dns`, `PUT /api/senders/:id/tracking-domain`      | Check SPF, DKIM and DMARC; set an own tracking host                           |
+| `POST /api/leads/check`                                                 | Check the mail domains of leads                                               |
 | `GET /auth/slack`, `DELETE /auth/slack`                                 | Connect / disconnect Slack alerts                                             |
 | `GET /health`, `/health/live`, `/metrics`, `/admin/queues`              | Operations                                                                    |
 
@@ -283,7 +300,7 @@ The integration suite proves, against real PostgreSQL and Redis: exactly-cap adm
 - **A crash mid-send fails the email; it is never resent.** SMTP has no idempotency key. If a worker dies after claiming an email, the system cannot know if SMTP accepted it. The claim marker (`processingStartedAt`) stays in PostgreSQL, so the next attempt marks the row `FAILED` ("outcome unknown") instead of sending a possible duplicate. Cost: one email may need a manual resend. A known SMTP error still retries normally. A Redis receipt also covers a PostgreSQL blip after SMTP accepted.
 - **Hourly caps are a sliding window.** Each quota is a Redis sorted set of send times, so no 60-minute span holds more than the cap, also across a clock-hour boundary. Cancelled emails and known SMTP failures give their quota back. A crash-abandoned email keeps it (it may have been sent).
 - **Redis loss does not reset the caps.** If the quota marker is missing, the worker (at start) and the reconciler (every tick) rebuild the sets from emails sent in the last hour in PostgreSQL. Only slots reserved but not yet used are lost; those jobs re-reserve when they run.
-- **Three scopes plus a global cap.** `MAX_EMAILS_PER_HOUR_PER_TENANT` is per workspace; `MAX_EMAILS_PER_HOUR_GLOBAL` is one counter for all tenants. The global key is not in a tenant hash tag, so it assumes a single Redis node (the local demo).
+- **Three scopes plus a global cap.** `MAX_EMAILS_PER_HOUR_PER_TENANT` is per workspace; `MAX_EMAILS_PER_HOUR_GLOBAL` is one counter for all tenants. The global key is not in a tenant hash tag, so it assumes a single Redis node.
 - **Pacing is per sender.** Reservations look ahead at most 15 minutes, so a cancelled campaign can delay the next campaign of the same sender by at most that much.
 - **Far-future emails are not in Redis yet.** Only emails due within the horizon have a BullMQ job. An email scheduled a week out is a PostgreSQL row until the reconciler (every `RECONCILE_INTERVAL_MS`) sees it inside the window. Cost: queueing lags by up to one reconcile tick, which the horizon (≥ 2 ticks) absorbs.
 - **Own SMTP logins are optional.** A sender without its own login shares the default Ethereal account. A sender with one sends through its own pooled connection. Ethereal is still a fake inbox, so this proves the wiring, not real provider limits.

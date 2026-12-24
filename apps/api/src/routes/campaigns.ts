@@ -52,11 +52,18 @@ const patchSchema = z.object({
   options: optionsSchema.optional(),
   senderIds: z.array(z.string().cuid()).max(100).optional(),
 });
+const MAX_FILES = 5;
+/** Many mail servers reject bigger messages. */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const fileFields = { id: true, filename: true, contentType: true, size: true } as const;
 const stepsSchema = z.object({
   steps: z
     .array(
       z.object({
         waitDays: z.number().int().min(0).max(90).default(2),
+        condition: z
+          .enum(['ALWAYS', 'OPENED', 'NOT_OPENED', 'CLICKED', 'NOT_CLICKED'])
+          .default('ALWAYS'),
         variants: z
           .array(
             z.object({
@@ -69,6 +76,7 @@ const stepsSchema = z.object({
                 .default(''),
               body: z.string().max(100_000).default(''),
               enabled: z.boolean().default(true),
+              attachmentIds: z.array(z.string().cuid()).max(MAX_FILES).default([]),
             }),
           )
           .min(1)
@@ -229,9 +237,10 @@ router.get(
             id: true,
             position: true,
             waitDays: true,
+            condition: true,
             variants: {
               orderBy: { position: 'asc' },
-              select: { id: true, subject: true, body: true, enabled: true },
+              select: { id: true, subject: true, body: true, enabled: true, attachmentIds: true },
             },
           },
         },
@@ -239,14 +248,22 @@ router.get(
       },
     });
     if (!campaign) throw new HttpError(404, 'Campaign not found');
-    const [progress, stats, variants] = await Promise.all([
+    const [progress, stats, variants, files] = await Promise.all([
       progressFor([id]),
       campaignStats([id]),
       variantStatsFor(id),
+      prisma.attachment.findMany({ where: { campaignId: id }, select: fileFields }),
     ]);
-    const { _count, senders, schedule, options, ...rest } = campaign;
+    const { _count, senders, schedule, options, steps, ...rest } = campaign;
     res.json({
       ...rest,
+      steps: steps.map((step) => ({
+        ...step,
+        variants: step.variants.map(({ attachmentIds, ...variant }) => ({
+          ...variant,
+          attachments: files.filter((file) => attachmentIds.includes(file.id)),
+        })),
+      })),
       schedule: readSchedule(schedule),
       options: readOptions(options),
       senderIds: senders.map((row) => row.senderId),
@@ -311,7 +328,32 @@ router.put(
     if (campaign.status === 'ACTIVE') {
       throw new HttpError(409, 'Pause the campaign before you change it.', 'CAMPAIGN_ACTIVE');
     }
+    const fileIds = [
+      ...new Set(steps.flatMap((step) => step.variants.flatMap((item) => item.attachmentIds))),
+    ];
+    const files = await prisma.attachment.findMany({
+      where: {
+        id: { in: fileIds },
+        userId: req.userId!,
+        OR: [{ campaignId: null }, { campaignId: id }],
+      },
+      select: { id: true, size: true },
+    });
+    if (files.length !== fileIds.length) {
+      throw new HttpError(422, 'An attachment was not found. Upload it again.');
+    }
+    const sizes = new Map(files.map((file) => [file.id, file.size]));
+    for (const variant of steps.flatMap((step) => step.variants)) {
+      const total = variant.attachmentIds.reduce((sum, file) => sum + (sizes.get(file) ?? 0), 0);
+      if (total > MAX_FILE_BYTES) {
+        throw new HttpError(422, 'The files of one email can be up to 10 MB together.');
+      }
+    }
     await prisma.$transaction(async (tx) => {
+      await tx.attachment.updateMany({
+        where: { id: { in: fileIds }, userId: req.userId! },
+        data: { campaignId: id },
+      });
       const known = await tx.stepVariant.findMany({
         where: { step: { campaignId: id } },
         select: { id: true },
@@ -324,6 +366,8 @@ router.put(
             campaignId: id,
             position,
             waitDays: position === 0 ? 0 : step.waitDays,
+            // Nothing happened before the first email, so a condition has no meaning there.
+            condition: position === 0 ? 'ALWAYS' : step.condition,
             variants: {
               create: step.variants.map((variant, index) => ({
                 ...(variant.id && knownIds.has(variant.id) ? { id: variant.id } : {}),
@@ -331,10 +375,15 @@ router.put(
                 subject: variant.subject,
                 body: sanitizeEmailHtml(variant.body),
                 enabled: variant.enabled,
+                attachmentIds: variant.attachmentIds,
               })),
             },
           },
         });
+      }
+      // Files that no step uses any more. An email that is on its way still reads its files.
+      if (!(await tx.email.count({ where: { campaignId: id, status: 'PROCESSING' } }))) {
+        await tx.attachment.deleteMany({ where: { campaignId: id, id: { notIn: fileIds } } });
       }
     });
     if (campaign.launchedAt) await rerenderPending(id);
@@ -476,8 +525,17 @@ router.post(
     await ownedSequence(id, req.userId!);
     const source = await prisma.campaign.findUniqueOrThrow({
       where: { id },
-      include: { senders: true, steps: { include: { variants: true } } },
+      include: { senders: true, attachments: true, steps: { include: { variants: true } } },
     });
+    // The copy gets its own files, so deleting one campaign never breaks the other.
+    const copies = new Map<string, string>();
+    for (const { filename, contentType, size, data, id: fileId } of source.attachments) {
+      const file = await prisma.attachment.create({
+        data: { userId: req.userId!, filename, contentType, size, data },
+        select: { id: true },
+      });
+      copies.set(fileId, file.id);
+    }
     const copy = await prisma.campaign.create({
       data: {
         userId: req.userId!,
@@ -489,17 +547,20 @@ router.post(
         schedule: readSchedule(source.schedule),
         options: readOptions(source.options),
         tags: source.tags,
+        attachments: { connect: [...copies.values()].map((fileId) => ({ id: fileId })) },
         senders: { create: source.senders.map(({ senderId }) => ({ senderId })) },
         steps: {
           create: source.steps.map((step) => ({
             position: step.position,
             waitDays: step.waitDays,
+            condition: step.condition,
             variants: {
-              create: step.variants.map(({ position, subject, body, enabled }) => ({
+              create: step.variants.map(({ position, subject, body, enabled, attachmentIds }) => ({
                 position,
                 subject,
                 body,
                 enabled,
+                attachmentIds: attachmentIds.flatMap((fileId) => copies.get(fileId) ?? []),
               })),
             },
           })),

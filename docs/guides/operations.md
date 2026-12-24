@@ -39,7 +39,9 @@ Pacing and quotas hold across replicas (Redis Lua reservation). Throughput scale
 | Far-future emails          | Held in PostgreSQL; the reconciler queues them within `ENQUEUE_HORIZON_MS` of their time.                                      |
 | Recipient complaint        | `POST /api/suppressions` (a provider webhook can call it). Unclaimed emails to it are cancelled.                               |
 | Rotate the encryption key  | New key in `DATA_ENCRYPTION_KEY`, old key in `DATA_ENCRYPTION_KEY_PREVIOUS`, run `pnpm rotate-secrets`.                        |
-| Session must end now       | Logout writes a Redis deny-list entry. Instant.                                                                                |
+| Session must end now       | Logout writes a Redis deny-list entry. A password reset ends every session of that person. Instant.                            |
+| API key leaked             | Delete it in Settings → Integrations. It stops at once.                                                                        |
+| Outlook account stops      | The Microsoft sign-in expired or was revoked. Connect the account again.                                                       |
 
 ## Shutdown
 

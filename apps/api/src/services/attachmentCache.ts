@@ -1,3 +1,4 @@
+import type { CampaignKind, Prisma } from '@prisma/client';
 import { prisma } from '../lib/infra.js';
 import { env } from '../config/env.js';
 
@@ -32,18 +33,38 @@ function evict(key: string): void {
  * (least recently used first out), and a campaign larger than the whole budget
  * is simply not cached.
  */
-export async function attachmentsForCampaign(campaignId: string): Promise<LoadedAttachment[]> {
+export const attachmentsForCampaign = (campaignId: string): Promise<LoadedAttachment[]> =>
+  load(campaignId, { campaignId });
+
+/** A sequence email carries the files of its own variant, a quick send those of its campaign. */
+export async function attachmentsForEmail(email: {
+  campaignId: string;
+  variantId: string | null;
+  campaign: { kind: CampaignKind };
+}): Promise<LoadedAttachment[]> {
+  if (email.campaign.kind !== 'SEQUENCE') return attachmentsForCampaign(email.campaignId);
+  if (!email.variantId) return [];
+  const variant = await prisma.stepVariant.findUnique({
+    where: { id: email.variantId },
+    select: { attachmentIds: true },
+  });
+  const ids = [...(variant?.attachmentIds ?? [])].sort();
+  // The IDs are the key, so an edited step never gets old files.
+  return ids.length ? load(ids.join(','), { id: { in: ids }, campaignId: email.campaignId }) : [];
+}
+
+async function load(key: string, where: Prisma.AttachmentWhereInput): Promise<LoadedAttachment[]> {
   const now = Date.now();
-  const hit = cache.get(campaignId);
+  const hit = cache.get(key);
   if (hit && now - hit.loadedAt < TTL_MS) {
-    cache.delete(campaignId);
-    cache.set(campaignId, hit);
+    cache.delete(key);
+    cache.set(key, hit);
     return hit.files;
   }
-  if (hit) evict(campaignId);
+  if (hit) evict(key);
 
   const rows = await prisma.attachment.findMany({
-    where: { campaignId },
+    where,
     select: { filename: true, contentType: true, data: true },
   });
   const files = rows.map((row) => ({
@@ -53,7 +74,7 @@ export async function attachmentsForCampaign(campaignId: string): Promise<Loaded
   }));
   const bytes = files.reduce((sum, file) => sum + file.content.length, 0);
   if (bytes <= env.ATTACHMENT_CACHE_BYTES) {
-    cache.set(campaignId, { files, bytes, loadedAt: now });
+    cache.set(key, { files, bytes, loadedAt: now });
     cachedBytes += bytes;
     while (cachedBytes > env.ATTACHMENT_CACHE_BYTES) {
       const oldest = cache.keys().next().value;
