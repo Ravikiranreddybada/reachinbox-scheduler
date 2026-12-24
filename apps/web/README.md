@@ -1,4 +1,4 @@
-# @reachinbox/web
+# @supmail/web
 
 Next.js dashboard for the outreach app. Cookie session; live status changes over Server-Sent Events.
 

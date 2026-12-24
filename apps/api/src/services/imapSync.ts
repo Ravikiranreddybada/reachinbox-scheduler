@@ -8,6 +8,7 @@ import { withLeaderLock } from '../lib/leaderLock.js';
 import { logger } from '../lib/logger.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
 import { microsoftToken } from './microsoft.js';
+import { EMAIL_ID_HEADERS } from '../lib/mailIdentity.js';
 import { fireReminders, ingestMessage, newMessageId, type ReceivedMessage } from './inbox.js';
 
 const FIRST_SYNC_DAYS = 7;
@@ -104,7 +105,12 @@ async function importOne(sender: Sender, uid: number, source: Buffer): Promise<b
   try {
     const message = await parseMessage(source);
     const own = message.from.address === sender.email.toLowerCase();
-    if (!message.from.address || own || message.headers.has('x-reachinbox-email-id')) return false;
+    if (
+      !message.from.address ||
+      own ||
+      EMAIL_ID_HEADERS.some((name) => message.headers.has(name.toLowerCase()))
+    )
+      return false;
     await ingestMessage(sender, message);
     failures.delete(key);
     return true;
@@ -188,7 +194,7 @@ async function checkPlacements(seed: Sender, client: ImapFlow): Promise<void> {
     try {
       for (const row of open) {
         const hit = await client.search(
-          { header: { 'X-ReachInbox-Email-Id': row.emailId } },
+          { or: EMAIL_ID_HEADERS.map((name) => ({ header: { [name]: row.emailId } })) },
           { uid: true },
         );
         if (hit && hit.length) located.set(row.id, folder);

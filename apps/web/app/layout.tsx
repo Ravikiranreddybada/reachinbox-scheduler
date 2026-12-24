@@ -6,7 +6,7 @@ import './globals.css';
 const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'ONB · Email outreach', template: '%s · ONB' },
+  title: { default: 'SupMail · Email outreach', template: '%s · SupMail' },
   description: 'Free email outreach: campaigns, follow-ups, replies and analytics in one place.',
 };
 export const viewport: Viewport = {

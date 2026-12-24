@@ -1,0 +1,223 @@
+# SupMail feature inventory
+
+The status of every capability in the competitive research (24 Dec 2026), checked against the code on branch `feat/supmail`.
+
+| Mark | Meaning                                           |
+| ---- | ------------------------------------------------- |
+| ✅   | Built and tested                                  |
+| 🟡   | Partly built. The note says what is missing       |
+| ⬜   | Not built yet. It is in the [roadmap](roadmap.md) |
+| ⛔   | We will not build it. The note says why           |
+
+Priority: **P0** core, **P1** competitive, **P2** later. S1…S12 are roadmap slices.
+
+SupMail is free. By project rule, every pricing, plan, credit and invoice item in the research is ⛔.
+
+## 1. Mailboxes and domains
+
+| ID  | Capability                       | Status | Pri | Notes                                                             |
+| --- | -------------------------------- | ------ | --- | ----------------------------------------------------------------- |
+| M01 | Google mailbox by OAuth          | ⬜     | P0  | Google sign-in exists. Gmail sends with an app password today. S3 |
+| M02 | Microsoft mailbox by OAuth       | ✅     | P0  | `routes/microsoft.ts`, needs `MICROSOFT_CLIENT_ID`                |
+| M03 | Custom SMTP/IMAP                 | ✅     | P0  | `routes/senders.ts`                                               |
+| M04 | App-password connection          | ✅     | P1  | Google app password form                                          |
+| M05 | Bulk mailbox import (CSV)        | ✅     | P1  | `components/accounts/csv.ts`                                      |
+| M06 | Many sending accounts            | ✅     | P0  |                                                                   |
+| M07 | Mailbox rotation                 | ✅     | P0  | `CampaignSender`. A lead keeps one sender                         |
+| M08 | Domain rotation                  | 🟡     | P1  | Rotation is by mailbox, not spread across domains. S3             |
+| M09 | Per-account daily limit          | ✅     | P0  | `Sender.dailyLimit`                                               |
+| M10 | Sender signatures                | 🟡     | P0  | Work in Onebox. Campaign emails cannot add one. S2                |
+| M11 | Signature variables              | ⬜     | P1  | S2                                                                |
+| M12 | Custom reply-to                  | ⬜     | P1  | S2                                                                |
+| M13 | Mailbox tags and groups          | ⬜     | P1  | S3                                                                |
+| M14 | Mailbox bulk actions             | 🟡     | P1  | Bulk delete only. Bulk pause, limit and tag are S3                |
+| M15 | Mailbox health score             | 🟡     | P1  | Uses bounces only. S3 adds errors, replies, complaints            |
+| M16 | Domain health score              | 🟡     | P1  | Records are checked. No combined score. S3                        |
+| M17 | DNS check (SPF, DKIM, DMARC, MX) | ✅     | P0  | `GET /api/senders/:id/dns`                                        |
+| M18 | Tracking domain check            | ✅     | P1  | `PUT /api/senders/:id/tracking-domain`                            |
+| M19 | Connection error watch           | ✅     | P0  | `Sender.imapError`, shown in the table                            |
+| M20 | Done-for-you mailboxes           | ⛔     | P2  | Needs a paid reseller and payments                                |
+| M21 | Preconfigured domains            | ⛔     | P2  | Same reason                                                       |
+| M22 | Pre-warmed mailboxes             | ⛔     | P2  | Same reason                                                       |
+| M23 | Domain forwarding                | ⛔     | P2  | Belongs at the domain registrar                                   |
+
+## 2. Campaigns and sequences
+
+| ID  | Capability                    | Status | Pri | Notes                                                             |
+| --- | ----------------------------- | ------ | --- | ----------------------------------------------------------------- |
+| C01 | Create campaign               | ✅     | P0  | 5-step builder                                                    |
+| C02 | Many steps                    | ✅     | P0  |                                                                   |
+| C03 | Automatic follow-ups          | ✅     | P0  | `services/sequence.ts`                                            |
+| C04 | Drafts                        | ✅     | P0  |                                                                   |
+| C05 | Start, pause, resume          | ✅     | P0  | Worker and reconciler both honour pause                           |
+| C06 | Duplicate                     | ✅     | P1  |                                                                   |
+| C07 | Bulk campaign actions         | 🟡     | P1  | Archive only. S2                                                  |
+| C08 | Campaign tags                 | ✅     | P1  |                                                                   |
+| C09 | Start and end dates           | ✅     | P0  |                                                                   |
+| C10 | Time-zone schedule            | ✅     | P0  | One time zone per campaign. Per-lead zones are S4                 |
+| C11 | Sending window                | ✅     | P0  |                                                                   |
+| C12 | Layered schedules             | ⬜     | P1  | S4                                                                |
+| C13 | Saved schedule templates      | ✅     | P1  | `ScheduleTemplate`                                                |
+| C14 | Gap between emails            | ✅     | P0  | `gapMinutes`                                                      |
+| C15 | Campaign daily limit          | ✅     | P0  |                                                                   |
+| C16 | New leads per day             | ✅     | P1  | `maxNewLeadsPerDay`                                               |
+| C17 | New leads or follow-ups first | ✅     | P1  | `prioritizeNewLeads`                                              |
+| C18 | Choose senders                | ✅     | P0  |                                                                   |
+| C19 | Stop on reply                 | ✅     | P0  | Also stops on a reply from the same company domain                |
+| C20 | Behaviour subsequences        | 🟡     | P1  | Step conditions (opened, clicked) work. Branches are S5           |
+| C21 | Copy or move subsequences     | ⬜     | P1  | S5                                                                |
+| C22 | Out-of-office rescheduling    | ⬜     | P1  | Auto replies are detected and ignored. Moving the next step is S4 |
+| C23 | Move leads between campaigns  | ⬜     | P1  | S2                                                                |
+| C24 | A/B and multivariant tests    | ✅     | P1  | `StepVariant`                                                     |
+| C25 | Auto-pick the winner          | ✅     | P1  | Follow-up steps only. The UI says so                              |
+| C26 | Plain-text mode               | ✅     | P0  | All steps or first step                                           |
+| C27 | HTML email                    | ✅     | P1  |                                                                   |
+| C28 | Quote the previous email      | ⬜     | P1  | Follow-ups thread with `Re:` but do not quote. S2                 |
+| C29 | CC/BCC per lead and step      | 🟡     | P2  | Per campaign only. S2                                             |
+| C30 | Test email before launch      | ⬜     | P0  | S1                                                                |
+| C31 | Positive reply alerts         | ✅     | P1  | Notification, webhook, Slack                                      |
+| C32 | Bounce protection             | ✅     | P0  | `bounceThreshold`                                                 |
+
+## 3. Writing and personalisation
+
+| ID  | Capability                  | Status | Pri | Notes                                                                 |
+| --- | --------------------------- | ------ | --- | --------------------------------------------------------------------- |
+| A01 | AI email writing            | ✅     | P0  | Needs `ANTHROPIC_API_KEY`                                             |
+| A02 | AI sequence writing         | ✅     | P1  | `POST /api/ai/sequence`                                               |
+| A03 | Email templates             | ✅     | P0  |                                                                       |
+| A04 | Sequence templates          | ✅     | P1  | Starters in `lib/starters.ts`                                         |
+| A05 | Variables                   | ✅     | P0  | `{{firstName}}` and custom columns                                    |
+| A06 | Fallbacks                   | ✅     | P0  | `{{firstName\|there}}`                                                |
+| A07 | Conditions in templates     | ⬜     | P1  | `{% if %}` blocks. S6                                                 |
+| A08 | AI variants                 | ⬜     | P1  | S6                                                                    |
+| A09 | Spintax                     | ✅     | P2  | `domain/spintax.ts`                                                   |
+| A10 | Content score               | 🟡     | P1  | Simple word and link rules. S6 shows the reason for each point        |
+| A11 | Enrich from website         | ⬜     | P1  | S7                                                                    |
+| A12 | Enrich from LinkedIn        | ⛔     | P1  | LinkedIn forbids scraping. Users can paste profile text into a column |
+| A13 | Custom AI enrichment prompt | ⬜     | P1  | S7                                                                    |
+| A14 | AI columns                  | ⬜     | P1  | S7                                                                    |
+| A15 | Per-lead AI first line      | ⬜     | P1  | S7, with its source shown                                             |
+| A16 | Many languages              | 🟡     | P1  | Any text works. Choosing the AI's language is S6                      |
+| A17 | Rich text and images        | ✅     | P2  | Tiptap editor                                                         |
+
+## 4. Leads
+
+| ID      | Capability                      | Status | Pri | Notes                                                          |
+| ------- | ------------------------------- | ------ | --- | -------------------------------------------------------------- |
+| L01     | B2B contact database            | ⛔     | P2  | Needs a paid data licence. Lead Finder searches your own leads |
+| L02     | Plain-language lead search      | ⬜     | P1  | Over your own leads. S8                                        |
+| L03–L06 | Title, industry, place, company | ✅     | P1  | Over your own leads                                            |
+| L07     | Saved searches                  | ✅     | P1  |                                                                |
+| L08     | Recent searches                 | ✅     | P1  |                                                                |
+| L09     | Reveal email                    | ⛔     | P1  | Needs a data provider                                          |
+| L10     | Bulk export                     | ✅     | P0  | `components/leads/export.ts`                                   |
+| L11     | Skip leads already added        | ✅     | P0  |                                                                |
+| L12–L14 | CSV, manual, drag and drop      | ✅     | P0  |                                                                |
+| L15     | Google Sheets import            | ⬜     | P1  | Public sheet link first. S8                                    |
+| L16     | Google Sheets sync              | ⬜     | P1  | S8                                                             |
+| L17–L18 | Lead lists                      | ✅     | P0  |                                                                |
+| L19     | Custom columns                  | ✅     | P0  | `Lead.custom`                                                  |
+| L20     | Lead status                     | ✅     | P0  | `CampaignLeadStatus`                                           |
+| L21     | Engagement filters              | 🟡     | P1  | Status only. Opened, clicked, replied are S8                   |
+| L22     | Export by status                | 🟡     | P1  | S8                                                             |
+| L23     | Email check                     | ✅     | P0  | Syntax, MX, disposable domains. `POST /api/leads/check`        |
+| L24     | Check history                   | 🟡     | P1  | Last result is kept. No credits, by design                     |
+| L25     | AI enrichment                   | ⬜     | P1  | S7                                                             |
+| L26     | Website visitors                | ✅     | P2  | First-party script. Shows known leads only                     |
+| L27     | Visitor views                   | 🟡     | P2  | One view per site                                              |
+| L28     | Visitor Slack alert             | ⬜     | P2  | S10                                                            |
+| L29     | Export history                  | ⬜     | P1  | S8                                                             |
+
+## 5. Onebox (unified inbox)
+
+| ID      | Capability                                                             | Status | Pri | Notes                                                |
+| ------- | ---------------------------------------------------------------------- | ------ | --- | ---------------------------------------------------- |
+| I01–I07 | Inbox, threads, folders, unread, awaiting, drafts, sent, done, archive | ✅     | P0  |                                                      |
+| I08     | Bulk archive and delete                                                | ✅     | P1  | `PATCH /api/threads`                                 |
+| I09–I12 | Search; filter by campaign, account, date                              | ✅     | P0  |                                                      |
+| I13     | Lead details beside the thread                                         | ✅     | P0  |                                                      |
+| I14–I15 | AI sorting, interested / not                                           | ✅     | P1  | Rules first, AI when a key is set                    |
+| I16     | Custom tags                                                            | 🟡     | P1  | Fixed tags. Custom tags are S9                       |
+| I17     | Meeting tags                                                           | ✅     | P1  |                                                      |
+| I18     | AI reply drafts                                                        | ✅     | P1  | `services/replyDraft.ts`                             |
+| I19     | AI reply agent with triggers                                           | 🟡     | P1  | Drafts only, never sends alone. Approval queue is S9 |
+| I20     | Business facts for replies                                             | ⬜     | P1  | Knowledge base, S9                                   |
+| I21     | Calendar link                                                          | ⬜     | P1  | S9                                                   |
+| I22     | FAQ snippets                                                           | ⬜     | P1  | S9                                                   |
+| I23–I24 | Tone and grammar                                                       | ⬜     | P1  | S9                                                   |
+| I25     | Scheduled replies                                                      | ✅     | P0  |                                                      |
+| I26     | Reminders                                                              | ✅     | P1  | `Thread.remindAt`                                    |
+| I27     | Reply templates                                                        | ✅     | P1  | Shared `Template` table                              |
+| I28     | Attachments                                                            | ✅     | P1  |                                                      |
+| I29     | Link an email to a lead                                                | ⬜     | P1  | S9                                                   |
+| I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                      |
+| I31     | Phone layout and install (PWA)                                         | 🟡     | P1  | Phone layout done. Install manifest is S1            |
+| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                        |
+
+## 6. Deliverability
+
+| ID      | Capability                         | Status | Pri | Notes                                                                    |
+| ------- | ---------------------------------- | ------ | --- | ------------------------------------------------------------------------ |
+| D01–D04 | Warm-up network                    | ⛔     | P2  | Fake engagement breaks Google and Yahoo sender rules. We ship slow start |
+| —       | Slow start (ramp)                  | ✅     | P1  | `domain/ramp.ts`: the daily limit grows step by step                     |
+| D05–D09 | DNS, SPF, DKIM, DMARC, MX          | ✅     | P0  |                                                                          |
+| D10     | Domain reputation score            | 🟡     | P1  | S3                                                                       |
+| D11     | Soft and hard bounces              | ✅     | P0  | 550/551/553/554 suppress the address                                     |
+| D12     | Pause after many bounces           | ✅     | P0  |                                                                          |
+| D13     | Content risk check                 | 🟡     | P1  | See A10                                                                  |
+| D14     | Inbox placement test               | ✅     | P1  | Uses your own seed inboxes                                               |
+| D15     | Spam filter score                  | ⛔     | P1  | Needs a paid filter service. The placement test shows real folders       |
+| D16     | Provider matching                  | ✅     | P2  | `matchProvider`                                                          |
+| D17     | Skip by provider                   | ⬜     | P2  | S3                                                                       |
+| D18     | Security gateway detection         | 🟡     | P2  | MX provider is stored in `MailDomain`, not shown yet. S3                 |
+| D19     | Block lists                        | ✅     | P0  | Suppressions and blocked domains                                         |
+| D20     | Unsubscribe link                   | ✅     | P0  |                                                                          |
+| D21     | One-click unsubscribe header       | ✅     | P0  | RFC 8058 `List-Unsubscribe-Post`                                         |
+| D22     | Unsubscribe on "remove me" replies | ✅     | P0  | Reply intent rules                                                       |
+| D23     | Lead check                         | ✅     | P0  | See L23                                                                  |
+
+## 7. Analytics
+
+| ID      | Capability                                                 | Status | Pri | Notes           |
+| ------- | ---------------------------------------------------------- | ------ | --- | --------------- |
+| R01–R02 | Overall and per campaign                                   | ✅     | P0  |                 |
+| R03     | Per mailbox                                                | ✅     | P1  | Accounts tab    |
+| R04–R11 | Contacted, sent, opens, clicks, replies, positive, bounces | ✅     | P0  |                 |
+| R12–R13 | Opportunity value                                          | ✅     | P1  | `prospectValue` |
+| R14     | Leave out auto replies                                     | ✅     | P1  | Global setting  |
+| R15–R16 | Date and campaign filters                                  | ✅     | P0  |                 |
+| R17     | Download analytics                                         | ⬜     | P1  | CSV, S10        |
+| R18     | Compare campaigns                                          | ⬜     | P1  | S10             |
+
+## 8. Integrations, developers, admin
+
+| ID      | Capability                              | Status | Pri | Notes                                              |
+| ------- | --------------------------------------- | ------ | --- | -------------------------------------------------- |
+| E01     | REST API                                | ✅     | P0  | API keys, `docs/api/openapi.yaml`                  |
+| E02     | Webhooks                                | ✅     | P0  | Signed, with a delivery log                        |
+| E03     | MCP server                              | ⬜     | P1  | S11                                                |
+| E04     | Slack                                   | ✅     | P1  | OAuth                                              |
+| E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | 🟡     | P1  | Work through webhooks and API keys. Guides are S11 |
+| E11     | HubSpot                                 | ⬜     | P1  | Needs the user's own HubSpot app. S11              |
+| E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                   |
+| E14     | Many workspaces                         | ✅     | P0  |                                                    |
+| E15     | Team invites                            | ✅     | P0  | Add a member by email                              |
+| E16     | Roles and permissions                   | ⬜     | P0  | Every member has full rights today. S1             |
+| E17     | White label                             | ⛔     | P2  | Not needed for a free personal product             |
+| E18     | Move campaign to workspace              | ⬜     | P1  | S2                                                 |
+| E19–E21 | Plans, credits, invoices                | ⛔     | —   | SupMail is free                                    |
+| E22     | Guided start                            | ✅     | P0  | Home checklist                                     |
+| E23     | Shared templates                        | ✅     | P1  | Templates belong to the workspace                  |
+| E24     | User preferences                        | ✅     | P1  | Theme and defaults                                 |
+
+## Not from the research, already in SupMail
+
+These are already built and tested, and the research did not list them:
+
+- Idempotent API: the same key and body return the first result, 10 parallel calls make one campaign.
+- No double sends: job ID = email ID, compare-and-set claim, Redis delivery receipt.
+- Restart proof: `kill -9` of API and worker loses no future email.
+- Redis Lua send slots: pacing plus sender, campaign, workspace and global hourly caps in one call.
+- Leader-elected reconciler (no cron) that rebuilds lost jobs from PostgreSQL.
+- Prometheus metrics, Bull Board, `/health` with dependency timings.
+- Quick Send: one-off scheduled emails outside campaigns.

@@ -11,7 +11,7 @@ export const logger = pino({
   base: {
     service:
       process.env.SERVICE_NAME ??
-      (/worker/.test(process.argv[1] ?? '') ? 'reachinbox-worker' : 'reachinbox-api'),
+      (/worker/.test(process.argv[1] ?? '') ? 'supmail-worker' : 'supmail-api'),
   },
   redact: {
     paths: ['req.headers.authorization', 'req.headers.cookie', 'webhookUrl', 'accessToken'],

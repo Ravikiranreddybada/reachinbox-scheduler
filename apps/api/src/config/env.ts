@@ -81,7 +81,7 @@ const schema = z
     ETHEREAL_PORT: z.coerce.number().int().default(587),
     ETHEREAL_USER: optionalString,
     ETHEREAL_PASSWORD: optionalString,
-    ETHEREAL_FROM_NAME: z.string().default('ReachInbox Demo'),
+    ETHEREAL_FROM_NAME: z.string().default('SupMail Demo'),
     /** Per-worker memory budget for attachment bytes kept between sends (LRU). */
     ATTACHMENT_CACHE_BYTES: z.coerce
       .number()

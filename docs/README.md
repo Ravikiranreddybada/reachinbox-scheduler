@@ -4,6 +4,7 @@ Start here. Each folder has one job.
 
 | Folder                         | Read it when you want to…                                  |
 | ------------------------------ | ---------------------------------------------------------- |
+| [product/](product/)           | See what SupMail does, what is left, and the brand rules  |
 | [architecture/](architecture/) | Understand guarantees, failure handling, scaling, diagrams |
 | [adr/](adr/)                   | Know why a key decision was made, and what it costs        |
 | [api/](api/)                   | Call the API: OpenAPI contract and conventions             |
@@ -12,10 +13,11 @@ Start here. Each folder has one job.
 ## Reading order
 
 1. [Root README](../README.md): what it is, how to run it.
-2. [architecture/overview.md](architecture/overview.md): the guarantees and how each is enforced.
-3. [adr/](adr/): the four decisions that shape the design.
-4. [guides/development.md](guides/development.md): day-to-day work.
-5. [guides/operations.md](guides/operations.md): health, metrics, recovery.
+2. [product/](product/README.md): features, roadmap and brand.
+3. [architecture/overview.md](architecture/overview.md): the guarantees and how each is enforced.
+4. [adr/](adr/): the decisions that shape the design.
+5. [guides/development.md](guides/development.md): day-to-day work.
+6. [guides/operations.md](guides/operations.md): health, metrics, recovery.
 
 ## Code READMEs
 

@@ -152,7 +152,7 @@ function Rail({ onNotices }: { onNotices: (event: MouseEvent) => void }) {
       aria-label="Main"
       className="sticky top-2 my-2 ml-2 hidden h-[calc(100dvh-16px)] w-16 shrink-0 flex-col items-center overflow-y-auto rounded-2xl bg-rail py-2.5 [scrollbar-width:none] md:flex"
     >
-      <Link href="/home" aria-label="ONB home" className="mb-2.5">
+      <Link href="/home" aria-label="SupMail home" className="mb-2.5">
         <LogoTile />
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-1">

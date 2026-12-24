@@ -8,9 +8,9 @@ ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile --filter @reachinbox/web...
+RUN pnpm install --frozen-lockfile --filter @supmail/web...
 COPY apps/web apps/web
-RUN pnpm --filter @reachinbox/web build
+RUN pnpm --filter @supmail/web build
 
 FROM base AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1

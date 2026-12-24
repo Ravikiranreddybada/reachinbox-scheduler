@@ -1,8 +1,10 @@
-# ReachInbox project rules
+# SupMail project rules
 
 ## What this is
 
-- The user's own cold-email outreach app. It is a personal product.
+- **SupMail** (capital S, capital M) is the user's own cold-email outreach app. It is a personal product. The folder and repo keep the old ReachInbox name (ADR 0008).
+- Feature status: `docs/product/features.md`. What is left: `docs/product/roadmap.md`. Brand and logo: `docs/product/brand.md`.
+- SupMail work happens on branch `feat/supmail`, never directly on `main`.
 - Completely free for all customers: no plans, credits, billing or paywalls.
 - No invented metrics, and no setting that does nothing.
 - Use our own logo, name, copy and art. Do not copy another product's.

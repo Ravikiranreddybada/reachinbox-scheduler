@@ -7,10 +7,10 @@ WORKDIR /app
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
-RUN pnpm install --frozen-lockfile --filter @reachinbox/api...
+RUN pnpm install --frozen-lockfile --filter @supmail/api...
 COPY apps/api apps/api
-RUN pnpm --filter @reachinbox/api exec prisma generate --schema prisma/schema.prisma \
- && pnpm --filter @reachinbox/api build
+RUN pnpm --filter @supmail/api exec prisma generate --schema prisma/schema.prisma \
+ && pnpm --filter @supmail/api build
 
 FROM base AS runtime
 ENV NODE_ENV=production

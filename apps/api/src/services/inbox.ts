@@ -20,6 +20,7 @@ import { storeReplyDraft } from './replyDraft.js';
 import { emitWebhook, inBackground, notify } from './activity.js';
 import { applyBounceProtection, cleanUpStopped, stopLeads, stopLeadsIn } from './sequence.js';
 import { suppressRecipient } from './suppressions.js';
+import { ownEmailIds } from '../lib/mailIdentity.js';
 
 export interface ReceivedMessage {
   messageId: string;
@@ -36,14 +37,12 @@ export interface ReceivedMessage {
   headers: Map<string, string>;
 }
 
-const OWN_ID = /<?([a-z0-9]{20,40})@reachinbox\.local>?/gi;
-const ownIds = (value: string) => [...value.matchAll(OWN_ID)].map((match) => match[1]!);
 const MAX_BODY = 200_000;
 
 export type IngestResult = 'duplicate' | 'bounce' | 'automatic' | 'reply' | 'other';
 
 async function recordBounce(sender: Sender, message: ReceivedMessage): Promise<void> {
-  const ids = ownIds(`${message.references.join(' ')} ${message.text} ${message.html}`);
+  const ids = ownEmailIds(`${message.references.join(' ')} ${message.text} ${message.html}`);
   const email = await prisma.email.findFirst({
     where: { id: { in: ids }, userId: sender.userId, bouncedAt: null },
   });
@@ -68,7 +67,7 @@ async function recordBounce(sender: Sender, message: ReceivedMessage): Promise<v
 /** The email that this message answers: by thread headers, or by address as a fallback. */
 async function findOriginal(sender: Sender, message: ReceivedMessage) {
   const include = { campaignLead: true, campaign: true } as const;
-  const ids = ownIds(message.references.join(' '));
+  const ids = ownEmailIds(message.references.join(' '));
   if (ids.length) {
     const match = await prisma.email.findFirst({
       where: { id: { in: ids }, userId: sender.userId },

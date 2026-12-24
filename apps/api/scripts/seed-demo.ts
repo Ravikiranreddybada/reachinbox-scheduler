@@ -5,7 +5,7 @@ import { hashPassword } from '../src/lib/password.js';
 /**
  * Fills one local demo account with sample rows, so every screen has content.
  * It writes to PostgreSQL only: it queues nothing and sends nothing.
- * Run: DEMO_PASSWORD=... pnpm --filter @reachinbox/api seed:demo
+ * Run: DEMO_PASSWORD=... pnpm --filter @supmail/api seed:demo
  */
 const EMAIL = 'demo@example.com';
 const DAY = 86_400_000;

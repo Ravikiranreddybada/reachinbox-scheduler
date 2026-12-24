@@ -27,7 +27,7 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
-      - run: pnpm --filter @reachinbox/api exec prisma validate --schema prisma/schema.prisma
+      - run: pnpm --filter @supmail/api exec prisma validate --schema prisma/schema.prisma
       - run: pnpm verify
       - run: pnpm audit --prod
 
@@ -64,5 +64,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f apps/api/Dockerfile -t reachinbox-api .
-      - run: docker build -f apps/web/Dockerfile -t reachinbox-web .
+      - run: docker build -f apps/api/Dockerfile -t supmail-api .
+      - run: docker build -f apps/web/Dockerfile -t supmail-web .

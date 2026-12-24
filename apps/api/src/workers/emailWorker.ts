@@ -38,6 +38,7 @@ import {
   stopLeads,
 } from '../services/sequence.js';
 import { transportFor, verifyDefaultTransport } from '../services/transports.js';
+import { CAMPAIGN_ID_HEADER, EMAIL_ID_HEADER, messageIdFor } from '../lib/mailIdentity.js';
 
 /**
  * A reserved slot may start this early to absorb timer jitter. It stays well
@@ -313,10 +314,10 @@ export async function processDelivery(
       subject: email.subject,
       ...content.message,
       attachments,
-      messageId: `<${email.id}@reachinbox.local>`,
+      messageId: messageIdFor(email.id),
       headers: {
-        'X-ReachInbox-Email-Id': email.id,
-        'X-ReachInbox-Campaign-Id': email.campaignId,
+        [EMAIL_ID_HEADER]: email.id,
+        [CAMPAIGN_ID_HEADER]: email.campaignId,
         ...content.headers,
       },
     });

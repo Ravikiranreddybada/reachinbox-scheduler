@@ -23,10 +23,10 @@ export async function renderMetrics(): Promise<string> {
       queueSamples.push([`{queue="${name}",state="${state}"}`, value]);
     }
   }
-  gauge('reachinbox_queue_jobs', 'BullMQ jobs by queue and state.', queueSamples);
+  gauge('supmail_queue_jobs', 'BullMQ jobs by queue and state.', queueSamples);
 
   const [oldestWaiting] = await emailQueue.getJobs(['waiting'], 0, 0, true);
-  gauge('reachinbox_queue_oldest_waiting_seconds', 'Age of the oldest ready delivery job.', [
+  gauge('supmail_queue_oldest_waiting_seconds', 'Age of the oldest ready delivery job.', [
     [
       '',
       oldestWaiting
@@ -34,7 +34,7 @@ export async function renderMetrics(): Promise<string> {
         : 0,
     ],
   ]);
-  gauge('reachinbox_sse_connections', 'Open dashboard event streams on this API process.', [
+  gauge('supmail_sse_connections', 'Open dashboard event streams on this API process.', [
     ['', connectedStreamCount()],
   ]);
 
@@ -47,8 +47,8 @@ export async function renderMetrics(): Promise<string> {
     byName.set(name, [...(byName.get(name) ?? []), [labels, value]]);
   }
   for (const [name, samples] of byName) {
-    lines.push(`# TYPE reachinbox_${name} counter`);
-    for (const [labels, value] of samples) lines.push(`reachinbox_${name}${labels} ${value}`);
+    lines.push(`# TYPE supmail_${name} counter`);
+    for (const [labels, value] of samples) lines.push(`supmail_${name}${labels} ${value}`);
   }
   return `${lines.join('\n')}\n`;
 }

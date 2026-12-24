@@ -17,14 +17,14 @@ Variables: [root README → Configuration](../../README.md#configuration).
 
 ## Commands
 
-| Command                 | Does                                                |
-| ----------------------- | --------------------------------------------------- |
-| `pnpm test`             | Unit tests. No infra needed.                        |
-| `pnpm test:integration` | Real PostgreSQL + Redis. Fresh schema, Redis DB 15. |
-| `pnpm typecheck`        | Strict type-check, src and tests.                   |
-| `pnpm format:check`     | Prettier.                                           |
-| `pnpm verify`           | format + unit + typecheck + build. Run before a PR. |
-| `pnpm loadtest`         | Throughput and invariants.                          |
+| Command                 | Does                                                                                                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`             | Unit tests. No infra needed.                                                                                                                                                        |
+| `pnpm test:integration` | Real PostgreSQL + Redis. Fresh schema, Redis DB 15. If Postgres or Redis use other ports, set `TEST_DATABASE_URL` and `TEST_REDIS_URL`, or vitest stops with "No test files found". |
+| `pnpm typecheck`        | Strict type-check, src and tests.                                                                                                                                                   |
+| `pnpm format:check`     | Prettier.                                                                                                                                                                           |
+| `pnpm verify`           | format + unit + typecheck + build. Run before a PR.                                                                                                                                 |
+| `pnpm loadtest`         | Throughput and invariants.                                                                                                                                                          |
 
 ## Where code goes
 
@@ -39,7 +39,7 @@ See [apps/api/src/README.md](../../apps/api/src/README.md). Short form: pure rul
 ## Change the schema
 
 1. Edit `apps/api/prisma/schema.prisma`.
-2. `pnpm --filter @reachinbox/api prisma:migrate:dev` (creates a migration).
+2. `pnpm --filter @supmail/api prisma:migrate:dev` (creates a migration).
 3. Commit the migration. Never edit an applied one.
 
 ## Test conventions

@@ -369,7 +369,7 @@ export default function HomePage() {
       <Card className="mx-auto max-w-[1000px] space-y-5 bg-canvas p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-medium">Get Started with ONB</h2>
+            <h2 className="text-lg font-medium">Get Started with SupMail</h2>
             <p className="text-neutral-600">
               Step {count} of {STEPS.length} complete
             </p>

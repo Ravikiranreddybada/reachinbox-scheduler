@@ -53,7 +53,7 @@ workspaceRoutes.post(
       throw new HttpError(409, `You can keep up to ${MAX_WORKSPACES} workspaces.`);
     }
     const row = await prisma.user.create({
-      data: { name, ownerId, email: `workspace-${randomUUID()}@reachinbox.local` },
+      data: { name, ownerId, email: `workspace-${randomUUID()}@supmail.local` },
     });
     res.status(201).json({ id: row.id, name });
   }),

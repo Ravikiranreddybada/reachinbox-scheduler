@@ -1,8 +1,10 @@
 <div align="center">
 
-# 📬 ReachInbox Scheduler
+<img src="docs/assets/brand/supmail-logo-light.svg" alt="SupMail" height="56">
 
-ReachInbox Scheduler is a small project I built to schedule emails, control how quickly they send, and track delivery from one dashboard.
+# SupMail
+
+SupMail is a free cold-email outreach app I built. It connects your mailboxes, runs multi-step campaigns at a safe pace, and brings every reply into one inbox. Under it sits a scheduling engine that never loses or double-sends an email.
 
 **[Try the live demo](https://reachinbox.129-203-68-36.sslip.io/)** · Sign in with Google and schedule a test email. The demo uses Ethereal test inboxes.
 
@@ -16,7 +18,7 @@ ReachInbox Scheduler is a small project I built to schedule emails, control how 
 ![Tests](https://img.shields.io/badge/tests-204_passing-2EA44F)
 ![No cron](https://img.shields.io/badge/cron-none-critical)
 
-[Quick start](#-quick-start) · [Architecture](#-architecture) · [Configuration](#-configuration) · [Trade-offs](#-trade-offs-stated-plainly)
+[Product docs](docs/product/README.md) · [Feature status](docs/product/features.md) · [Roadmap](docs/product/roadmap.md) · [Quick start](#-quick-start) · [Architecture](#-architecture) · [Configuration](#-configuration) · [Trade-offs](#-trade-offs-stated-plainly)
 
 </div>
 
@@ -57,7 +59,7 @@ Stack: Express + TypeScript API, BullMQ workers on Redis, PostgreSQL as the sour
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.png">
-  <img alt="ReachInbox architecture: Next.js dashboard, Express API, BullMQ on Redis, email worker, PostgreSQL, Elasticsearch, Slack, Ethereal SMTP, reconciler, search outbox and suppression list" src="docs/assets/architecture-light.png">
+  <img alt="SupMail architecture: Next.js dashboard, Express API, BullMQ on Redis, email worker, PostgreSQL, Elasticsearch, Slack, Ethereal SMTP, reconciler, search outbox and suppression list" src="docs/assets/architecture-light.png">
 </picture>
 
 > Interactive version with pan, zoom and trace: open [`docs/architecture/diagrams/system-architecture.html`](docs/architecture/diagrams/system-architecture.html) in a browser.
@@ -204,7 +206,7 @@ Optional, more than one SMTP account: run `pnpm ethereal:account` again, then at
 docker compose up -d              # PostgreSQL, Redis (AOF), Elasticsearch
 pnpm install
 pnpm db:generate && pnpm db:migrate
-pnpm --filter @reachinbox/api dev # Express API on :4000
+pnpm --filter @supmail/api dev # Express API on :4000
 pnpm worker                       # BullMQ worker, in a second terminal
 ```
 
@@ -215,7 +217,7 @@ Start more `pnpm worker` processes for more capacity. They share Redis and Postg
 ### 3. Run the frontend (Next.js)
 
 ```bash
-pnpm --filter @reachinbox/web dev # dashboard on :3000, talks to the API on :4000
+pnpm --filter @supmail/web dev # dashboard on :3000, talks to the API on :4000
 ```
 
 Open <http://localhost:3000> and sign in with Google.

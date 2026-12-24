@@ -11,5 +11,6 @@ Short records. Each has Context, Decision, Consequences. Accepted records are no
 | 0005 | [Redis holds only the near future](0005-bounded-queue-horizon.md)                    | accepted |
 | 0006 | [Suppression list, unsubscribe and hard bounces](0006-suppression-and-bounces.md)    | accepted |
 | 0007 | [Search outbox](0007-search-outbox.md)                                               | accepted |
+| 0008 | [SupMail name and product scope](0008-supmail-name-and-scope.md)                     | accepted |
 
 Full context: [../architecture/overview.md](../architecture/overview.md).
