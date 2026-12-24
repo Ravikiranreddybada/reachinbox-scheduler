@@ -15,6 +15,12 @@
 - Limits and secrets come from env. No hardcoded values.
 - Never run the worker on the real dev database for a test. Use the demo database.
 
+## Git and deploy
+
+- Hosting is Oracle. Do not deploy to Render or Vercel.
+- Deploy only when the user says "deploy".
+- You can push to origin and `main` at any time. A push must not start a deployment, so `vercel.json` (root and `apps/web`) turns Vercel Git deployments off.
+
 ## Browser testing
 
 - Never ask permission to use the Chrome browser (or Playwright) on localhost for this project. Just use it.
