@@ -19,6 +19,8 @@
 
 - Hosting is Oracle. Do not deploy to Render or Vercel.
 - Deploy only when the user says "deploy".
+- Deploys are manual. The steps are in `docs/reference/oracle-deploy.md` (local only). Never commit server or SSH details: this repo is public.
+- The server has 1 GB RAM. Keep memory use low, build the web app off the server, and do not run Elasticsearch there.
 - You can push to origin and `main` at any time. A push must not start a deployment, so `vercel.json` (root and `apps/web`) turns Vercel Git deployments off.
 
 ## Browser testing
