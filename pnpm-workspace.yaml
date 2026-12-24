@@ -4,6 +4,12 @@ packages:
 overrides:
   '@opentelemetry/api': 1.9.0
   deepmerge-ts: ^8.0.0
+  # Security fixes that the parent packages do not use yet
+  domutils: ^4.1.0
+  effect: ^3.22.1
+  # bullmq 5 uses cron-parser only for cron patterns, and this app has none
+  bullmq>cron-parser: ^5.10.1
+  bullmq>semver: ^7.8.6
   postcss: ^8.5.23
 allowBuilds:
   '@prisma/client': true
