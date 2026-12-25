@@ -1083,6 +1083,75 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/commands:
+    get:
+      summary: 'Command centre: the latest plans of the workspace'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Make a plan from a typed request. Nothing runs. 422 NO_PLAN when it cannot be planned'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/commands/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Run a plan, once, as the person who made it. Stops at the first error'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/commands/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Cancel a plan that has not run'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/move-in/preview:
+    post:
+      summary: 'Read a CSV and suggest the column mapping. Changes nothing'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/move-in/run:
+    post:
+      summary: 'Bring leads, suppressions or blocked domains in from a CSV (up to 5,000 rows)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/analytics:
     get:
       summary: 'Totals, days and accounts between two dates'

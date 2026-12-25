@@ -65,6 +65,8 @@ model User {
   pushWorkspace     PushSubscription[] @relation("PushWorkspace")
   pushDevices       PushSubscription[] @relation("PushAccount")
   hubspot           HubspotConnection?
+  commandPlans      CommandPlan[]      @relation("CommandWorkspace")
+  commandsMade      CommandPlan[]      @relation("CommandAuthor")
   hubspotSyncs      HubspotSync[]
 
   @@index([ownerId])
@@ -1064,4 +1066,36 @@ model HubspotSync {
 
   @@unique([userId, leadId])
   @@index([status])
+}
+
+enum CommandStatus {
+  DRAFT
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+/// Command centre (#01): a typed request, the plan of API calls built from it, and what ran.
+/// Nothing runs until the person who made it approves it.
+model CommandPlan {
+  id          String        @id @default(cuid())
+  workspaceId String
+  workspace   User          @relation("CommandWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  accountId   String
+  account     User          @relation("CommandAuthor", fields: [accountId], references: [id], onDelete: Cascade)
+  request     String
+  /// "rules" or "ai": how the plan was made.
+  planner     String
+  /// [{ action, title, input, sends }]
+  steps       Json
+  /// [{ status, ok, body }], one per step that ran.
+  results     Json          @default("[]")
+  status      CommandStatus @default(DRAFT)
+  note        String        @default("")
+  createdAt   DateTime      @default(now())
+  approvedAt  DateTime?
+  finishedAt  DateTime?
+
+  @@index([workspaceId, createdAt])
 }

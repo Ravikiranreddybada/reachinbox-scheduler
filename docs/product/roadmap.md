@@ -134,11 +134,17 @@ Done when: each funnel step counts only rows in the dates, a campaign named like
 
 Done when: a read key cannot write, a write key cannot send, a viewer's send key cannot write, MCP tools obey the same rules, a replay keeps the original, and a HubSpot outage leaves the row waiting. Tested in `services/developers.int.test.ts` and `domain/actions.test.ts`.
 
-### S12 · Command centre and moving in
+### S12 · Command centre and moving in (done 25 Dec 2026)
 
-- **Command centre** (#01): type what you want ("pause every campaign sending from sales@") and see a plan built from API calls. Nothing runs until you approve it.
-- **Move-in assistant** (#15): CSV import with field mapping for leads, suppressions and blocked domains from other tools. Imported campaigns start paused.
-- Hardening: a tenant isolation test for every route, and load and restart tests run again.
+- [x] **Command centre** (#01): type what you want ("pause every campaign sending from sales@") and see a plan built from the same action list as the MCP server (`domain/actions.ts`). Rules handle pause, resume, launch, block and create without AI; with an AI key, anything else is planned by the model, but only from that list, and every step is checked again. Nothing runs until the person who made the plan approves it. One approval wins (`DRAFT` to `RUNNING` in one update); each step is an API call with the person's own session, so role, audit and limits apply; the first error stops the plan. Session only, never an API key. A plan with no steps is already closed. Done 25 Dec 2026.
+- [x] **Move-in assistant** (#15): upload a CSV from another tool, check the guessed column mapping, and bring in leads (optionally into a list), unsubscribed and bounced addresses (with their reason) or blocked domains. It goes through the same services as adding by hand, so suppressions still stop sequences and a repeat of the file changes nothing. Up to 5,000 rows per file; bad rows are listed by spreadsheet row. Done 25 Dec 2026.
+- [x] Hardening: `routes/isolation.int.test.ts` calls every route that takes an id, as a stranger, with real ids from another workspace (more than 70 routes) and reads every list route. Nothing may succeed, leak or change. It found two routes (`GET /api/webhooks/:id/deliveries`, `GET /api/ai-columns/:id/values`) that answered 200 with an empty list for an id that is not yours; both now answer 404. The load test and the full integration suite were run again on the demo database and on a throwaway schema.
+
+Not built: importing campaigns from another tool. No tool gives a format we could read without guessing, so a campaign import would be invented behaviour.
+
+Known: `pnpm loadtest` can report "sender spacing" by a few milliseconds on a busy machine. The start time is stamped one database round trip after the Redis reservation, and the check allows 5 ms of that. Every email is still sent exactly once.
+
+Done when: a plan runs once and only after its maker approves, a stranger's ids do nothing on any route, and a file moved in twice adds nothing the second time. Tested in `services/commandMoveIn.int.test.ts`, `routes/isolation.int.test.ts` and `domain/commandPlan.test.ts`.
 
 ## Not planned
 

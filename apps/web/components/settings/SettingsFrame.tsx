@@ -6,6 +6,7 @@ import {
   Inbox,
   FileText,
   History,
+  PackageOpen,
   type LucideIcon,
   Puzzle,
   SlidersHorizontal,
@@ -26,6 +27,7 @@ const ITEMS: Array<{ href: string; label: string; Icon: LucideIcon }> = [
   { href: '/settings/knowledge', label: 'Knowledge Base', Icon: BookOpen },
   { href: '/settings/templates', label: 'Templates', Icon: FileText },
   { href: '/settings/blocklist', label: 'Blocklist', Icon: Ban },
+  { href: '/settings/move-in', label: 'Move In', Icon: PackageOpen },
   { href: '/settings/audit-log', label: 'Audit Log', Icon: History },
 ];
 

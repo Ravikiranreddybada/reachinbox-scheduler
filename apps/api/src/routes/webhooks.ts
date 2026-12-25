@@ -88,6 +88,8 @@ router.get(
   '/:id/deliveries',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
+    const owned = await prisma.webhook.count({ where: { id, userId: req.userId! } });
+    if (!owned) throw new HttpError(404, 'Webhook not found');
     const items = await prisma.webhookDelivery.findMany({
       where: { webhookId: id, webhook: { userId: req.userId! } },
       orderBy: { createdAt: 'desc' },

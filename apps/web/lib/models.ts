@@ -477,3 +477,23 @@ export interface QueueReport {
   totals: { scheduled: number; waiting: number; sending: number; failed: number };
   mailboxes: QueueMailbox[];
 }
+
+export type CommandStatus = 'DRAFT' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
+export interface CommandStep {
+  action: string;
+  title: string;
+  input: Record<string, unknown>;
+  sends: boolean;
+}
+export interface CommandPlan {
+  id: string;
+  request: string;
+  planner: 'rules' | 'ai';
+  steps: CommandStep[];
+  results: Array<{ status: number; ok: boolean; body: string }>;
+  status: CommandStatus;
+  note: string;
+  createdAt: string;
+  finishedAt: string | null;
+  mine: boolean;
+}

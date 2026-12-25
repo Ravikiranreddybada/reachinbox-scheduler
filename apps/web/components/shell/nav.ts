@@ -13,6 +13,7 @@ import {
   MdRocketLaunch,
   MdSend,
   MdSettings,
+  MdTerminal,
   MdViewList,
   MdViewKanban,
 } from 'react-icons/md';
@@ -42,6 +43,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: '/ai-columns', label: 'AI Columns', Icon: MdAutoAwesome },
   { href: '/onebox', label: 'Onebox', Icon: MdInbox, tabBar: true },
   { href: '/pipeline', label: 'Pipeline', Icon: MdViewKanban },
+  { href: '/command', label: 'Command Centre', Icon: MdTerminal },
   { href: '/analytics', label: 'Analytics', Icon: MdBarChart, tabBar: true },
   { href: '/website-visitor', label: 'Website Visitors', Icon: MdLanguage },
   { href: '/inbox-placement', label: 'Inbox Placement', Icon: MdAssignmentTurnedIn },

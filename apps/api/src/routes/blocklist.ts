@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { DOMAIN } from '../domain/blocklist.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idParam } from '../http/pagination.js';
@@ -8,7 +9,6 @@ import { suppressRecipient } from '../services/suppressions.js';
 
 /** People and domains that never get an email from this workspace. */
 const router = Router();
-const DOMAIN = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 router.get(
   '/',

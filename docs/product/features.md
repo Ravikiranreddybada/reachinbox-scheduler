@@ -235,6 +235,8 @@ These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 | —   | Funnel                 | ✅     | P1  | Contacted, replied, positive, meeting, won, each counted from stored rows in the dates. S10           |
 | #53 | Scoped API keys        | ✅     | P1  | READ, WRITE, SEND, checked after the role; keys from before S11 kept send rights. S11                 |
 | #54 | Webhook replay         | ✅     | P1  | One delivery or every failed one since a time, as new deliveries with `replayOf`. S11                 |
+| #01 | Command centre         | ✅     | P1  | `CommandPlan`: a plan of API calls, run only after its maker approves. Session only. S12              |
+| #15 | Move-in assistant      | ✅     | P1  | `POST /api/move-in/preview` and `/run`: leads, suppressions, blocked domains from a CSV. S12          |
 
 ## Not from the research, already in SupMail
 

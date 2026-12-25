@@ -48,7 +48,9 @@ import webhookRoutes from './routes/webhooks.js';
 import websiteRoutes from './routes/websites.js';
 import { accountRoutes, workspaceRoutes } from './routes/workspaces.js';
 import auditRoutes from './routes/audit.js';
+import commandRoutes from './routes/commands.js';
 import dealRoutes from './routes/deals.js';
+import moveInRoutes from './routes/moveIn.js';
 import knowledgeRoutes from './routes/knowledge.js';
 import replyDraftRoutes from './routes/replyDrafts.js';
 import queueRoutes from './routes/queue.js';
@@ -255,6 +257,8 @@ export function createApp() {
     deals: 'deal',
     'reply-drafts': 'reply_draft',
     hubspot: 'hubspot',
+    commands: 'command',
+    'move-in': 'move_in',
   };
   for (const [path, routes] of [
     ['leads', leadRoutes],
@@ -284,6 +288,8 @@ export function createApp() {
     ['knowledge', knowledgeRoutes],
     ['reply-drafts', replyDraftRoutes],
     ['deals', dealRoutes],
+    ['commands', commandRoutes],
+    ['move-in', moveInRoutes],
   ] as const) {
     const audited = AUDITED[path];
     app.use(

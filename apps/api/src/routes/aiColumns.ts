@@ -98,6 +98,8 @@ router.get(
         ...pageQuery,
       })
       .parse(req.query);
+    const owned = await prisma.aiColumn.count({ where: { id, userId: req.userId! } });
+    if (!owned) throw new HttpError(404, 'Column not found');
     const where = {
       columnId: id,
       column: { userId: req.userId! },
