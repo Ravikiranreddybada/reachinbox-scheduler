@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { HttpError } from '../http/errors.js';
 import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
+import { logger } from './logger.js';
 import {
   atLeast,
   ROLE_DENIED,
@@ -119,20 +120,29 @@ export async function assertStillAllowed(req: Request): Promise<void> {
  * cookie stops working immediately and the deny-list cleans itself up.
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const token = req.cookies?.session;
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  const expired = () => {
+    res.clearCookie('session', { ...sessionCookieOptions, maxAge: undefined });
+    return res.status(401).json({ error: 'Session expired' });
+  };
+  // A bad token is the only proof of a bad session. Nothing else signs a person out.
+  const payload = await verifySession(token).catch(() => null);
+  if (!payload) return expired();
   try {
-    const token = req.cookies?.session;
-    if (!token) return res.status(401).json({ error: 'Authentication required' });
-    const payload = await verifySession(token);
     const issuedAt = payload.iat ?? 0;
-    if (await sessionEnded(payload.sub, payload.jti, issuedAt)) throw new Error('Session revoked');
+    if (await sessionEnded(payload.sub, payload.jti, issuedAt)) return expired();
     const workspace = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
     req.accountId = payload.sub;
     req.session = { jti: payload.jti, issuedAt };
     req.userId = workspace.id;
     req.role = workspace.role;
-  } catch {
-    res.clearCookie('session', { ...sessionCookieOptions, maxAge: undefined });
-    return res.status(401).json({ error: 'Session expired' });
+  } catch (error) {
+    // Redis or the database did not answer: the session may well be fine.
+    logger.error({ event: 'auth.check_failed', err: error });
+    return res
+      .status(503)
+      .json({ error: 'SupMail is busy. Try again in a moment.', code: 'AUTH_UNAVAILABLE' });
   }
   if (roleAllows(req, res)) next();
 }

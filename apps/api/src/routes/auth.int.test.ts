@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from '../../test/http.js';
 import { prisma, redis } from '../lib/infra.js';
 import { emailQueue, searchSyncQueue } from '../queues/emailQueue.js';
@@ -111,5 +111,25 @@ describe('password reset', () => {
 
     expect(reset.status).toBe(200);
     expect(await useKey()).toBe(401);
+  });
+});
+
+describe('a session check that cannot be made', () => {
+  it('answers 503 and keeps the cookie, then works again', async () => {
+    const session = (await post('/signup', person())).cookie!.split(';')[0]!;
+    const me = () => fetch(`${origin}/auth/me`, { headers: { cookie: session } });
+    const spy = vi.spyOn(redis, 'mget').mockRejectedValueOnce(new Error('redis is down'));
+    const during = await me();
+    spy.mockRestore();
+
+    expect(during.status).toBe(503);
+    expect(during.headers.get('set-cookie')).toBeNull();
+    expect((await me()).status).toBe(200);
+  });
+
+  it('still answers 401 and clears the cookie for a token that is not ours', async () => {
+    const response = await fetch(`${origin}/auth/me`, { headers: { cookie: 'session=forged' } });
+    expect(response.status).toBe(401);
+    expect(response.headers.get('set-cookie')).toContain('session=;');
   });
 });

@@ -4,7 +4,7 @@ Contract: [openapi.yaml](openapi.yaml). It is the source of truth. The endpoint 
 
 ## Conventions
 
-- Auth: signed session cookie from a login, or an API key as `Authorization: Bearer ri_…`. Keys work only on campaigns, leads, lead lists, threads, analytics and the blocklist. Every query is scoped to the tenant (user).
+- Auth: signed session cookie from a login, or an API key as `Authorization: Bearer ri_…`. A 401 means the session or key is not valid. A 503 with `AUTH_UNAVAILABLE` means it could not be checked: keep the cookie and try again. Keys work only on campaigns, leads, lead lists, threads, analytics and the blocklist. Every query is scoped to the tenant (user).
 - Writes need a same-origin `Origin` or Fetch-Metadata header (CSRF check).
 - `POST /api/emails` is idempotent. Send an `idempotencyKey` in the body (8–128 chars). Same key + same payload → `200`, `replayed: true`. Same key + new payload → `409 IDEMPOTENCY_KEY_REUSED`. New → `202`.
 - Lists use cursor pagination (`cursor`).
