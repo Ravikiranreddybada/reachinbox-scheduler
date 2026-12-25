@@ -17,15 +17,16 @@ Variables: [root README → Configuration](../../README.md#configuration).
 
 ## Commands
 
-| Command                 | Does                                                                                                                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm test`             | Unit tests. No infra needed.                                                                                                                                                        |
-| `pnpm test:integration` | Real PostgreSQL + Redis. Fresh schema, Redis DB 15. If Postgres or Redis use other ports, set `TEST_DATABASE_URL` and `TEST_REDIS_URL`, or vitest stops with "No test files found". |
-| `pnpm typecheck`        | Strict type-check: API (src and tests) and web.                                                                                                                                     |
-| `pnpm lint`             | ESLint.                                                                                                                                                                             |
-| `pnpm format:check`     | Prettier.                                                                                                                                                                           |
-| `pnpm verify`           | format + lint + unit + typecheck + build. Run before a PR.                                                                                                                          |
-| `pnpm loadtest`         | Throughput and invariants.                                                                                                                                                          |
+| Command                 | Does                                                                                                                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`             | Unit tests. No infra needed.                                                                                                                                                                                                                        |
+| `pnpm test:integration` | Real PostgreSQL + Redis. Fresh schema, Redis DB 15. If Postgres or Redis use other ports, set `TEST_DATABASE_URL` and `TEST_REDIS_URL`, or vitest stops with "No test files found".                                                                 |
+| `pnpm test:e2e`         | Browser test: log in, publish a campaign, see it sent. Builds the web app for `localhost`, needs ports 3000 and 4000 free, and uses the same test PostgreSQL (schema `e2e`) and Redis as above. First run: `pnpm exec playwright install chromium`. |
+| `pnpm typecheck`        | Strict type-check: API (src and tests) and web.                                                                                                                                                                                                     |
+| `pnpm lint`             | ESLint.                                                                                                                                                                                                                                             |
+| `pnpm format:check`     | Prettier.                                                                                                                                                                                                                                           |
+| `pnpm verify`           | format + lint + unit + typecheck + build. Run before a PR.                                                                                                                                                                                          |
+| `pnpm loadtest`         | Throughput and invariants.                                                                                                                                                                                                                          |
 
 ## Where code goes
 

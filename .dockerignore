@@ -5,5 +5,7 @@
 .env
 .env.*
 coverage
+test-results
+e2e
 docs
 *.log
