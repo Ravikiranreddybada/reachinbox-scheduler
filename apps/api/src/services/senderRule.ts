@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { isCaptureHost } from '../domain/systemMail.js';
 import { prisma } from '../lib/infra.js';
 
 /**
@@ -8,8 +9,7 @@ import { prisma } from '../lib/infra.js';
  */
 
 /** True when the shared account only captures mail (Ethereal, stream): nothing is delivered. */
-export const TEST_MODE =
-  env.DELIVERY_TRANSPORT === 'stream' || /(^|\.)ethereal\.email$/i.test(env.ETHEREAL_HOST);
+export const TEST_MODE = env.DELIVERY_TRANSPORT === 'stream' || isCaptureHost(env.ETHEREAL_HOST);
 
 export const NOT_CONNECTED_MESSAGE =
   'This mailbox is not connected. Connect it in Email Accounts, or send from your login email.';

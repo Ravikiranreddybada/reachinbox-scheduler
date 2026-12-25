@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { type FormEvent, useState, useSyncExternalStore } from 'react';
 import { request } from '@/lib/api';
 import { EMAIL_RE } from '@/lib/format';
+import { usePasswordReset } from '@/lib/usePasswordReset';
 import { AuthFrame, MIN_PASSWORD } from './AuthScreen';
 import { Button, Input } from './ui/primitives';
 
@@ -49,6 +50,7 @@ function useSubmit(path: string) {
 export function ForgotPassword() {
   const [email, setEmail] = useState('');
   const { error, setError, busy, done, run } = useSubmit('/auth/forgot');
+  const available = usePasswordReset();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError('Enter a valid email address.');
@@ -57,7 +59,9 @@ export function ForgotPassword() {
   return (
     <AuthFrame onSubmit={submit}>
       <Title>Reset Password</Title>
-      {done ? (
+      {available === false ? (
+        <Done>This server cannot send account email yet. Use Log In with Google instead.</Done>
+      ) : done ? (
         <Done>
           {`If an account exists for ${email.trim()}, a link is on its way. It works for one hour.`}
         </Done>

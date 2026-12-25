@@ -2,6 +2,7 @@ import type { Email } from '@prisma/client';
 import { SignJWT, jwtVerify } from 'jose';
 import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
+import { systemMailRoute } from '../domain/systemMail.js';
 import { HttpError } from '../http/errors.js';
 import { endSessions } from '../lib/auth.js';
 import { prisma } from '../lib/infra.js';
@@ -15,7 +16,7 @@ import { enqueueDeliveries } from '../queues/emailQueue.js';
 const SYSTEM_USER = 'system';
 const PLACEHOLDER = '{{resetLink}}';
 const key = new TextEncoder().encode(env.SESSION_SECRET);
-const systemFrom = env.SYSTEM_MAIL_FROM ?? env.ETHEREAL_USER;
+const systemFrom = systemMailRoute(env)?.from;
 export const systemMailEnabled = Boolean(systemFrom);
 
 const BODY = `<p>Someone asked to reset the password of this account.</p>

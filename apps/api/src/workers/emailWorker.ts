@@ -50,7 +50,11 @@ import {
   switchBranch,
   stopLeads,
 } from '../services/sequence.js';
-import { transportFor, verifyDefaultTransport } from '../services/transports.js';
+import {
+  accountMailTransport,
+  transportFor,
+  verifyDefaultTransport,
+} from '../services/transports.js';
 import { CAMPAIGN_ID_HEADER, EMAIL_ID_HEADER, messageIdFor } from '../lib/mailIdentity.js';
 
 /**
@@ -395,7 +399,8 @@ export async function processDelivery(
       email.campaign.kind === 'SYSTEM' ? await fillSystemBody(email, body) : body,
       await stepCopies(email),
     );
-    const transport = await transportFor(email.sender);
+    const transport =
+      email.campaign.kind === 'SYSTEM' ? accountMailTransport() : await transportFor(email.sender);
     handedOver = true;
     info = await transport.sendMail({
       from: {

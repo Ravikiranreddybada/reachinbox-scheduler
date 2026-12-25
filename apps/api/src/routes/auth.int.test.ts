@@ -114,6 +114,15 @@ describe('password reset', () => {
   });
 });
 
+describe('password reset on a server that delivers nothing', () => {
+  it('says so instead of claiming the email was sent', async () => {
+    const options = await fetch(`${origin}/auth/options`);
+    expect(await options.json()).toEqual({ passwordReset: false });
+    const asked = await post('/forgot', { email: 'someone@example.com' });
+    expect(asked.status).toBe(503);
+  });
+});
+
 describe('a session check that cannot be made', () => {
   it('answers 503 and keeps the cookie, then works again', async () => {
     const session = (await post('/signup', person())).cookie!.split(';')[0]!;

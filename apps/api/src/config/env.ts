@@ -155,8 +155,13 @@ const schema = z
     SHEET_REFRESH_MIN_HOURS: z.coerce.number().int().min(1).max(720).default(6),
     /** The most rows in one lead export. */
     LEAD_EXPORT_MAX_ROWS: z.coerce.number().int().min(100).max(1_000_000).default(50_000),
-    /** From address of account mail, such as a password reset. Default: ETHEREAL_USER. */
+    /** From address of account mail, such as a password reset. Default: the login that sends it. */
     SYSTEM_MAIL_FROM: optionalString,
+    /** Real SMTP server for account mail only. Unset: the shared one, if it really delivers. */
+    SYSTEM_SMTP_HOST: optionalString,
+    SYSTEM_SMTP_PORT: z.coerce.number().int().default(587),
+    SYSTEM_SMTP_USER: optionalString,
+    SYSTEM_SMTP_PASSWORD: optionalString,
     /** Web push (I32). Make a pair with `npx web-push generate-vapid-keys`. Unset: push is off. */
     VAPID_PUBLIC_KEY: optionalString,
     VAPID_PRIVATE_KEY: optionalString,

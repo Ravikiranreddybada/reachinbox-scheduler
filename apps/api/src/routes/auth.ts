@@ -213,6 +213,9 @@ const resetLimit = redisRateLimit({
       .slice(0, 254),
 });
 
+/** What the sign-in page can offer. No session needed. */
+router.get('/options', (_req, res) => res.json({ passwordReset: systemMailEnabled }));
+
 /** The answer is the same for an unknown address, so it does not show who has an account. */
 router.post(
   '/forgot',

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
+import { systemMailRoute } from '../domain/systemMail.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { resolvePublicHost } from '../lib/safeHttp.js';
 import { OAUTH_SMTP, type OAuthMailbox, oauthAccessToken } from './mailboxAuth.js';
@@ -65,6 +66,19 @@ const defaultTransport: Transporter =
           env.WORKER_CONCURRENCY,
         ),
       );
+
+/** Account mail with its own login, so it can be real while the shared server is a test one. */
+const systemTransport: Transporter | null =
+  env.DELIVERY_TRANSPORT !== 'stream' && systemMailRoute(env)?.own
+    ? nodemailer.createTransport({
+        ...smtpOptions({ user: env.SYSTEM_SMTP_USER!, pass: env.SYSTEM_SMTP_PASSWORD! }, 2),
+        host: env.SYSTEM_SMTP_HOST,
+        port: env.SYSTEM_SMTP_PORT,
+        secure: env.SYSTEM_SMTP_PORT === 465,
+      })
+    : null;
+
+export const accountMailTransport = () => systemTransport ?? defaultTransport;
 
 /** Insertion-ordered, so the first key is the oldest entry. */
 const senderTransports = new Map<string, Transporter>();
@@ -150,6 +164,7 @@ async function probeLogin(auth: SmtpAuth, server?: SmtpServer): Promise<void> {
 
 export function closeTransports(): void {
   defaultTransport.close();
+  systemTransport?.close();
   for (const transport of senderTransports.values()) transport.close();
   senderTransports.clear();
 }

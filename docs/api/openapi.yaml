@@ -2052,6 +2052,12 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /auth/options:
+    get:
+      summary: 'What the sign-in page can offer (passwordReset: true when account mail can be delivered)'
+      security: []
+      responses:
+        '2XX': { description: OK }
   /auth/forgot:
     post:
       summary: 'Send a password reset link. Same answer for an unknown address'

@@ -8,6 +8,7 @@ import { API, request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { EMAIL_RE } from '@/lib/format';
 import { redirectError } from '@/lib/redirectErrors';
+import { usePasswordReset } from '@/lib/usePasswordReset';
 import { GoogleMark } from './GoogleMark';
 import { Logo, LogoTile } from './Logo';
 import { Button, Input } from './ui/primitives';
@@ -151,6 +152,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState(redirectError(params.get('auth_error')));
   const [busy, setBusy] = useState(false);
+  const canReset = usePasswordReset();
 
   // Already signed in? Skip the form.
   useEffect(() => {
@@ -244,7 +246,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
           {visible ? <Eye size={16} /> : <EyeOff size={16} />}
         </button>
       </div>
-      {!signup && (
+      {!signup && canReset && (
         <Link
           href="/forgot-password"
           className="block text-right text-sm text-neutral-600 hover:text-ink"
