@@ -314,7 +314,7 @@ describe('roles', () => {
     expect((await asViewer('GET', '/campaigns')).status).toBe(200);
 
     // Routes that check the role inside, or only touch the person's own view.
-    const selfChecked = /^\/api\/(workspaces|account|notifications\/read)/;
+    const selfChecked = /^\/api\/(workspaces|account|notifications\/read|push)/;
     const routes = writeRoutes().filter((route) => !selfChecked.test(route.path));
     expect(routes.length).toBeGreaterThan(30);
     const allowed: string[] = [];

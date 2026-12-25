@@ -1094,6 +1094,28 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/analytics/export:
+    get:
+      summary: 'CSV of the chosen dates: kind=days, campaigns or accounts'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/analytics/compare:
+    get:
+      summary: 'Two to five campaigns side by side (ids=a,b)'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/home:
     get:
       summary: 'Setup progress'
@@ -1119,6 +1141,37 @@ paths:
   /api/notifications/read:
     post:
       summary: 'Mark as read (all, or by ids)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/push:
+    get:
+      summary: 'Is push on, the public VAPID key, and is this browser (endpoint) subscribed'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Turn push on for this browser in the active workspace (any role)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Turn push off for this browser (any role)'
       security: [{ sessionCookie: [] }]
       responses:
         '2XX': { description: OK }
@@ -1387,6 +1440,16 @@ paths:
   /api/websites/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Turn the Slack alert for known visitors on or off ({slackAlerts})'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
     delete:
       summary: 'Delete a website and its visits'
       security: [{ sessionCookie: [] }]

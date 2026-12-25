@@ -9,13 +9,15 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/dates';
+import { currentEndpoint, pushSupported, turnOffPush, turnOnPush } from '@/lib/push';
 import { send, useAction, useApi } from '@/lib/query';
 import { Page } from '../shell/Page';
 import { Load } from '../ui/feedback';
-import { Button, PillTabs } from '../ui/primitives';
+import { Button, PillTabs, Switch } from '../ui/primitives';
 
 interface Notice {
   id: string;
@@ -126,9 +128,50 @@ export function NotificationList({ onOpen }: { onOpen?: () => void }) {
   );
 }
 
+/** Shown only when the server has push keys and this browser can show push. */
+function PushSwitch() {
+  const [endpoint, setEndpoint] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    currentEndpoint().then(setEndpoint, () => setEndpoint(null));
+  }, []);
+  const status = useApi<{ enabled: boolean; publicKey: string | null; subscribed: boolean }>(
+    endpoint === undefined ? null : '/push',
+    { endpoint },
+  );
+  if (!pushSupported() || !status.data?.enabled || !status.data.publicKey) return null;
+  const { publicKey, subscribed } = status.data;
+  const change = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) await turnOnPush(publicKey);
+      else await turnOffPush();
+      setEndpoint(await currentEndpoint());
+      await status.refetch();
+      toast.success(on ? 'Push is on for this browser.' : 'Push is off for this browser.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Push could not change.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className="mx-auto mb-4 flex max-w-3xl items-center gap-3 rounded-lg border border-line/60 bg-panel px-4 py-3 text-sm">
+      <span className="flex-1">
+        <span className="block font-medium">Push on this browser</span>
+        <span className="text-xs text-neutral-600">
+          Each notification also shows on this device, even when SupMail is closed.
+        </span>
+      </span>
+      <Switch label="Push on this browser" checked={subscribed} disabled={busy} onChange={change} />
+    </label>
+  );
+}
+
 export function NotificationsScreen() {
   return (
     <Page title="Notifications">
+      <PushSwitch />
       <NotificationList />
     </Page>
   );

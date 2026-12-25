@@ -5,16 +5,18 @@ import { toast } from 'sonner';
 import { ago } from '@/lib/dates';
 import type { List } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
+import { useApp } from '../AppProvider';
 import { Page } from '../shell/Page';
 import { Empty, Intro, Load } from '../ui/feedback';
 import { Confirm, Modal, Picker } from '../ui/overlay';
-import { Badge, Button, Card, Field, IconButton, Input } from '../ui/primitives';
+import { Badge, Button, Card, Field, IconButton, Input, Switch } from '../ui/primitives';
 
 interface Site {
   id: string;
   domain: string;
   visits: number;
   snippet: string;
+  slackAlerts: boolean;
 }
 interface Visitor {
   visitorId: string;
@@ -192,6 +194,30 @@ function Visitors({ site }: { site: Site }) {
   );
 }
 
+/** L28: post to Slack when a known lead is on this site, at most once a day per lead. */
+function SlackAlerts({ site }: { site: Site }) {
+  const { user } = useApp();
+  const connected = Boolean(user.slackConnection);
+  const change = useAction(
+    (on: boolean) => send('PATCH', `/websites/${site.id}`, { slackAlerts: on }),
+    { success: (_, on) => (on ? 'Slack alerts are on.' : 'Slack alerts are off.') },
+  );
+  return (
+    <span
+      className="flex items-center gap-2 text-sm text-neutral-600"
+      title={connected ? undefined : 'Connect Slack in Settings › Integrations first.'}
+    >
+      <Switch
+        label="Slack alert for known visitors"
+        checked={connected && site.slackAlerts}
+        disabled={!connected || change.isPending}
+        onChange={(on) => change.mutate(on)}
+      />
+      Slack alert
+    </span>
+  );
+}
+
 export function VisitorsScreen() {
   const query = useApi<List<Site>>('/websites');
   const [siteId, setSiteId] = useState('');
@@ -241,6 +267,7 @@ export function VisitorsScreen() {
                   options={items.map((item) => ({ value: item.id, label: item.domain }))}
                 />
                 <span className="text-neutral-600">{site.visits.toLocaleString()} page views</span>
+                <SlackAlerts site={site} />
                 <IconButton label={`Delete ${site.domain}`} onClick={() => setDeleting(site)}>
                   <Trash2 size={15} />
                 </IconButton>

@@ -52,6 +52,21 @@ router.post(
   }),
 );
 
+/** L28: alert the workspace's Slack when a known lead visits this site. */
+router.patch(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { slackAlerts } = z.object({ slackAlerts: z.boolean() }).strict().parse(req.body);
+    const result = await prisma.website.updateMany({
+      where: { id, userId: req.userId! },
+      data: { slackAlerts },
+    });
+    if (!result.count) throw new HttpError(404, 'Website not found');
+    res.json({ id, slackAlerts });
+  }),
+);
+
 router.delete(
   '/:id',
   asyncHandler(async (req, res) => {

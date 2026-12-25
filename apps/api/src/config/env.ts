@@ -157,6 +157,13 @@ const schema = z
     LEAD_EXPORT_MAX_ROWS: z.coerce.number().int().min(100).max(1_000_000).default(50_000),
     /** From address of account mail, such as a password reset. Default: ETHEREAL_USER. */
     SYSTEM_MAIL_FROM: optionalString,
+    /** Web push (I32). Make a pair with `npx web-push generate-vapid-keys`. Unset: push is off. */
+    VAPID_PUBLIC_KEY: optionalString,
+    VAPID_PRIVATE_KEY: optionalString,
+    /** Who the push services can contact: mailto:you@example.com or an https:// page. */
+    VAPID_SUBJECT: optionalString,
+    /** A known website visitor alerts Slack at most once in this many hours, per lead and site. */
+    VISITOR_ALERT_HOURS: z.coerce.number().int().min(1).max(720).default(24),
     SLACK_CLIENT_ID: optionalString,
     SLACK_CLIENT_SECRET: optionalString,
     SLACK_REDIRECT_URI: optionalString,

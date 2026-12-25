@@ -23,6 +23,7 @@ import authRoutes from './routes/auth.js';
 import campaignRoutes from './routes/campaigns.js';
 import emailRoutes from './routes/emails.js';
 import leadListRoutes from './routes/leadLists.js';
+import pushRoutes from './routes/push.js';
 import leadRoutes from './routes/leads.js';
 import aiRoutes from './routes/ai.js';
 import aiColumnRoutes from './routes/aiColumns.js';
@@ -251,6 +252,7 @@ export function createApp() {
     ['analytics', analyticsRoutes],
     ['home', homeRoutes],
     ['notifications', notificationRoutes],
+    ['push', pushRoutes],
     ['templates', templateRoutes],
     ['signatures', signatureRoutes],
     ['saved-searches', savedSearchRoutes],

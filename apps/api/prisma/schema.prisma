@@ -62,6 +62,8 @@ model User {
   knowledge         KnowledgeEntry[]
   replyDrafts       ReplyDraft[]
   deals             Deal[]
+  pushWorkspace     PushSubscription[] @relation("PushWorkspace")
+  pushDevices       PushSubscription[] @relation("PushAccount")
 
   @@index([ownerId])
 }
@@ -572,12 +574,14 @@ model BlockedDomain {
 
 /// First-party visit tracking for a site the user owns.
 model Website {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  domain    String
-  createdAt DateTime @default(now())
-  visits    Visit[]
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domain      String
+  /// Post to the workspace's Slack when a known lead visits (L28).
+  slackAlerts Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  visits      Visit[]
 
   @@unique([userId, domain])
 }
@@ -995,4 +999,20 @@ model Deal {
 
   @@index([userId, status])
   @@index([leadId])
+}
+
+/// A browser that shows web push for one person in one workspace (I32).
+model PushSubscription {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   User     @relation("PushWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  accountId   String
+  account     User     @relation("PushAccount", fields: [accountId], references: [id], onDelete: Cascade)
+  endpoint    String
+  p256dh      String
+  auth        String
+  createdAt   DateTime @default(now())
+
+  @@unique([endpoint, workspaceId])
+  @@index([workspaceId])
 }

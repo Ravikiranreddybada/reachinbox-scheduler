@@ -29,6 +29,8 @@ export const keys = {
   deliveryReceipt: (emailId: string) => `ri:receipt:${emailId}`,
   quotaAlert: (userId: string, scope: string, subject: string, window: number) =>
     `ri:alert:${tag(userId)}:${scope}:${subject}:${window}`,
+  visitorAlert: (userId: string, siteId: string, leadId: string) =>
+    `ri:visitor-alert:${tag(userId)}:${siteId}:${leadId}`,
   revokedSession: (jti: string) => `ri:session:revoked:${jti}`,
   sessionFloor: (userId: string) => `ri:session:floor:${userId}`,
   httpRate: (bucket: string, subject: string, window: number) =>

@@ -4,6 +4,7 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
 import { env } from '../config/env.js';
+import { csvCell } from '../domain/csv.js';
 import { describeFilters, parseLeadQuery, type QueryFilters } from '../domain/leadQuery.js';
 import { prisma } from '../lib/infra.js';
 import { aiEnabledFor, askClaude } from '../services/ai.js';
@@ -93,11 +94,7 @@ const FIELDS = [
 const PAGE = 1_000;
 
 /** A spreadsheet runs a cell that starts with = + - or @, so such a cell gets a leading quote. */
-const cell = (value: unknown) => {
-  const text = String(value ?? '');
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-};
+const cell = csvCell;
 const customOf = (value: unknown) =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)

@@ -17,6 +17,16 @@
 - Deferrals (quota pressure, expected near hour boundaries).
 - Prevented duplicates (receipt saved a resend; informational).
 
+## Web push
+
+Push is off until the server has a VAPID key pair. Make one once and keep it: a new pair stops every browser that turned push on.
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (`mailto:` or an `https://` page) for the API and the worker, then each person turns push on in Notifications. Browsers need HTTPS (localhost works for testing).
+
 ## Scaling
 
 API and workers are stateless. Add replicas:

@@ -4,6 +4,7 @@ import { decryptSecret } from '../lib/crypto.js';
 import { prisma, redis } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { postJson } from '../lib/safeHttp.js';
+import { pushToWorkspace } from './push.js';
 
 export const WEBHOOK_EVENTS = [
   'email.sent',
@@ -62,6 +63,7 @@ export async function notify(
   data: { type: string; title: string; body?: string; href?: string },
 ): Promise<void> {
   await prisma.notification.create({ data: { userId, ...data } });
+  inBackground(pushToWorkspace(userId, data), 'push');
 }
 
 export async function deliverWebhook(deliveryId: string): Promise<void> {

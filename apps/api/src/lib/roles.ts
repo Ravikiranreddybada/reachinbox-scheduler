@@ -26,7 +26,12 @@ const ADMIN_PREFIXES = ['/api/api-keys', '/api/webhooks', '/api/ai/key'];
 const SELF_CHECKED = ['/api/workspaces', '/api/account'];
 
 /** Writes that change nothing anyone else relies on, so every role may make them. */
-const ANY_ROLE_WRITES = new Set(['POST /api/notifications/read']);
+const ANY_ROLE_WRITES = new Set([
+  'POST /api/notifications/read',
+  // Push is per browser and per person: it changes nothing shared.
+  'POST /api/push',
+  'DELETE /api/push',
+]);
 
 /** The least role a request needs. Paths are without the query string. */
 export function roleNeeded(method: string, path: string): Role {

@@ -125,3 +125,84 @@ export async function overview({ userId, from, to, timezone, campaignId }: Overv
     senders,
   };
 }
+
+export interface Funnel {
+  contacted: number;
+  replied: number;
+  positive: number;
+  meeting: number;
+  won: number;
+}
+
+/**
+ * The outreach funnel, each step counted from stored rows in the range:
+ * contacted and replied are people emailed in the range (and who answered),
+ * positive are opportunities whose reply came in the range, meeting are
+ * conversations started in the range whose tag is a meeting tag, and won are
+ * deals closed as won in the range. Nothing is estimated or carried over.
+ */
+export async function funnel(
+  { userId, from, to, campaignId }: Omit<OverviewFilter, 'timezone'>,
+  meetingTags: string[],
+): Promise<Funnel> {
+  const tags = meetingTags.map((tag) => tag.toLowerCase());
+  const [people, positive, meeting, won] = await Promise.all([
+    prisma.$queryRaw<Array<{ contacted: number; replied: number }>>`
+      SELECT count(DISTINCT lower(e."recipient")) FILTER (WHERE e."status" = 'SENT')::int AS contacted,
+        count(DISTINCT lower(e."recipient")) FILTER (WHERE e."repliedAt" IS NOT NULL)::int AS replied
+      FROM "Email" e JOIN "Campaign" c ON c."id" = e."campaignId"
+      WHERE e."userId" = ${userId} AND c."kind" IN ('QUICK', 'SEQUENCE')
+        AND e."sentAt" >= ${from} AND e."sentAt" < ${to}
+        ${campaignId ? Prisma.sql`AND e."campaignId" = ${campaignId}` : Prisma.empty}`,
+    prisma.campaignLead.count({
+      where: {
+        opportunity: true,
+        repliedAt: { gte: from, lt: to },
+        campaign: { userId, ...(campaignId ? { id: campaignId } : {}) },
+      },
+    }),
+    tags.length
+      ? prisma.$queryRaw<Array<{ count: number }>>`
+          SELECT count(DISTINCT lower(t."contactEmail"))::int AS count FROM "Thread" t
+          WHERE t."userId" = ${userId} AND lower(t."tag") IN (${Prisma.join(tags)})
+            AND t."createdAt" >= ${from} AND t."createdAt" < ${to}
+            ${campaignId ? Prisma.sql`AND t."campaignId" = ${campaignId}` : Prisma.empty}`
+      : Promise.resolve([{ count: 0 }]),
+    prisma.deal.count({
+      where: {
+        userId,
+        status: 'WON',
+        closedAt: { gte: from, lt: to },
+        ...(campaignId ? { thread: { campaignId } } : {}),
+      },
+    }),
+  ]);
+  return {
+    contacted: people[0]?.contacted ?? 0,
+    replied: people[0]?.replied ?? 0,
+    positive,
+    meeting: meeting[0]?.count ?? 0,
+    won,
+  };
+}
+
+/** Per campaign, counted from emails sent in the range. */
+export function campaignsInRange({
+  userId,
+  from,
+  to,
+  campaignId,
+}: Omit<OverviewFilter, 'timezone'>) {
+  return prisma.$queryRaw<
+    Array<
+      { id: string; name: string; status: string } & Omit<CampaignStats, 'leads' | 'opportunities'>
+    >
+  >`
+    SELECT c."id", c."name", c."status"::text AS status, ${counters},
+      count(e."repliedAt")::int AS replied
+    FROM "Email" e JOIN "Campaign" c ON c."id" = e."campaignId"
+    WHERE e."userId" = ${userId} AND c."kind" IN ('QUICK', 'SEQUENCE')
+      AND e."sentAt" >= ${from} AND e."sentAt" < ${to}
+      ${campaignId ? Prisma.sql`AND e."campaignId" = ${campaignId}` : Prisma.empty}
+    GROUP BY 1, 2, 3 ORDER BY sent DESC LIMIT 1000`;
+}

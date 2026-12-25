@@ -5,6 +5,7 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { prisma } from '../lib/infra.js';
 import { readToken, signToken } from '../lib/tracking.js';
 import { emitWebhook, inBackground } from '../services/activity.js';
+import { alertKnownVisitor } from '../services/notifications.js';
 
 /** Public endpoints: open pixel, click redirect, and the website visitor script. */
 const router = Router();
@@ -131,6 +132,18 @@ router.post(
     await prisma.visit.create({
       data: { websiteId: site.id, visitorId: v, path: p, referrer: r, leadId: lead?.id },
     });
+    if (lead && site.slackAlerts) {
+      inBackground(
+        alertKnownVisitor({
+          userId: site.userId,
+          siteId: site.id,
+          domain: site.domain,
+          path: p,
+          lead,
+        }),
+        'visitor_alert',
+      );
+    }
     res.status(204).end();
   }),
 );

@@ -102,31 +102,31 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 4. Leads
 
-| ID      | Capability                      | Status | Pri | Notes                                                          |
-| ------- | ------------------------------- | ------ | --- | -------------------------------------------------------------- |
-| L01     | B2B contact database            | ⛔     | P2  | Needs a paid data licence. Lead Finder searches your own leads |
-| L02     | Plain-language lead search      | ✅     | P1  | Word rules or Claude, then PostgreSQL full-text search. S8     |
-| L03–L06 | Title, industry, place, company | ✅     | P1  | Over your own leads                                            |
-| L07     | Saved searches                  | ✅     | P1  |                                                                |
-| L08     | Recent searches                 | ✅     | P1  |                                                                |
-| L09     | Reveal email                    | ⛔     | P1  | Needs a data provider                                          |
-| L10     | Bulk export                     | ✅     | P0  | `components/leads/export.ts`                                   |
-| L11     | Skip leads already added        | ✅     | P0  |                                                                |
-| L12–L14 | CSV, manual, drag and drop      | ✅     | P0  |                                                                |
-| L15     | Google Sheets import            | ✅     | P1  | Shared link, CSV export. S8                                    |
-| L16     | Google Sheets sync              | ✅     | P1  | BullMQ delayed job; adds and updates only. S8                  |
-| L17–L18 | Lead lists                      | ✅     | P0  |                                                                |
-| L19     | Custom columns                  | ✅     | P0  | `Lead.custom`                                                  |
-| L20     | Lead status                     | ✅     | P0  | `CampaignLeadStatus`                                           |
-| L21     | Engagement filters              | ✅     | P1  | Opened, clicked, replied, bounced, per campaign. S8            |
-| L22     | Export by status                | ✅     | P1  | Server CSV, `GET /api/leads/export`. S8                        |
-| L23     | Email check                     | ✅     | P0  | Syntax, MX, disposable domains. `POST /api/leads/check`        |
-| L24     | Check history                   | 🟡     | P1  | Last result is kept. No credits, by design                     |
-| L25     | AI enrichment                   | ✅     | P1  | AI columns and website summaries. S7                           |
-| L26     | Website visitors                | ✅     | P2  | First-party script. Shows known leads only                     |
-| L27     | Visitor views                   | 🟡     | P2  | One view per site                                              |
-| L28     | Visitor Slack alert             | ⬜     | P2  | S10                                                            |
-| L29     | Export history                  | ✅     | P1  | `LeadExport`, run again. S8                                    |
+| ID      | Capability                      | Status | Pri | Notes                                                                    |
+| ------- | ------------------------------- | ------ | --- | ------------------------------------------------------------------------ |
+| L01     | B2B contact database            | ⛔     | P2  | Needs a paid data licence. Lead Finder searches your own leads           |
+| L02     | Plain-language lead search      | ✅     | P1  | Word rules or Claude, then PostgreSQL full-text search. S8               |
+| L03–L06 | Title, industry, place, company | ✅     | P1  | Over your own leads                                                      |
+| L07     | Saved searches                  | ✅     | P1  |                                                                          |
+| L08     | Recent searches                 | ✅     | P1  |                                                                          |
+| L09     | Reveal email                    | ⛔     | P1  | Needs a data provider                                                    |
+| L10     | Bulk export                     | ✅     | P0  | `components/leads/export.ts`                                             |
+| L11     | Skip leads already added        | ✅     | P0  |                                                                          |
+| L12–L14 | CSV, manual, drag and drop      | ✅     | P0  |                                                                          |
+| L15     | Google Sheets import            | ✅     | P1  | Shared link, CSV export. S8                                              |
+| L16     | Google Sheets sync              | ✅     | P1  | BullMQ delayed job; adds and updates only. S8                            |
+| L17–L18 | Lead lists                      | ✅     | P0  |                                                                          |
+| L19     | Custom columns                  | ✅     | P0  | `Lead.custom`                                                            |
+| L20     | Lead status                     | ✅     | P0  | `CampaignLeadStatus`                                                     |
+| L21     | Engagement filters              | ✅     | P1  | Opened, clicked, replied, bounced, per campaign. S8                      |
+| L22     | Export by status                | ✅     | P1  | Server CSV, `GET /api/leads/export`. S8                                  |
+| L23     | Email check                     | ✅     | P0  | Syntax, MX, disposable domains. `POST /api/leads/check`                  |
+| L24     | Check history                   | 🟡     | P1  | Last result is kept. No credits, by design                               |
+| L25     | AI enrichment                   | ✅     | P1  | AI columns and website summaries. S7                                     |
+| L26     | Website visitors                | ✅     | P2  | First-party script. Shows known leads only                               |
+| L27     | Visitor views                   | 🟡     | P2  | One view per site                                                        |
+| L28     | Visitor Slack alert             | ✅     | P2  | Per site switch; once per lead and site every `VISITOR_ALERT_HOURS`. S10 |
+| L29     | Export history                  | ✅     | P1  | `LeadExport`, run again. S8                                              |
 
 ## 5. Onebox (unified inbox)
 
@@ -151,8 +151,8 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | I28     | Attachments                                                            | ✅     | P1  |                                                                                                                        |
 | I29     | Link an email to a lead                                                | ✅     | P1  | `Thread.leadId`, set on ingest by campaign or email; link, create or unlink by hand. S9                                |
 | I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                                                                                        |
-| I31     | Phone layout and install (PWA)                                         | ✅     | P1  | `app/manifest.ts`, icons in `public/icons`. No service worker                                                          |
-| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                                                                                          |
+| I31     | Phone layout and install (PWA)                                         | ✅     | P1  | `app/manifest.ts`, icons in `public/icons`. `public/sw.js` shows push only; it caches nothing                          |
+| I32     | Push notifications                                                     | ✅     | P1  | Web push with VAPID keys from env; each person turns it on per browser in Notifications. S10                           |
 
 ## 6. Deliverability
 
@@ -178,16 +178,16 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 7. Analytics
 
-| ID      | Capability                                                 | Status | Pri | Notes           |
-| ------- | ---------------------------------------------------------- | ------ | --- | --------------- |
-| R01–R02 | Overall and per campaign                                   | ✅     | P0  |                 |
-| R03     | Per mailbox                                                | ✅     | P1  | Accounts tab    |
-| R04–R11 | Contacted, sent, opens, clicks, replies, positive, bounces | ✅     | P0  |                 |
-| R12–R13 | Opportunity value                                          | ✅     | P1  | `prospectValue` |
-| R14     | Leave out auto replies                                     | ✅     | P1  | Global setting  |
-| R15–R16 | Date and campaign filters                                  | ✅     | P0  |                 |
-| R17     | Download analytics                                         | ⬜     | P1  | CSV, S10        |
-| R18     | Compare campaigns                                          | ⬜     | P1  | S10             |
+| ID      | Capability                                                 | Status | Pri | Notes                                                                     |
+| ------- | ---------------------------------------------------------- | ------ | --- | ------------------------------------------------------------------------- |
+| R01–R02 | Overall and per campaign                                   | ✅     | P0  |                                                                           |
+| R03     | Per mailbox                                                | ✅     | P1  | Accounts tab                                                              |
+| R04–R11 | Contacted, sent, opens, clicks, replies, positive, bounces | ✅     | P0  |                                                                           |
+| R12–R13 | Opportunity value                                          | ✅     | P1  | `prospectValue`                                                           |
+| R14     | Leave out auto replies                                     | ✅     | P1  | Global setting                                                            |
+| R15–R16 | Date and campaign filters                                  | ✅     | P0  |                                                                           |
+| R17     | Download analytics                                         | ✅     | P1  | Server CSV per day, campaign or account: `GET /api/analytics/export`. S10 |
+| R18     | Compare campaigns                                          | ✅     | P1  | Two to five side by side: `GET /api/analytics/compare`. S10               |
 
 ## 8. Integrations, developers, admin
 
@@ -232,6 +232,7 @@ These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 | #5  | Knowledge base         | ✅     | P1  | `KnowledgeEntry`, GIN full-text index; quotes are checked against the fact text. S9                   |
 | #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                        |
 | #33 | Mini pipeline          | ✅     | P1  | `Deal`: stages, value, owner, notes, won or lost; tags open and move deals forward. S9                |
+| —   | Funnel                 | ✅     | P1  | Contacted, replied, positive, meeting, won, each counted from stored rows in the dates. S10           |
 
 ## Not from the research, already in SupMail
 

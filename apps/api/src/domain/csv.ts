@@ -93,3 +93,12 @@ export function toLeadRows(headers: string[], rows: Array<Record<string, string>
     return { ...lead, custom };
   });
 }
+
+/** One CSV cell. A leading =, +, -, @ or tab is made harmless for spreadsheets. */
+export function csvCell(value: unknown): string {
+  const text = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+export const csvLine = (values: unknown[]) => `${values.map(csvCell).join(',')}\n`;

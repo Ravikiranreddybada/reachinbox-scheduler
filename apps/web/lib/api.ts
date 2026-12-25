@@ -59,3 +59,21 @@ export async function uploadAttachment(file: File) {
     size: number;
   };
 }
+
+/** Fetches a CSV the server builds and saves it as `name`.csv. Returns its text. */
+export async function downloadCsv(pathWithQuery: string, name: string): Promise<string> {
+  const response = await fetch(`${API}${pathWithQuery}`, { credentials: 'include' });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(error.error || `Download failed (${response.status})`, response.status);
+  }
+  const text = await response.text();
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  const link = Object.assign(document.createElement('a'), {
+    href: url,
+    download: `${name.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`,
+  });
+  link.click();
+  URL.revokeObjectURL(url);
+  return text;
+}

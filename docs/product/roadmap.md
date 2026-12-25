@@ -117,11 +117,13 @@ Done when: a sheet refresh adds and updates without deleting, a stale timed job 
 
 Done when: an answer quotes only real facts, a question with no fact becomes a handoff, two parallel approvals send one email, and a tag opens and moves a deal. Tested in `services/oneboxPipeline.int.test.ts`, `services/replyDraft.int.test.ts` and `domain/rewrite.test.ts`.
 
-### S10 · Analytics and alerts
+### S10 · Analytics and alerts (done 25 Dec 2026)
 
-- CSV download (R17). Compare campaigns side by side (R18).
-- Funnel: contacted, replied, positive, meeting, won, using measured counts only.
-- Web push notifications (I32). Slack alert for known website visitors (L28).
+- [x] CSV download (R17): `GET /api/analytics/export` builds the file on the server per day (every day in the range, empty days as 0), per campaign or per email account, with formula cells made harmless. Compare campaigns (R18): two to five side by side, all time, from the same counts as the campaign list. Done 25 Dec 2026.
+- [x] Funnel: contacted and replied (people emailed in the dates, and who answered), positive (opportunities whose reply came in the dates), meeting (conversations started in the dates with a meeting tag) and won (deals closed as won in the dates). Each step is counted from stored rows; a rate shows only when the step before it is above 0. Done 25 Dec 2026.
+- [x] Web push (I32): `PushSubscription` per person, workspace and browser; every notification also goes to those browsers through `web-push` with the server's VAPID keys. A browser the push service forgot (404, 410) or a person who left the workspace is removed. Without keys the switch is hidden. Slack alert for known website visitors (L28): a switch per site; at most one alert per lead and site every `VISITOR_ALERT_HOURS` (Redis `SET NX`). Done 25 Dec 2026.
+
+Done when: each funnel step counts only rows in the dates, a campaign named like a formula exports harmless, a viewer can turn push on for their own browser, and three visits at once post one Slack alert. Tested in `services/analyticsAlerts.int.test.ts`.
 
 ### S11 · Developers
 

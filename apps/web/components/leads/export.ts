@@ -1,4 +1,4 @@
-import { API, ApiError } from '@/lib/api';
+import { downloadCsv } from '@/lib/api';
 import { type Params, withParams } from '@/lib/query';
 
 /**
@@ -8,21 +8,7 @@ import { type Params, withParams } from '@/lib/query';
  */
 export async function exportLeads(filters: Params, name: string): Promise<number> {
   const { page: _page, limit: _limit, ...rest } = filters;
-  const response = await fetch(`${API}${withParams('/api/leads/export', rest)}`, {
-    credentials: 'include',
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new ApiError(error.error || `Export failed (${response.status})`, response.status);
-  }
-  const text = await response.text();
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-  const link = Object.assign(document.createElement('a'), {
-    href: url,
-    download: `${name.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`,
-  });
-  link.click();
-  URL.revokeObjectURL(url);
+  const text = await downloadCsv(withParams('/api/leads/export', rest), name);
   // Quoted cells can hold line breaks, so rows are counted outside quotes.
   let rows = 0;
   let quoted = false;
