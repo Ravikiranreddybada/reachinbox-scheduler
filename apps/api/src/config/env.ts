@@ -120,8 +120,8 @@ const schema = z
     /** Lets webhooks and mail servers use localhost or a private network. Off by default. */
     ALLOW_PRIVATE_HOSTS: boolFlag(false),
     /** Optional. AI writing and reply drafts are off without it. */
-    ANTHROPIC_API_KEY: optionalString,
-    ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
+    GEMINI_API_KEY: optionalString,
+    GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
     /** Optional. Outlook mailboxes need this app registration to connect. */
     MICROSOFT_CLIENT_ID: optionalString,
     MICROSOFT_CLIENT_SECRET: optionalString,

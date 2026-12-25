@@ -71,7 +71,7 @@ function SlackApp() {
   );
 }
 
-/** The workspace's own Anthropic key. It goes to the server once and never comes back. */
+/** The workspace's own Gemini key. It goes to the server once and never comes back. */
 function ClaudeApp() {
   const state = useApi<AiState>('/ai');
   const ai = state.data;
@@ -92,10 +92,10 @@ function ClaudeApp() {
   const text = !ai
     ? 'Writes drafts, variants, website summaries and AI columns. You review each one.'
     : ai.source === 'workspace'
-      ? `Uses this workspace's own Anthropic key, added ${new Date(ai.keySetAt!).toLocaleDateString()}. The key is stored encrypted and is never shown again.`
+      ? `Uses this workspace's own Gemini key, added ${new Date(ai.keySetAt!).toLocaleDateString()}. The key is stored encrypted and is never shown again.`
       : ai.source === 'server'
-        ? 'Uses the server key. Add your own key to use your own Anthropic account.'
-        : 'Off. Add an Anthropic key to write drafts, variants, website summaries and AI columns. Every screen works without it.';
+        ? 'Uses the server key. Add your own key to use your own Gemini account.'
+        : 'Off. Add a Gemini key to write drafts, variants, website summaries and AI columns. Every screen works without it.';
   return (
     <App
       icon={<Sparkles size={20} aria-hidden />}
@@ -118,8 +118,8 @@ function ClaudeApp() {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Your Anthropic key"
-        description="SupMail checks the key with Anthropic, then stores it encrypted for this workspace. Admins and owners can change it."
+        title="Your Gemini key"
+        description="SupMail checks the key with Gemini, then stores it encrypted for this workspace. Admins and owners can change it."
         footer={
           <Button
             busy={save.isPending}
@@ -130,7 +130,7 @@ function ClaudeApp() {
           </Button>
         }
       >
-        <Field label="API key" hint="From console.anthropic.com › API keys">
+        <Field label="API key" hint="From aistudio.google.com › API keys">
           <Input
             type="password"
             autoComplete="off"

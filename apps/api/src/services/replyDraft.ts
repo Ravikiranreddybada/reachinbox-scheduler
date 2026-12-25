@@ -5,7 +5,7 @@ import { escapeHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { accountSettings } from './accountSettings.js';
 import { notify } from './activity.js';
-import { askClaude, type Draft } from './ai.js';
+import { askAi, type Draft } from './ai.js';
 import { searchKnowledge } from './knowledge.js';
 
 export const draftHtml = ({ subject, paragraphs }: Draft) => ({
@@ -99,7 +99,7 @@ export async function writeReply(
   ]
     .filter(Boolean)
     .join('\n');
-  const answer = await askClaude(userId, { system: SYSTEM, task, data: history, schema: Answer });
+  const answer = await askAi(userId, { system: SYSTEM, task, data: history, schema: Answer });
 
   if (answer.needsFacts && !answer.covered) {
     return {

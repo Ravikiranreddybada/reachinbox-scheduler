@@ -130,7 +130,7 @@ function GlobalForm({ settings }: { settings: AccountSettings }) {
         {aiEnabled && settings.autoTag && (
           <Line
             title="Sort replies with AI"
-            text="Claude reads the new text of each reply and sets the tag. The text goes to Anthropic. The word rules are used when AI does not answer."
+            text="Gemini reads the new text of each reply and sets the tag. The text goes to Google Gemini. The word rules are used when AI does not answer."
           >
             <Switch
               label="Sort replies with AI"

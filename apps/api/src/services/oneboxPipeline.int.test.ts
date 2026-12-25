@@ -12,10 +12,10 @@ import { storeReplyDraft, writeReply } from './replyDraft.js';
 import { activateCampaign } from './sequence.js';
 
 /** No test calls the real AI service. */
-const ai = vi.hoisted(() => ({ askClaude: vi.fn() }));
+const ai = vi.hoisted(() => ({ askAi: vi.fn() }));
 vi.mock('./ai.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./ai.js')>();
-  return { ...real, askClaude: ai.askClaude, aiEnabledFor: async () => true };
+  return { ...real, askAi: ai.askAi, aiEnabledFor: async () => true };
 });
 
 let server: Server;
@@ -25,7 +25,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   await redis.flushdb();
-  ai.askClaude.mockReset();
+  ai.askAi.mockReset();
 });
 afterAll(async () => {
   server.close();
@@ -101,7 +101,7 @@ describe('knowledge base', () => {
 });
 
 describe('AI replies with sources', () => {
-  it('gives Claude the matching facts and keeps only real quotes', async () => {
+  it('gives the AI the matching facts and keeps only real quotes', async () => {
     const { user, thread } = await replied('What does it cost per month?');
     const fact = await prisma.knowledgeEntry.create({
       data: { userId: user.id, title: 'Pricing', body: 'Plans start at 49 euros per month.' },
@@ -110,7 +110,7 @@ describe('AI replies with sources', () => {
       where: { id: user.id },
       data: { settings: { calendarUrl: 'https://cal.example/dana' } },
     });
-    ai.askClaude.mockResolvedValue(
+    ai.askAi.mockResolvedValue(
       answer({
         needsFacts: true,
         paragraphs: ['Plans start at 49 euros per month.', 'Book here: https://cal.example/dana'],
@@ -121,7 +121,7 @@ describe('AI replies with sources', () => {
       }),
     );
     const written = await writeReply(user.id, thread.id);
-    const request = ai.askClaude.mock.calls[0]![1];
+    const request = ai.askAi.mock.calls[0]![1];
     expect(request.task).toContain(fact.id);
     expect(request.task).toContain('https://cal.example/dana');
     expect(written.handoff).toBeNull();
@@ -133,7 +133,7 @@ describe('AI replies with sources', () => {
 
   it('passes the conversation to a person when no fact covers the question', async () => {
     const { user, thread } = await replied('Do you support SAML login?');
-    ai.askClaude.mockResolvedValue(
+    ai.askAi.mockResolvedValue(
       answer({ needsFacts: true, covered: false, missing: 'SAML login', paragraphs: ['Yes!'] }),
     );
     await storeReplyDraft(user.id, thread.id);
@@ -148,7 +148,7 @@ describe('AI replies with sources', () => {
 
 describe('approval queue', () => {
   it('sends an approved answer once, with the edits, and never on its own', async () => {
-    ai.askClaude.mockResolvedValue(answer());
+    ai.askAi.mockResolvedValue(answer());
     const { user, thread, call } = await replied('Sounds good, tell me more', {
       aiReplyDrafts: true,
     });
@@ -179,7 +179,7 @@ describe('approval queue', () => {
   });
 
   it('rejects, and a reply written by hand replaces a waiting answer', async () => {
-    ai.askClaude.mockResolvedValue(answer());
+    ai.askAi.mockResolvedValue(answer());
     const { user, thread, call } = await replied('Can you share more?');
     await storeReplyDraft(user.id, thread.id);
     const draft = await prisma.replyDraft.findFirstOrThrow({ where: { threadId: thread.id } });

@@ -33,7 +33,7 @@ Many tools already offer AI writing and an inbox, so those alone do not set SupM
 - [x] **Test email** (C30): send step 1 to yourself with a sample lead's variables filled in. Done 24 Dec 2026.
 - [x] **Workspace roles** (E16): Owner, Admin, Member, Viewer. Viewers cannot send or change settings, and the API enforces it. Done 24 Dec 2026.
 - [x] **Audit log**: who changed campaigns, mailboxes, members, keys and settings, and when. Done 24 Dec 2026.
-- [x] Fix the default AI model ID in `config/env.ts` (now `claude-opus-5-5`). Done 24 Dec 2026.
+- [x] Fix the default AI model ID in `config/env.ts`. Done 24 Dec 2026. Replaced on 25 Dec 2026: AI now runs on Google Gemini only (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-2.5-flash`), called over REST with no SDK.
 
 Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` on every write route (tested), and the test email arrives with variables filled.
 
@@ -89,9 +89,9 @@ Done when: a lead who opened moves to branch B, one who did not stays on the mai
 
 ### S7 · Research and enrichment (done 25 Dec 2026)
 
-- [x] **Bring your own AI key** (#9): `PUT /api/ai/key` checks the key with Anthropic's Models API, then stores it in `User.aiKey` encrypted with AES-256-GCM (`enc:v1:`), like the Slack token. Admins and owners only. `GET /api/ai` says whose key is used and never returns it. The workspace key wins over the server's `ANTHROPIC_API_KEY`. Done 25 Dec 2026.
-- [x] **Website research** (A11): `POST /api/leads/research` reads the lead's website (or the domain of a work email) through `safeHttp.fetchPage`: public addresses only, at most 3 redirects each checked again, at most `FETCH_MAX_BYTES`. `LeadResearch` keeps the title and a short summary: Claude's when AI is on, else the page's own description. Done 25 Dec 2026.
-- [x] **AI columns** (A13, A14, L25): a column has a name (its `{{variable}}`) and a prompt. Claude writes one value per lead as a draft; a person approves, edits or rejects it. Only approved values go into the lead's custom fields. Done 25 Dec 2026.
+- [x] **Bring your own AI key** (#9): `PUT /api/ai/key` checks the key with Gemini's Models API, then stores it in `User.aiKey` encrypted with AES-256-GCM (`enc:v1:`), like the Slack token. Admins and owners only. `GET /api/ai` says whose key is used and never returns it. The workspace key wins over the server's `GEMINI_API_KEY`. Done 25 Dec 2026.
+- [x] **Website research** (A11): `POST /api/leads/research` reads the lead's website (or the domain of a work email) through `safeHttp.fetchPage`: public addresses only, at most 3 redirects each checked again, at most `FETCH_MAX_BYTES`. `LeadResearch` keeps the title and a short summary: Gemini's when AI is on, else the page's own description. Done 25 Dec 2026.
+- [x] **AI columns** (A13, A14, L25): a column has a name (its `{{variable}}`) and a prompt. Gemini writes one value per lead as a draft; a person approves, edits or rejects it. Only approved values go into the lead's custom fields. Done 25 Dec 2026.
 - [x] **First line with its source** (A15, #11): the "first line from the website" preset writes `{{first_line}}` and keeps the page in `{{first_line_source}}`. Done 25 Dec 2026.
 
 Research and AI values run on the BullMQ queue `tasks` in the worker, `ENRICH_CONCURRENCY` at a time. Every task is a PENDING row in PostgreSQL first, so a restart queues it again.
@@ -103,7 +103,7 @@ Done when: research fails for a private address and works through the guard, a d
 - [x] **Google Sheets** (L15, L16): paste a sheet's share link on a lead list. SupMail reads its CSV export and adds or updates leads; a refresh never deletes a lead or blanks a value. Timed refreshes are BullMQ delayed jobs (`sheet:<id>:<due>`), at least `SHEET_REFRESH_MIN_HOURS` apart, planned again from PostgreSQL when the worker starts. Done 25 Dec 2026.
 - [x] **Engagement filters** (L21) and **export by filter** (L22): opened, clicked, replied, bounced, in one campaign or any. `GET /api/leads/export` builds the CSV on the server, page by page, with custom columns and formula cells made harmless, up to `LEAD_EXPORT_MAX_ROWS`. Done 25 Dec 2026.
 - [x] **Export history** (L29): `LeadExport` keeps who exported, when, how many and the filters; any export can run again. Done 25 Dec 2026.
-- [x] **Plain-language search** (L02): `POST /api/leads/interpret` turns "CTOs in Berlin who opened" into filters with word rules, or with Claude when asked. The filters show as chips. Words left over use PostgreSQL full-text search over lead fields, custom columns and website summaries. Short title words match whole words, so "CTO" does not find "Director". Done 25 Dec 2026.
+- [x] **Plain-language search** (L02): `POST /api/leads/interpret` turns "CTOs in Berlin who opened" into filters with word rules, or with Gemini when asked. The filters show as chips. Words left over use PostgreSQL full-text search over lead fields, custom columns and website summaries. Short title words match whole words, so "CTO" does not find "Director". Done 25 Dec 2026.
 
 Done when: a sheet refresh adds and updates without deleting, a stale timed job does nothing, and an export by "opened" has only those leads. Tested in `services/enrichment.int.test.ts`, `domain/sheets.test.ts` and `domain/leadQuery.test.ts`.
 

@@ -163,7 +163,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Pipeline: deals with stage, value, owner, notes and won or lost. A tag such as "Meeting Booked" opens the deal or moves it forward.
 - Analytics with a funnel (contacted, replied, positive, meeting, won), CSV downloads per day, campaign or account, and campaigns side by side. Notifications, also as web push on your browsers when the server has VAPID keys. Website visitors (only people from a tracked link get a name), with an optional Slack alert when a known lead visits. Inbox placement test with your own mailboxes.
 - Workspaces with members and roles (Owner, Admin, Member, Viewer), an audit log, test emails to yourself, templates, blocklist, signed webhooks, light and dark theme, and install as an app.
-- AI drafts, A/B variants in 21 languages, website summaries and AI columns with Claude, when the workspace adds its own Anthropic key (Settings → Integrations, stored encrypted, never shown again) or the server sets `ANTHROPIC_API_KEY`. A person reviews each draft; nothing is sent by AI. AI can also sort replies and prepare an answer for each new reply; both are off until you turn them on.
+- AI drafts, A/B variants in 21 languages, website summaries and AI columns with Google Gemini, when the workspace adds its own Gemini key (Settings → Integrations, stored encrypted, never shown again) or the server sets `GEMINI_API_KEY`. A person reviews each draft; nothing is sent by AI. AI can also sort replies and prepare an answer for each new reply; both are off until you turn them on.
 
 ## 📝 Known limits
 
@@ -248,7 +248,7 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 | `SYSTEM_MAIL_FROM`                                                                               | From address of password reset mail; falls back to `ETHEREAL_USER`. It goes out through the `ETHEREAL_*` server               |
 | `ETHEREAL_HOST`, `ETHEREAL_PORT`, `ETHEREAL_USER`, `ETHEREAL_PASSWORD`                           | SMTP; the worker verifies them at startup and refuses to start if they are wrong                                              |
 | `IMAP_POLL_INTERVAL_MS`                                                                          | How often IMAP mailboxes are read (default 60000)                                                                             |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`                                                           | Optional server AI key; a workspace's own key wins. AI is off when neither is set                                             |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                                                                 | Optional server AI key; a workspace's own key wins. AI is off when neither is set                                             |
 | `ENRICH_CONCURRENCY`, `FETCH_MAX_BYTES`, `AI_COLUMN_MAX_LEADS`                                   | Research and AI-column jobs at once (default 2), page size cap (2 MB), leads per run (500)                                    |
 | `SHEET_REFRESH_MIN_HOURS`, `LEAD_EXPORT_MAX_ROWS`                                                | Shortest Google Sheets refresh interval (default 6), most rows in one export (50000)                                          |
 | `ALLOW_PRIVATE_HOSTS`                                                                            | Webhooks and mail servers on private addresses (default `false`)                                                              |

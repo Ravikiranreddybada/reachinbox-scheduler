@@ -199,7 +199,7 @@ function StartingPoint({
         title: 'Write with AI',
         text: aiEnabled
           ? 'Get a draft with variables, then edit it.'
-          : 'Off. Add an Anthropic key in Settings › Integrations to use it.',
+          : 'Off. Add a Gemini key in Settings › Integrations to use it.',
         Icon: WandSparkles,
         onClick: onAi,
         disabled: !aiEnabled,

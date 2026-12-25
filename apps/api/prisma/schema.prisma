@@ -53,7 +53,7 @@ model User {
   apiKeys           ApiKey[]
   auditLogs         AuditLog[]         @relation("AuditWorkspace")
   auditActions      AuditLog[]         @relation("AuditActor")
-  /// The workspace's own Anthropic key, encrypted with DATA_ENCRYPTION_KEY. Never sent to the browser.
+  /// The workspace's own Gemini key, encrypted with DATA_ENCRYPTION_KEY. Never sent to the browser.
   aiKey             String?
   aiKeySetAt        DateTime?
   aiColumns         AiColumn[]

@@ -8,12 +8,12 @@ import { ingestMessage } from './inbox.js';
 import { activateCampaign } from './sequence.js';
 
 /** No test calls the real AI service. */
-const ai = vi.hoisted(() => ({ askClaude: vi.fn(), sortReply: vi.fn() }));
+const ai = vi.hoisted(() => ({ askAi: vi.fn(), sortReply: vi.fn() }));
 vi.mock('./ai.js', () => ({ aiEnabledFor: async () => true, ...ai }));
 
 beforeEach(async () => {
   await redis.flushdb();
-  ai.askClaude.mockReset().mockResolvedValue({
+  ai.askAi.mockReset().mockResolvedValue({
     needsFacts: false,
     covered: true,
     missing: '',
@@ -76,7 +76,7 @@ it('writes no draft when the option is off or the answer is a clear no', async (
   const thread = await answered('No thanks', { aiReplyDrafts: true }, { aiTag: true });
   expect((await thread()).tag).toBe('Not Interested');
   await new Promise((resolve) => setTimeout(resolve, 300));
-  expect(ai.askClaude).not.toHaveBeenCalled();
+  expect(ai.askAi).not.toHaveBeenCalled();
 });
 
 it('asks AI for a tag only when the user turned it on', async () => {

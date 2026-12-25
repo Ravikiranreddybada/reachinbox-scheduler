@@ -66,7 +66,7 @@ function ColumnForm({
       open={open}
       onClose={onClose}
       title="New AI column"
-      description="Claude writes one value per lead from your prompt. Each value is a draft until you approve it."
+      description="Gemini writes one value per lead from your prompt. Each value is a draft until you approve it."
       footer={
         <Button
           busy={create.isPending}
@@ -304,7 +304,7 @@ export function AiColumnsScreen() {
     >
       {ai && !ai.enabled && (
         <Card className="mb-4 p-4 text-sm text-neutral-700">
-          AI is off for this workspace. Add an Anthropic key in Settings › Integrations. Website
+          AI is off for this workspace. Add a Gemini key in Settings › Integrations. Website
           research still works without it: the summary is then the page’s own description.
         </Card>
       )}

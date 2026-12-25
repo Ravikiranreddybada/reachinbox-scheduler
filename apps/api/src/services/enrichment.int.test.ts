@@ -14,10 +14,10 @@ import { webhookQueue } from './activity.js';
 import { keyCheck } from './ai.js';
 import { activateCampaign } from './sequence.js';
 
-const ai = vi.hoisted(() => ({ askClaude: vi.fn(), enabled: { value: false } }));
+const ai = vi.hoisted(() => ({ askAi: vi.fn(), enabled: { value: false } }));
 vi.mock('./ai.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./ai.js')>();
-  return { ...real, askClaude: ai.askClaude, aiEnabledFor: async () => ai.enabled.value };
+  return { ...real, askAi: ai.askAi, aiEnabledFor: async () => ai.enabled.value };
 });
 const sheet = vi.hoisted(() => ({ csv: '', fail: '' }));
 vi.mock('../lib/safeHttp.js', async (importOriginal) => {
@@ -49,7 +49,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await redis.flushdb();
-  ai.askClaude.mockReset();
+  ai.askAi.mockReset();
   ai.enabled.value = false;
   sheet.fail = '';
 });
@@ -137,7 +137,7 @@ describe('website research', () => {
       summary: 'We make rockets for small teams.',
       method: 'page',
     });
-    expect(ai.askClaude).not.toHaveBeenCalled();
+    expect(ai.askAi).not.toHaveBeenCalled();
     expect((await prisma.leadResearch.findUnique({ where: { leadId: gmail.id } }))?.error).toMatch(
       /no website/,
     );
@@ -166,7 +166,7 @@ describe('AI columns', () => {
     ).toBe(503);
 
     ai.enabled.value = true;
-    ai.askClaude.mockImplementation(async (_userId: string, request: { task: string }) =>
+    ai.askAi.mockImplementation(async (_userId: string, request: { task: string }) =>
       request.task.startsWith('Summarise')
         ? { summary: 'Rockets for small teams.' }
         : { value: 'Your rockets for small teams caught my eye.', usedWebsite: true },

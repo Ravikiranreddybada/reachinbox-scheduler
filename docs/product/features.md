@@ -82,7 +82,7 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 | ID  | Capability                  | Status | Pri | Notes                                                                 |
 | --- | --------------------------- | ------ | --- | --------------------------------------------------------------------- |
-| A01 | AI email writing            | ✅     | P0  | Needs `ANTHROPIC_API_KEY`                                             |
+| A01 | AI email writing            | ✅     | P0  | Needs `GEMINI_API_KEY`                                             |
 | A02 | AI sequence writing         | ✅     | P1  | `POST /api/ai/sequence`                                               |
 | A03 | Email templates             | ✅     | P0  |                                                                       |
 | A04 | Sequence templates          | ✅     | P1  | Starters in `lib/starters.ts`                                         |
@@ -105,7 +105,7 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | ID      | Capability                      | Status | Pri | Notes                                                                    |
 | ------- | ------------------------------- | ------ | --- | ------------------------------------------------------------------------ |
 | L01     | B2B contact database            | ⛔     | P2  | Needs a paid data licence. Lead Finder searches your own leads           |
-| L02     | Plain-language lead search      | ✅     | P1  | Word rules or Claude, then PostgreSQL full-text search. S8               |
+| L02     | Plain-language lead search      | ✅     | P1  | Word rules or Gemini, then PostgreSQL full-text search. S8               |
 | L03–L06 | Title, industry, place, company | ✅     | P1  | Over your own leads                                                      |
 | L07     | Saved searches                  | ✅     | P1  |                                                                          |
 | L08     | Recent searches                 | ✅     | P1  |                                                                          |
@@ -227,7 +227,7 @@ These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 | #31 | Holiday calendars      | ✅     | P1  | `domain/holidays.ts`: national rules in code for 12 countries. S5                                     |
 | #21 | Company cap            | ✅     | P1  | Option `companyDailyCap`, counted across campaigns per UTC day. S5                                    |
 | #32 | One campaign per lead  | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                         |
-| #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Anthropic first, never returned. S7          |
+| #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Gemini first, never returned. S7          |
 | #11 | First line with source | ✅     | P1  | AI column preset `first_line`; the page is kept in `first_line_source`. S7                            |
 | #5  | Knowledge base         | ✅     | P1  | `KnowledgeEntry`, GIN full-text index; quotes are checked against the fact text. S9                   |
 | #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                        |
