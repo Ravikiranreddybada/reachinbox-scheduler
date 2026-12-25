@@ -1,5 +1,5 @@
 'use client';
-import { Dialog, Tooltip } from 'radix-ui';
+import { Dialog } from 'radix-ui';
 import { LogOut, Menu as MenuIcon, Moon, Sun, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTheme } from 'next-themes';
@@ -16,6 +16,7 @@ import { Logo, LogoTile } from '../Logo';
 import { NotificationList } from '../insights/NotificationsScreen';
 import { Modal, Popover } from '../ui/overlay';
 import { FOOT_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
+import { useEdgeReveal } from './useEdgeReveal';
 
 const useUnread = () => useApi<{ unread: number }>('/notifications').data?.unread ?? 0;
 
@@ -34,41 +35,29 @@ interface RailLinkProps {
 function RailLink({ item, badge, onClick }: RailLinkProps) {
   const active = isActive(item, usePathname());
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <Link
-          href={item.href}
-          onClick={onClick}
-          aria-label={badge ? `${item.label}, ${badge} new` : item.label}
-          aria-current={active ? 'page' : undefined}
-          className={cn(
-            'relative grid size-10 place-items-center rounded-lg transition-colors duration-200',
-            active ? 'text-ink' : 'text-neutral-500 hover:text-ink',
-          )}
-        >
-          {active && (
-            <motion.span
-              layoutId="rail"
-              className="absolute inset-0 rounded-lg bg-canvas"
-              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            />
-          )}
-          <item.Icon size={19} className="relative" aria-hidden />
-          {Boolean(badge) && (
-            <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[#e21b29]" />
-          )}
-        </Link>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          side="right"
-          sideOffset={10}
-          className="z-50 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-xs font-semibold text-neutral-50 shadow-card data-[state=delayed-open]:animate-[menu-in_.15s]"
-        >
-          {item.label}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <Link
+      href={item.href}
+      onClick={onClick}
+      aria-label={badge ? `${item.label}, ${badge} new` : item.label}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex h-10 min-w-10 shrink-0 items-center justify-center gap-3 rounded-lg transition-colors duration-200 md:pointer-fine:justify-start md:pointer-fine:px-3',
+        active ? 'font-semibold text-ink' : 'text-neutral-700 hover:bg-canvas/50 hover:text-ink',
+      )}
+    >
+      {active && (
+        <motion.span
+          layoutId="rail"
+          className="absolute inset-0 rounded-lg bg-canvas"
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        />
+      )}
+      <item.Icon size={19} className="relative shrink-0" aria-hidden />
+      <span className="relative hidden truncate md:pointer-fine:block">{item.label}</span>
+      {Boolean(badge) && (
+        <span className="absolute top-1.5 left-6 size-2 rounded-full bg-[#e21b29] md:pointer-fine:left-7" />
+      )}
+    </Link>
   );
 }
 
@@ -121,8 +110,13 @@ function ProfileMenu() {
       align="start"
       className="w-60 space-y-1 p-3"
       trigger={
-        <button type="button" aria-label="Your profile" className="rounded-full">
+        <button
+          type="button"
+          aria-label="Your profile"
+          className="flex items-center gap-3 rounded-full md:pointer-fine:w-full md:pointer-fine:rounded-lg md:pointer-fine:p-1"
+        >
           <Avatar name={user.name} src={user.avatarUrl} size={36} />
+          <span className="hidden truncate md:pointer-fine:block">{user.name}</span>
         </button>
       }
     >
@@ -144,35 +138,55 @@ function ProfileMenu() {
   );
 }
 
-/** Desktop: the narrow icon rail. */
-function Rail({ onNotices }: { onNotices: (event: MouseEvent) => void }) {
+/**
+ * Desktop with a mouse: hidden off the left edge until the pointer or keyboard focus reaches it.
+ * Wider touch screens have no hover, so they keep a narrow icon rail that is always there.
+ */
+function Sidebar({ onNotices }: { onNotices: (event: MouseEvent) => void }) {
   const unread = useUnread();
+  const { open, hover } = useEdgeReveal();
   return (
-    <aside
-      aria-label="Main"
-      className="sticky top-2 my-2 ml-2 hidden h-[calc(100dvh-16px)] w-16 shrink-0 flex-col items-center overflow-y-auto rounded-2xl bg-rail py-2.5 [scrollbar-width:none] md:flex"
-    >
-      <Link href="/home" aria-label="SupMail home" className="mb-2.5">
-        <LogoTile />
-      </Link>
-      <nav aria-label="Main" className="flex flex-col gap-1">
-        {MAIN_NAV.map((item) => (
-          <RailLink key={item.href} item={item} />
-        ))}
-      </nav>
-      <div className="mt-auto flex flex-col items-center gap-1 pt-3">
-        {FOOT_NAV.map((item) => (
-          <RailLink
-            key={item.href}
-            item={item}
-            {...(item.href === '/notifications' ? { badge: unread, onClick: onNotices } : {})}
-          />
-        ))}
-        <div className="mt-1">
-          <ProfileMenu />
+    <>
+      <div
+        {...hover}
+        aria-hidden
+        data-testid="sidebar-edge"
+        className="fixed inset-y-0 left-0 z-30 hidden w-3 md:pointer-fine:block"
+      />
+      <aside
+        {...hover}
+        aria-label="Main"
+        data-sidebar
+        data-open={open}
+        className="sticky top-2 my-2 ml-2 hidden h-[calc(100dvh-16px)] w-16 shrink-0 flex-col items-center overflow-y-auto rounded-2xl bg-rail py-2.5 [scrollbar-width:none] md:flex md:pointer-fine:fixed md:pointer-fine:left-0 md:pointer-fine:z-40 md:pointer-fine:w-60 md:pointer-fine:-translate-x-[calc(100%+8px)] md:pointer-fine:items-stretch md:pointer-fine:px-2 md:pointer-fine:transition-[translate,box-shadow] md:pointer-fine:duration-200 md:pointer-fine:ease-out motion-reduce:transition-none data-[open=true]:translate-x-0 data-[open=true]:shadow-2xl has-[:focus-visible]:translate-x-0 has-[[data-state=open]]:translate-x-0"
+      >
+        <Link
+          href="/home"
+          aria-label="SupMail home"
+          className="mb-2.5 flex shrink-0 items-center gap-3 md:pointer-fine:px-1"
+        >
+          <LogoTile />
+          <Logo className="hidden h-5 md:pointer-fine:block" />
+        </Link>
+        <nav aria-label="Main" className="flex flex-col gap-1">
+          {MAIN_NAV.map((item) => (
+            <RailLink key={item.href} item={item} />
+          ))}
+        </nav>
+        <div className="mt-auto flex flex-col items-center gap-1 pt-3 md:pointer-fine:items-stretch">
+          {FOOT_NAV.map((item) => (
+            <RailLink
+              key={item.href}
+              item={item}
+              {...(item.href === '/notifications' ? { badge: unread, onClick: onNotices } : {})}
+            />
+          ))}
+          <div className="mt-1">
+            <ProfileMenu />
+          </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }
 
@@ -277,20 +291,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [notices, setNotices] = useState(false);
   const openNotices = asWindow(() => setNotices(true));
   return (
-    <Tooltip.Provider delayDuration={200}>
-      <div className="flex min-h-dvh">
-        <Rail onNotices={openNotices} />
-        <main className="min-w-0 flex-1 px-3 pb-24 md:px-3 md:pb-3">{children}</main>
-        <TabBar onNotices={openNotices} />
-        <Modal
-          open={notices}
-          onClose={() => setNotices(false)}
-          title="All Notifications"
-          className="h-[min(640px,90dvh)] max-w-2xl"
-        >
-          <NotificationList onOpen={() => setNotices(false)} />
-        </Modal>
-      </div>
-    </Tooltip.Provider>
+    <div className="flex min-h-dvh">
+      <Sidebar onNotices={openNotices} />
+      <main className="min-w-0 flex-1 px-3 pb-24 md:px-3 md:pb-3">{children}</main>
+      <TabBar onNotices={openNotices} />
+      <Modal
+        open={notices}
+        onClose={() => setNotices(false)}
+        title="All Notifications"
+        className="h-[min(640px,90dvh)] max-w-2xl"
+      >
+        <NotificationList onOpen={() => setNotices(false)} />
+      </Modal>
+    </div>
   );
 }

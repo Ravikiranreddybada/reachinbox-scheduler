@@ -21,16 +21,16 @@ Next.js dashboard for the outreach app. Cookie session; live status changes over
 
 ## Files
 
-| Path                         | Role                                                             |
-| ---------------------------- | ---------------------------------------------------------------- |
-| `app/(app)/layout.tsx`       | Layout for signed-in screens                                     |
-| `app/(app)/(quick)/`         | Quick send screens, with their own stylesheet (`app/legacy.css`) |
-| `components/shell/`          | Rail, header, phone tab bar                                      |
-| `components/ui/`             | Shared controls, modals, loading and empty states                |
-| `components/<area>/`         | Screens: accounts, campaign, insights, leads, onebox, settings   |
-| `components/editor/`         | Rich-text mail editor                                            |
-| `lib/api.ts`, `lib/query.ts` | API client and query helpers                                     |
-| `lib/models.ts`, `types.ts`  | Shared types                                                     |
+| Path                         | Role                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `app/(app)/layout.tsx`       | Layout for signed-in screens                                                    |
+| `app/(app)/(quick)/`         | Quick send screens, with their own stylesheet (`app/legacy.css`)                |
+| `components/shell/`          | Sidebar (hidden until the pointer reaches the left edge), header, phone tab bar |
+| `components/ui/`             | Shared controls, modals, loading and empty states                               |
+| `components/<area>/`         | Screens: accounts, campaign, insights, leads, onebox, settings                  |
+| `components/editor/`         | Rich-text mail editor                                                           |
+| `lib/api.ts`, `lib/query.ts` | API client and query helpers                                                    |
+| `lib/models.ts`, `types.ts`  | Shared types                                                                    |
 
 Import with the `@/` alias (maps to this folder).
 
