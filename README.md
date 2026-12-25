@@ -26,7 +26,7 @@ SupMail is a free cold-email outreach app I built. It connects your mailboxes, r
 
 Stack: Express + TypeScript API, BullMQ workers on Redis, PostgreSQL as the source of truth, Elasticsearch search, Ethereal SMTP, Next.js dashboard with live updates, Google and Slack OAuth.
 
-> **The promise:** an accepted email is never lost, never sent twice by the system's own doing, and never breaks a pacing or hourly limit, no matter how many API and worker replicas run. Every claim has a test that runs against real PostgreSQL and Redis.
+> **The promise:** an accepted email is never lost, and it gets at most one automatic attempt after the mail server may have accepted it. When the result is unknown, you see it and decide. Pacing and hourly limits hold, no matter how many API and worker replicas run. Every claim has a test that runs against real PostgreSQL and Redis.
 
 ## ✨ At a glance
 
@@ -81,7 +81,7 @@ API commit ─► job delayed until scheduledAt (only if due within the horizon;
               start guard (real send starts ≥ interval apart)
               CAS claim  SCHEDULED → PROCESSING  (one winner)
               SMTP send ─► receipt in Redis ─► SENT in PostgreSQL ─► SSE + search sync
-                 ├─ temporary SMTP error ─► SCHEDULED + BullMQ backoff, or FAILED after 5 attempts
+                 ├─ clearly not sent ────► SCHEDULED + BullMQ backoff, or FAILED after 5 attempts
                  └─ permanent 5xx ─► FAILED at once; 550/551/553/554 also suppress the address
 ```
 
@@ -306,6 +306,7 @@ The integration suite proves, against real PostgreSQL and Redis: exactly-cap adm
 
 ## 🧭 Trade-offs, stated plainly
 
+- **An unknown result is never resent on its own.** A timeout or a closed connection after the hand-over does not say whether the mail server took the message. The email is marked `FAILED` ("outcome unknown"), keeps its quota charge, and only you can retry it.
 - **A crash mid-send fails the email; it is never resent.** SMTP has no idempotency key. If a worker dies after claiming an email, the system cannot know if SMTP accepted it. The claim marker (`processingStartedAt`) stays in PostgreSQL, so the next attempt marks the row `FAILED` ("outcome unknown") instead of sending a possible duplicate. Cost: one email may need a manual resend. A known SMTP error still retries normally. A Redis receipt also covers a PostgreSQL blip after SMTP accepted.
 - **Hourly caps are a sliding window.** Each quota is a Redis sorted set of send times, so no 60-minute span holds more than the cap, also across a clock-hour boundary. Cancelled emails and known SMTP failures give their quota back. A crash-abandoned email keeps it (it may have been sent).
 - **Redis loss does not reset the caps.** If the quota marker is missing, the worker (at start) and the reconciler (every tick) rebuild the sets from emails sent in the last hour in PostgreSQL. Only slots reserved but not yet used are lost; those jobs re-reserve when they run.

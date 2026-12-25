@@ -43,6 +43,9 @@ function smtpOptions(auth?: SmtpAuth, maxConnections = 10) {
     secure: env.ETHEREAL_PORT === 465,
     auth,
     pool: true,
+    // The pool would send a message again by itself when a connection closes
+    // mid-send, even if the server already has it. Retries are the worker's job.
+    maxRequeues: 0,
     maxConnections: Math.min(maxConnections, 10),
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,

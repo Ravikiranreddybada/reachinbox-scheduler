@@ -19,7 +19,7 @@ export type ClaimResult =
  * so two workers can never both own the same email.
  *
  * At-most-once after a crash. `processingStartedAt` is set by a claim and is
- * cleared only when an attempt ends with a known SMTP error. A row that still
+ * cleared only when an attempt ends with an SMTP error. A row that still
  * has it but is claimable again means a worker died after claiming, maybe
  * after SMTP accepted the message. SMTP has no idempotency key, so the outcome
  * is unknown: the row becomes FAILED ('abandoned') instead of risking a
@@ -68,3 +68,6 @@ export async function claimEmail(
 
 export const ABANDONED_MESSAGE =
   'Delivery outcome unknown after a worker crash. Not resent, to avoid a duplicate email.';
+
+export const UNCONFIRMED_MESSAGE =
+  'Delivery outcome unknown: the mail server did not confirm. Not resent, to avoid a duplicate email.';

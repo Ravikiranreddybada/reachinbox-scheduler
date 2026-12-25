@@ -2,7 +2,13 @@ import type { Email } from '@prisma/client';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
-import { ABANDONED_MESSAGE, claimEmail, isTerminal } from '../domain/delivery.js';
+import {
+  ABANDONED_MESSAGE,
+  claimEmail,
+  isTerminal,
+  UNCONFIRMED_MESSAGE,
+} from '../domain/delivery.js';
+import { classifySendFailure } from '../domain/sendFailure.js';
 import { publishEvent } from '../events/publisher.js';
 import { prisma, redis } from '../lib/infra.js';
 import { keys } from '../lib/keys.js';
@@ -349,6 +355,8 @@ export async function processDelivery(
 
   // 4. Side effect.
   let info: { messageId: string };
+  // Until the transport has the message, a failure cannot have sent anything.
+  let handedOver = false;
   try {
     const attachments = await attachmentsForEmail(email);
     const content = buildContent(
@@ -357,6 +365,7 @@ export async function processDelivery(
       await stepCopies(email),
     );
     const transport = await transportFor(email.sender);
+    handedOver = true;
     info = await transport.sendMail({
       from: {
         name: email.sender.displayName || env.ETHEREAL_FROM_NAME,
@@ -375,12 +384,18 @@ export async function processDelivery(
     });
   } catch (error) {
     const code = smtpResponseCode(error);
+    const failure = handedOver ? classifySendFailure(error) : 'not_sent';
     // 5xx is permanent: retrying cannot help, so fail now instead of burning attempts.
-    const permanent = code >= 500 && code < 600;
-    const finalAttempt = permanent || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    const permanent = failure === 'rejected';
+    // The server may have the message: only the user may send it again.
+    const unknown = failure === 'unknown';
+    const noRetry = permanent || unknown;
+    const finalAttempt = noRetry || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
     const status = finalAttempt ? 'FAILED' : 'SCHEDULED';
-    const message = error instanceof Error ? error.message.slice(0, 500) : 'Unknown delivery error';
-    await recordEmailEvent(email.id, 'server_reply', serverReply(error) || message, {
+    const cause = error instanceof Error ? error.message.slice(0, 500) : 'Unknown delivery error';
+    const message = unknown ? UNCONFIRMED_MESSAGE : cause;
+    const reply = serverReply(error) || cause;
+    await recordEmailEvent(email.id, 'server_reply', unknown ? `${message} (${reply})` : reply, {
       ...(code ? { code } : {}),
       attempt: job.attemptsMade + 1,
       willRetry: !finalAttempt,
@@ -391,10 +406,12 @@ export async function processDelivery(
       where: { id: email.id },
       data: { status, processingStartedAt: null, errorMessage: message },
     });
-    // The failed attempt did not send anything, so it gives its quota back.
-    // A retry re-reserves with the same email ID, so there is no double charge.
-    await releaseQuota([{ ...email, emailId: email.id }]).catch(() => undefined);
-    await releaseDaily([email.id]).catch(() => undefined);
+    // An attempt that certainly sent nothing gives its quota back; an unknown one
+    // stays charged. A retry re-reserves with the same email ID: no double charge.
+    if (!unknown) {
+      await releaseQuota([{ ...email, emailId: email.id }]).catch(() => undefined);
+      await releaseDaily([email.id]).catch(() => undefined);
+    }
     increment(finalAttempt ? 'emails_failed_total' : 'emails_retried_total');
     publishEvent(email.userId, {
       type: 'email.status',
@@ -440,7 +457,7 @@ export async function processDelivery(
       emailId: email.id,
       err: error,
     });
-    throw permanent ? new UnrecoverableError(message) : error;
+    throw noRetry ? new UnrecoverableError(message) : error;
   }
 
   // 5. Bookkeeping. Receipt first, then PostgreSQL; see finalizeSent.

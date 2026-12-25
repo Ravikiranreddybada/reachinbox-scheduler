@@ -583,9 +583,10 @@
             </li>
             <li>Write Redis receipt, then Postgres SENT, publish SSE event, queue search sync.</li>
             <li>
-              Temporary SMTP error &rarr; back to SCHEDULED, BullMQ retries (5x exponential), then
-              FAILED. Permanent error (5xx) &rarr; FAILED at once; 550/551/553/554 also suppress the
-              address.
+              Clearly not sent (DNS, refused, login, 4xx) &rarr; back to SCHEDULED, BullMQ retries
+              (5x exponential), then FAILED. Permanent error (5xx) &rarr; FAILED at once;
+              550/551/553/554 also suppress the address. Unknown result (timeout or closed
+              connection after hand-over) &rarr; FAILED, never resent on its own.
             </li>
           </ol>
         </div>

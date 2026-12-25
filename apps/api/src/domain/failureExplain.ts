@@ -26,6 +26,14 @@ const RULES: Rule[] = [
     },
   },
   {
+    test: has(/the mail server did not confirm/i),
+    explain: {
+      summary: 'The mail server did not confirm this email, so SupMail cannot tell if it arrived.',
+      nextStep:
+        'Check the Sent folder of the mailbox. Retry only if the email is not there, so the lead does not get it twice.',
+    },
+  },
+  {
     test: (code, text) =>
       code === 535 ||
       code === 534 ||

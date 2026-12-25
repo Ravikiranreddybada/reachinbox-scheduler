@@ -85,8 +85,8 @@ Password reset mail uses the same path as a `SYSTEM` campaign of a tenant that n
 ```text
 SCHEDULED ──claim──► PROCESSING ──► SENT
     ▲  │                  │
-    │  │                  ├──► SCHEDULED   SMTP error, attempts left
-    │  │                  └──► FAILED      attempts exhausted
+    │  │                  ├──► SCHEDULED   clearly not sent, attempts left
+    │  │                  └──► FAILED      rejected, unknown, or no attempts left
     │  └──cancel──► CANCELLED
     └──── lease expired (reconciler or next claim)
 ```
@@ -105,19 +105,20 @@ The worker's `tasks` queue (website research, AI column values, Google Sheets re
 
 ## Failure matrix
 
-| Failure                                 | Behaviour                                                         | Data risk                                                                          |
-| --------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| API dies before commit                  | Client retries with the same key                                  | None                                                                               |
-| API dies after commit, before publish   | Client retry or reconciler publishes the jobs                     | None                                                                               |
-| Redis restarts                          | AOF restores jobs; reconciler fills any gap                       | None for accepted schedules                                                        |
-| Worker dies before SMTP                 | BullMQ stall detection (30 s lock) re-runs the job                | None                                                                               |
-| Worker dies during SMTP, before receipt | Lease expires, job re-runs                                        | Possible duplicate (window: one Redis call); receivers can de-dupe on `Message-ID` |
-| PostgreSQL fails after SMTP accepted    | Retry finds the receipt and only records `SENT`                   | None                                                                               |
-| Elasticsearch down                      | `search-sync` jobs retry with backoff; `/health` reports degraded | Search is stale for a while                                                        |
-| Redis down when scheduling              | Rows commit; index work waits in the outbox; reconciler drains it | Search late, nothing lost                                                          |
-| Browser loses the live stream           | Reconnect sends `Last-Event-ID`; missed events replay             | None (a `resync` event covers a trimmed log)                                       |
-| Slack down                              | Alert key released for a later retry; delivery continues          | Alert only                                                                         |
-| Two workers pick one email              | CAS claim lets one proceed                                        | None                                                                               |
+| Failure                                 | Behaviour                                                         | Data risk                                          |
+| --------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
+| API dies before commit                  | Client retries with the same key                                  | None                                               |
+| API dies after commit, before publish   | Client retry or reconciler publishes the jobs                     | None                                               |
+| Redis restarts                          | AOF restores jobs; reconciler fills any gap                       | None for accepted schedules                        |
+| Worker dies before SMTP                 | BullMQ stall detection (30 s lock) re-runs the job                | None                                               |
+| Worker dies during SMTP, before receipt | Lease expires; the next claim marks it `FAILED`, unknown          | None duplicated; the email may need a manual retry |
+| Mail server reply lost after hand-over  | Marked `FAILED` ("outcome unknown"), never resent on its own      | None duplicated; the email may need a manual retry |
+| PostgreSQL fails after SMTP accepted    | Retry finds the receipt and only records `SENT`                   | None                                               |
+| Elasticsearch down                      | `search-sync` jobs retry with backoff; `/health` reports degraded | Search is stale for a while                        |
+| Redis down when scheduling              | Rows commit; index work waits in the outbox; reconciler drains it | Search late, nothing lost                          |
+| Browser loses the live stream           | Reconnect sends `Last-Event-ID`; missed events replay             | None (a `resync` event covers a trimmed log)       |
+| Slack down                              | Alert key released for a later retry; delivery continues          | Alert only                                         |
+| Two workers pick one email              | CAS claim lets one proceed                                        | None                                               |
 
 ## Search projection
 
