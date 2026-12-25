@@ -9,8 +9,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @supmail/api...
 COPY apps/api apps/api
+# The TypeScript build needs more than Node's default heap on a 1 GB host.
 RUN pnpm --filter @supmail/api exec prisma generate --schema prisma/schema.prisma \
- && pnpm --filter @supmail/api build
+ && NODE_OPTIONS=--max-old-space-size=1536 pnpm --filter @supmail/api build
 
 FROM base AS runtime
 ENV NODE_ENV=production
