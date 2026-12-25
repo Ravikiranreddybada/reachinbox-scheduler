@@ -3,7 +3,7 @@ import { jwtVerify, SignJWT } from 'jose';
 import { createHash, randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
 import { asyncHandler } from '../http/asyncHandler.js';
-import { requireAuth, sessionCookieOptions } from '../lib/auth.js';
+import { assertStillAllowed, requireAuth, sessionCookieOptions } from '../lib/auth.js';
 import { logger } from '../lib/logger.js';
 import { atLeast, ROLE_DENIED } from '../lib/roles.js';
 import {
@@ -90,6 +90,7 @@ function mailboxOAuthRouter(flow: Flow): Router {
       }
       const login = await flow.finish(code, verifier);
       await verifyOAuthSmtp(flow.provider, login.email, login.accessToken);
+      await assertStillAllowed(req);
       const userId = req.userId!;
       const saved = await saveOAuthMailbox(userId, flow.provider, login);
       await recordIncident(

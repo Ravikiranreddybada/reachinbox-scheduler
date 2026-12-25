@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { redis } from '../lib/infra.js';
 import { keys } from '../lib/keys.js';
 import { logger } from '../lib/logger.js';
+import { CLOSE_STREAMS } from './publisher.js';
 
 /**
  * Server-Sent Events hub. One Redis subscriber per API process (not one per
@@ -19,6 +20,12 @@ function ensureSubscriber(): void {
   void subscriber.psubscribe(keys.userEventsPattern);
   subscriber.on('pmessage', (_pattern, channel, message) => {
     const userId = channel.slice(keys.userEventsPattern.length - 1);
+    if (message === CLOSE_STREAMS) {
+      // Destroyed, not ended: a client that stopped reading must not hold it open.
+      for (const res of clients.get(userId) ?? []) res.destroy();
+      clients.delete(userId);
+      return;
+    }
     // Message format: "<stream id> <json>". The stream ID becomes the SSE id.
     const split = message.indexOf(' ');
     if (split < 1) return;
@@ -76,7 +83,7 @@ export function streamEvents(req: Request, res: Response): void {
   req.on('close', () => {
     clearInterval(heartbeat);
     set.delete(res);
-    if (!set.size) clients.delete(userId);
+    if (!set.size && clients.get(userId) === set) clients.delete(userId);
   });
 }
 

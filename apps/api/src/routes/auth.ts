@@ -8,6 +8,7 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { redisRateLimit } from '../http/rateLimit.js';
 import {
+  assertStillAllowed,
   issueSession,
   requireAuth,
   revokeSession,
@@ -19,6 +20,7 @@ import { prisma } from '../lib/infra.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import { z } from 'zod';
 import { logger } from '../lib/logger.js';
+import { claimAccount } from '../services/accountClaim.js';
 import { inBackground } from '../services/activity.js';
 import { requestReset, resetPassword, systemMailEnabled } from '../services/passwordReset.js';
 
@@ -106,10 +108,14 @@ router.get('/google/callback', async (req, res) => {
     }
     const name = profile.name || profile.email.split('@')[0]!;
     const email = profile.email.toLowerCase();
-    const existing = await prisma.user.findFirst({
-      where: { OR: [{ googleId: profile.sub }, { email }] },
-      select: { id: true, googleId: true, avatarUrl: true },
-    });
+    const select = { id: true, googleId: true, avatarUrl: true };
+    // The Google ID first: a changed address must not lead to another person's account.
+    const existing =
+      (await prisma.user.findUnique({ where: { googleId: profile.sub }, select })) ??
+      (await prisma.user.findUnique({ where: { email }, select }));
+    // Google proves who owns this address. Whatever was set up before that proves nothing.
+    const claimedAt =
+      existing && existing.googleId !== profile.sub ? await claimAccount(existing.id) : 0;
     const user = existing
       ? await prisma.user.update({
           where: { id: existing.id },
@@ -117,8 +123,6 @@ router.get('/google/callback', async (req, res) => {
             googleId: profile.sub,
             // A photo and a name that the person set in Settings stay.
             ...(existing.avatarUrl?.startsWith('data:') ? {} : { avatarUrl: profile.picture }),
-            // Google proves who owns this address. A password set before that proves nothing.
-            ...(existing.googleId ? {} : { passwordHash: null }),
           },
         })
       : await prisma.user.create({
@@ -126,7 +130,11 @@ router.get('/google/callback', async (req, res) => {
         });
     logger.info({ event: 'auth.login', userId: user.id });
     res
-      .cookie('session', await issueSession(user.id), sessionCookieOptions)
+      .cookie(
+        'session',
+        await issueSession(user.id, Math.max(Date.now(), claimedAt + 1)),
+        sessionCookieOptions,
+      )
       .redirect(`${env.WEB_ORIGIN}/`);
   } catch (error) {
     logger.warn({ event: 'auth.login_failed', err: error });
@@ -162,6 +170,8 @@ router.post(
   attemptLimit,
   asyncHandler(async (req, res) => {
     const { email, password } = readForm(credentials, req.body);
+    // Taken before the password is read. If sessions end during the slow check, this one ends too.
+    const startedAt = Date.now();
     const user = await prisma.user.findUnique({ where: { email } });
     if (user && !user.passwordHash && !user.ownerId) {
       throw new HttpError(401, 'This account uses Google sign-in. Use "Log In with Google".');
@@ -170,7 +180,9 @@ router.post(
       throw new HttpError(401, 'Incorrect email or password.');
     }
     logger.info({ event: 'auth.login', userId: user.id });
-    res.cookie('session', await issueSession(user.id), sessionCookieOptions).json({ ok: true });
+    res
+      .cookie('session', await issueSession(user.id, startedAt), sessionCookieOptions)
+      .json({ ok: true });
   }),
 );
 
@@ -322,6 +334,7 @@ router.get('/slack/callback', requireAuth, async (req, res) => {
       webhookUrl: encryptSecret(webhook.url),
       accessToken: result.access_token ? encryptSecret(result.access_token) : null,
     };
+    await assertStillAllowed(req);
     await prisma.slackConnection.upsert({
       where: { userId: req.userId! },
       update: { ...record, connectedAt: new Date() },

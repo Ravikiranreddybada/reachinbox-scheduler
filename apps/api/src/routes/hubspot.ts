@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { assertStillAllowed } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { accountSettings } from '../services/accountSettings.js';
@@ -54,6 +55,7 @@ router.put(
       }
       throw new HttpError(502, 'HubSpot did not answer. Try again in a minute.');
     }
+    await assertStillAllowed(req);
     const userId = req.userId!;
     const stored = { token: encryptSecret(token), portalId, connectedAt: new Date() };
     const connection = await prisma.hubspotConnection.upsert({

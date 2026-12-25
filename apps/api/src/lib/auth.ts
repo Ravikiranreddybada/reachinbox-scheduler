@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
+import { HttpError } from '../http/errors.js';
 import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
 import {
@@ -27,13 +28,14 @@ export const sessionCookieOptions = {
   maxAge: SESSION_TTL_SECONDS * 1000,
 };
 
-export async function issueSession(userId: string) {
+/** `issuedAt` (ms) is when the person proved who they are. endSessions stops every session from before it. */
+export async function issueSession(userId: string, issuedAt = Date.now()) {
   return new SignJWT({ sub: userId })
     .setProtectedHeader({ alg: 'HS256' })
     .setJti(randomUUID())
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
-    .setIssuedAt(Date.now() / 1000) // With milliseconds, so endSessions is exact.
+    .setIssuedAt(issuedAt / 1000) // With milliseconds, so endSessions is exact.
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
     .sign(key);
 }
@@ -95,6 +97,22 @@ async function verifySession(token: string) {
   return payload as typeof payload & { sub: string; jti: string };
 }
 
+async function sessionEnded(userId: string, jti: string, issuedAt: number): Promise<boolean> {
+  const [revoked, floor] = await redis.mget(keys.revokedSession(jti), keys.sessionFloor(userId));
+  return Boolean(revoked) || issuedAt <= Number(floor ?? 0);
+}
+
+/**
+ * Checks the session or API key again. Call it after a slow call to another
+ * server and before saving a login: access can end while the request waits.
+ */
+export async function assertStillAllowed(req: Request): Promise<void> {
+  const ended = req.session
+    ? await sessionEnded(req.accountId!, req.session.jti, req.session.issuedAt)
+    : !(await prisma.apiKey.count({ where: { id: req.apiKeyId ?? '' } }));
+  if (ended) throw new HttpError(401, 'Session expired');
+}
+
 /**
  * Stateless JWT sessions plus a Redis deny-list keyed by `jti`. Logout writes
  * the `jti` with a TTL equal to the token's remaining lifetime, so a copied
@@ -105,13 +123,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const token = req.cookies?.session;
     if (!token) return res.status(401).json({ error: 'Authentication required' });
     const payload = await verifySession(token);
-    const [revoked, floor] = await redis.mget(
-      keys.revokedSession(payload.jti),
-      keys.sessionFloor(payload.sub),
-    );
-    if (revoked || (payload.iat ?? 0) <= Number(floor ?? 0)) throw new Error('Session revoked');
+    const issuedAt = payload.iat ?? 0;
+    if (await sessionEnded(payload.sub, payload.jti, issuedAt)) throw new Error('Session revoked');
     const workspace = await activeWorkspace(payload.sub, req.cookies?.[WORKSPACE_COOKIE]);
     req.accountId = payload.sub;
+    req.session = { jti: payload.jti, issuedAt };
     req.userId = workspace.id;
     req.role = workspace.role;
   } catch {
@@ -152,6 +168,7 @@ export async function requireAuthOrKey(req: Request, res: Response, next: NextFu
     req.userId = key.userId;
     req.role = role;
     req.viaApiKey = true;
+    req.apiKeyId = key.id;
     req.keyScope = key.scope;
     if (roleAllows(req, res) && keyScopeAllows(req, res)) next();
   } catch (error) {
@@ -168,9 +185,11 @@ export function requireApiKey(req: Request, res: Response, next: NextFunction) {
   return requireAuthOrKey(req, res, next);
 }
 
-/** Signs a person out everywhere, for example after a password reset. */
-export async function endSessions(userId: string): Promise<void> {
-  await redis.set(keys.sessionFloor(userId), String(Date.now() / 1000), 'EX', SESSION_TTL_SECONDS);
+/** Signs a person out everywhere, for example after a password reset. Returns the moment, in ms. */
+export async function endSessions(userId: string): Promise<number> {
+  const endedAt = Date.now();
+  await redis.set(keys.sessionFloor(userId), String(endedAt / 1000), 'EX', SESSION_TTL_SECONDS);
+  return endedAt;
 }
 
 export async function revokeSession(token: string | undefined): Promise<void> {

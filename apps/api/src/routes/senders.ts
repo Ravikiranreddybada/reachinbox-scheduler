@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { effectiveDailyLimit } from '../domain/ramp.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { assertStillAllowed } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { withLeaderLock } from '../lib/leaderLock.js';
@@ -178,12 +179,14 @@ router.post(
       where: { userId: req.userId!, email: input.email },
     });
     if (known) throw new HttpError(409, 'This email account is already added.');
+    const connection = await connectionData(input);
+    await assertStillAllowed(req);
     const sender = await prisma.sender.create({
       data: {
         userId: req.userId!,
         email: input.email,
         displayName: input.displayName || null,
-        ...(await connectionData(input)),
+        ...connection,
       },
       select: publicFields,
     });
@@ -243,6 +246,7 @@ router.patch(
             rampStep: ramp?.step ?? null,
           }),
     };
+    await assertStillAllowed(req);
     await prisma.sender.updateMany({ where, data });
     // One path for pause and resume, so each writes an incident and a resume clears quarantine.
     if (active !== undefined) await setMailboxesActive(req.userId!, [id], active);
@@ -488,6 +492,7 @@ router.put(
         throw new HttpError(422, 'The SMTP server rejected this login.', 'SMTP_LOGIN_REJECTED');
       });
     }
+    await assertStillAllowed(req);
     await prisma.sender.update({
       where: { id },
       data: {
