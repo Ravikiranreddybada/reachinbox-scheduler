@@ -1,5 +1,5 @@
 'use client';
-import { ArrowRightLeft, PencilLine, Search, Trash2, Trophy } from 'lucide-react';
+import { ArrowRightLeft, PencilLine, RotateCcw, Search, Trash2, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { shortDate } from '@/lib/format';
@@ -52,6 +52,24 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
       onSuccess: () => setSelected([]),
     },
   );
+  const retry = useAction(
+    (ids: string[]) =>
+      send<{ retried: number; stillSkipped: number }>(
+        'POST',
+        `/campaigns/${campaignId}/leads/retry`,
+        { ids },
+      ),
+    {
+      success: ({ retried, stillSkipped }) =>
+        retried
+          ? `${retried} tried again.${stillSkipped ? ` ${stillSkipped} still skipped, see the reason.` : ''}`
+          : 'These leads already have an email, so they cannot be tried again.',
+      onSuccess: () => setSelected([]),
+    },
+  );
+  const skipped = (query.data?.items ?? [])
+    .filter((row) => selected.includes(row.id) && row.status === 'STOPPED' && !row.stepsSent)
+    .map((row) => row.id);
   // Leads can move to any other campaign that has not finished.
   const others = (
     useApi<List<Campaign>>('/campaigns', { kind: 'SEQUENCE', limit: 50 }).data?.items ?? []
@@ -95,6 +113,16 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
                 onSelect: () => move.mutate(item),
               }))}
             />
+          )}
+          {skipped.length > 0 && (
+            <Button
+              size="sm"
+              variant="soft"
+              busy={retry.isPending}
+              onClick={() => retry.mutate(skipped)}
+            >
+              <RotateCcw size={13} aria-hidden /> Try again {skipped.length}
+            </Button>
           )}
           {selected.length > 0 && (
             <Button
@@ -167,6 +195,11 @@ export function CampaignLeads({ campaignId }: { campaignId: string }) {
                           <Badge tone={STATUS[row.status]?.tone}>
                             {STATUS[row.status]?.label ?? row.status}
                           </Badge>
+                          {row.stopReason && (
+                            <span className="block max-w-60 py-0.5 text-xs text-neutral-500">
+                              {row.stopReason}
+                            </span>
+                          )}
                         </td>
                         <td className="text-neutral-600">
                           {row.lastContactedAt ? shortDate(row.lastContactedAt) : '—'}
@@ -204,9 +237,14 @@ export function LeadsStep({ campaignId, count }: { campaignId: string; count: nu
   const [listId, setListId] = useState('');
   const [manual, setManual] = useState(false);
   const add = (body: object) =>
-    send<{ added: number; skipped: number; merged: number }>('POST', `/campaigns/${campaignId}/leads`, body);
+    send<{ added: number; alreadyThere: number; skipped: number; merged: number }>(
+      'POST',
+      `/campaigns/${campaignId}/leads`,
+      body,
+    );
   const addList = useAction(() => add({ listId }), {
-    success: ({ added }) => `${added} leads added.`,
+    success: ({ added, alreadyThere }) =>
+      `${added} leads added${alreadyThere ? `, ${alreadyThere} were already in this campaign` : ''}.`,
     onSuccess: () => setListId(''),
   });
   return (

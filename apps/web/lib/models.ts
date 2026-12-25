@@ -144,6 +144,8 @@ export interface AiColumn {
   counts: Partial<Record<'PENDING' | 'DRAFT' | 'APPROVED' | 'REJECTED' | 'FAILED', number>>;
 }
 export interface CampaignLead {
+  /** Why the lead stopped or was skipped, in plain words. */
+  stopReason: string | null;
   id: string;
   status: string;
   stepsSent: number;

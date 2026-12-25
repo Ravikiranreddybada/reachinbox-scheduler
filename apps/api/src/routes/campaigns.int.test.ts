@@ -104,3 +104,61 @@ it('takes a campaign from draft to resume over HTTP, and hides it from other use
   expect(items[0]).toMatchObject({ id: created.id, stats: { leads: 2, sent: 0 } });
   expect((await call('POST', `${path}/duplicate`)).body.status).toBe('DRAFT');
 });
+
+it('tries a skipped lead again once its missing value is added', async () => {
+  const { user, sender } = await createTenant('retry');
+  const call = await client(user.id);
+  const { body: created } = await call('POST', '/campaigns', { name: 'Retry' });
+  const path = `/campaigns/${created.id}`;
+  const steps = [{ waitDays: 0, variants: [{ subject: 'Hi {{firstName}}', body: '<p>One</p>' }] }];
+  await call('PUT', `${path}/steps`, { steps });
+  const schedule = { timezone: 'UTC', days: [0, 1, 2, 3, 4, 5, 6], from: '00:00', to: '23:59' };
+  await call('PATCH', path, { senderIds: [sender.id], schedule });
+  const rows = [{ email: 'c@one.example', firstName: 'Cy' }, { email: 'd@two.example' }];
+  await call('POST', `${path}/leads`, { rows });
+  expect((await call('POST', `${path}/launch`)).status).toBe(200);
+  const stored = () =>
+    prisma.campaignLead.findMany({
+      where: { campaignId: created.id },
+      orderBy: { lead: { email: 'asc' } },
+    });
+  const [sent, skipped] = await stored();
+  expect(skipped).toMatchObject({ status: 'STOPPED', stopReason: expect.any(String) });
+
+  // Adding the same lead again changes nothing, and now says so.
+  const again = await call('POST', `${path}/leads`, {
+    rows: [{ email: 'd@two.example', firstName: 'Dee' }],
+  });
+  expect(again.body).toMatchObject({ added: 0, alreadyThere: 1 });
+
+  // A lead that already has an email is never planned a second time.
+  const ids = [sent!.id, skipped!.id];
+  const retried = await call('POST', `${path}/leads/retry`, { ids });
+  expect(retried.body).toEqual({ retried: 1, stillSkipped: 0 });
+  expect((await stored())[1]).toMatchObject({ status: 'ACTIVE', stopReason: null });
+  const emails = await prisma.email.findMany({
+    where: { campaignId: created.id },
+    orderBy: { recipient: 'asc' },
+  });
+  expect(emails.map((row) => row.subject)).toEqual(['Hi Cy', 'Hi Dee']);
+});
+
+it('reopens a finished campaign when a skipped lead is tried again', async () => {
+  const { user, sender } = await createTenant('reopen');
+  const call = await client(user.id);
+  const { body: created } = await call('POST', '/campaigns', { name: 'Reopen' });
+  const path = `/campaigns/${created.id}`;
+  const steps = [{ waitDays: 0, variants: [{ subject: 'Hi {{firstName}}', body: '<p>One</p>' }] }];
+  await call('PUT', `${path}/steps`, { steps });
+  await call('PATCH', path, { senderIds: [sender.id] });
+  await call('POST', `${path}/leads`, { rows: [{ email: 'e@one.example' }] });
+  const lead = await prisma.campaignLead.findFirstOrThrow({ where: { campaignId: created.id } });
+  await prisma.campaign.update({ where: { id: created.id }, data: { status: 'COMPLETED' } });
+  await prisma.campaignLead.update({ where: { id: lead.id }, data: { status: 'STOPPED' } });
+  await prisma.lead.update({ where: { id: lead.leadId }, data: { firstName: 'Eve' } });
+
+  const retried = await call('POST', `${path}/leads/retry`, { ids: [lead.id] });
+  expect(retried.body).toEqual({ retried: 1, stillSkipped: 0 });
+  expect((await call('GET', path)).body.status).toBe('ACTIVE');
+  expect(await prisma.email.count({ where: { campaignId: created.id } })).toBe(1);
+});

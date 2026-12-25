@@ -1945,6 +1945,19 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/campaigns/{id}/leads/retry:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Plan skipped leads again (ids). Only a stopped lead that never had an email qualifies; a finished campaign becomes active again. Returns retried and stillSkipped'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/campaigns/{id}/leads/{leadId}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

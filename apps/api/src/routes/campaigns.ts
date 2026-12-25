@@ -496,6 +496,7 @@ router.post(
     await scheduleNewLeads(id);
     res.status(201).json({
       added: count,
+      alreadyThere: leads.length - count,
       skipped: imported?.skipped ?? 0,
       merged: imported?.merged ?? 0,
     });
@@ -519,6 +520,38 @@ router.post(
       },
     });
     res.json({ removed: removed.count, stopped: ids.length - removed.count });
+  }),
+);
+
+/**
+ * Plans skipped leads again, after the person fixed what was missing. Only a
+ * lead that never had an email qualifies, so nothing can be sent twice.
+ */
+router.post(
+  '/:id/leads/retry',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { ids } = idList.parse(req.body);
+    await ownedSequence(id, req.userId!);
+    const retry = { id: { in: ids }, campaignId: id };
+    const { count } = await prisma.campaignLead.updateMany({
+      where: { ...retry, status: 'STOPPED', stepsSent: 0, emails: { none: {} } },
+      data: { status: 'PENDING', stopReason: null },
+    });
+    if (count) {
+      // Every lead can have been skipped, which finished the campaign.
+      await prisma.campaign.updateMany({
+        where: { id, status: 'COMPLETED' },
+        data: { status: 'ACTIVE' },
+      });
+      await scheduleNewLeads(id);
+    }
+    const stillSkipped = count
+      ? await prisma.campaignLead.count({
+          where: { ...retry, status: 'STOPPED', emails: { none: {} } },
+        })
+      : 0;
+    res.json({ retried: count, stillSkipped });
   }),
 );
 
