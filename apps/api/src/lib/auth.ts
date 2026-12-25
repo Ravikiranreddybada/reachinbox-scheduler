@@ -4,7 +4,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { prisma, redis } from './infra.js';
 import { keys } from './keys.js';
-import { atLeast, ROLE_DENIED, roleNeeded, type Role } from './roles.js';
+import {
+  atLeast,
+  ROLE_DENIED,
+  roleNeeded,
+  SCOPE_DENIED,
+  scopeCovers,
+  scopeNeeded,
+  type Role,
+} from './roles.js';
 
 const key = new TextEncoder().encode(env.SESSION_SECRET);
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -61,6 +69,17 @@ function roleAllows(req: Request, res: Response): boolean {
   const path = req.originalUrl.split('?')[0] ?? '/';
   if (atLeast(req.role!, roleNeeded(req.method, path))) return true;
   res.status(403).json({ error: ROLE_DENIED, code: 'ROLE_FORBIDDEN' });
+  return false;
+}
+
+/** Refuses what the key's scope does not cover (#53). Runs after the role check. */
+function keyScopeAllows(req: Request, res: Response): boolean {
+  const path = req.originalUrl.split('?')[0] ?? '/';
+  // The MCP envelope is not an action: each tool call is checked on its own API call.
+  if (path === '/mcp' || path === '/mcp/') return true;
+  const needed = scopeNeeded(req.method, path, req.body);
+  if (needed === 'READ' || scopeCovers(req.keyScope!, needed)) return true;
+  res.status(403).json({ error: SCOPE_DENIED[needed], code: 'KEY_SCOPE' });
   return false;
 }
 
@@ -133,10 +152,20 @@ export async function requireAuthOrKey(req: Request, res: Response, next: NextFu
     req.userId = key.userId;
     req.role = role;
     req.viaApiKey = true;
-    if (roleAllows(req, res)) next();
+    req.keyScope = key.scope;
+    if (roleAllows(req, res) && keyScopeAllows(req, res)) next();
   } catch (error) {
     next(error);
   }
+}
+
+/** MCP: an API key is required, never a browser session. */
+export function requireApiKey(req: Request, res: Response, next: NextFunction) {
+  if (!/^Bearer \S+$/i.test(req.get('authorization') ?? '')) {
+    res.setHeader('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'Send an API key: Authorization: Bearer <key>.' });
+  }
+  return requireAuthOrKey(req, res, next);
 }
 
 /** Signs a person out everywhere, for example after a password reset. */

@@ -64,6 +64,8 @@ model User {
   deals             Deal[]
   pushWorkspace     PushSubscription[] @relation("PushWorkspace")
   pushDevices       PushSubscription[] @relation("PushAccount")
+  hubspot           HubspotConnection?
+  hubspotSyncs      HubspotSync[]
 
   @@index([ownerId])
 }
@@ -304,6 +306,7 @@ model Lead {
   research       LeadResearch?
   aiValues       LeadAiValue[]
   threads        Thread[]
+  hubspotSyncs   HubspotSync[]
   deals          Deal[]
 
   @@unique([userId, email])
@@ -465,18 +468,26 @@ model ScheduleTemplate {
 }
 
 /// A key for the public API. Only its SHA-256 hash is stored.
+enum ApiKeyScope {
+  READ
+  WRITE
+  SEND
+}
+
 model ApiKey {
-  id          String    @id @default(cuid())
+  id          String      @id @default(cuid())
   userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// The key stops working when this person loses access to the workspace.
   createdById String
   name        String
   /// The first characters, so the user can recognise the key.
   prefix      String
-  hash        String    @unique
+  hash        String      @unique
+  /// READ: GET only. WRITE: changes, but nothing that sends email. SEND: everything (#53).
+  scope       ApiKeyScope @default(READ)
   lastUsedAt  DateTime?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime    @default(now())
 
   @@index([userId])
 }
@@ -530,6 +541,8 @@ model WebhookDelivery {
   attempts     Int       @default(0)
   responseCode Int?
   error        String?
+  /// Set on a replay (#54): the delivery whose event and payload this one sends again.
+  replayOfId   String?
   createdAt    DateTime  @default(now())
   deliveredAt  DateTime?
 
@@ -1015,4 +1028,40 @@ model PushSubscription {
 
   @@unique([endpoint, workspaceId])
   @@index([workspaceId])
+}
+
+/// The workspace's own HubSpot private app (E11). One per workspace.
+model HubspotConnection {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// AES-256-GCM ciphertext (enc:v1:...) of the private app access token. Never returned.
+  token          String
+  portalId       Int?
+  /// Interested leads are sent to HubSpot as contacts when this is on.
+  syncInterested Boolean  @default(true)
+  connectedAt    DateTime @default(now())
+}
+
+enum HubspotSyncStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+/// One lead to send to HubSpot. PENDING rows are queued again after a restart.
+model HubspotSync {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leadId    String
+  lead      Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  status    HubspotSyncStatus @default(PENDING)
+  contactId String?
+  error     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([userId, leadId])
+  @@index([status])
 }

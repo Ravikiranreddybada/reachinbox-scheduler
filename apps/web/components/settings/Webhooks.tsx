@@ -1,5 +1,5 @@
 'use client';
-import { Ellipsis, Plus } from 'lucide-react';
+import { Ellipsis, Plus, RotateCcw } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { ago } from '@/lib/dates';
 import type { List } from '@/lib/models';
@@ -22,6 +22,8 @@ interface Delivery {
   event: string;
   status: string;
   createdAt: string;
+  error: string | null;
+  replayOfId: string | null;
 }
 
 function HookForm({
@@ -118,16 +120,59 @@ function HookForm({
 
 function Deliveries({ hook, onClose }: { hook: Hook; onClose: () => void }) {
   const query = useApi<List<Delivery>>(`/webhooks/${hook.id}/deliveries`);
+  const one = useAction(
+    (id: string) => send('POST', `/webhooks/${hook.id}/deliveries/${id}/replay`),
+    { success: 'Sent again.' },
+  );
+  const failed = useAction(
+    () => send<{ replayed: number }>('POST', `/webhooks/${hook.id}/replay`, {}),
+    {
+      success: ({ replayed }) =>
+        replayed ? `${replayed} failed deliveries sent again.` : 'Nothing failed in the last day.',
+    },
+  );
   return (
-    <Modal open onClose={onClose} title="Last Deliveries" description={hook.url}>
+    <Modal
+      open
+      onClose={onClose}
+      title="Last Deliveries"
+      description={hook.url}
+      footer={
+        <Button
+          variant="soft"
+          disabled={!hook.active}
+          busy={failed.isPending}
+          onClick={() => failed.mutate()}
+        >
+          <RotateCcw size={14} aria-hidden /> Replay Failed (24 h)
+        </Button>
+      }
+    >
       <Load query={query}>
         {({ items }) => (
           <ul className="divide-y divide-line/40 text-sm">
             {items.map((item) => (
               <li key={item.id} className="flex items-center gap-3 py-2.5">
-                {item.event}
+                <span className="min-w-0">
+                  <span className="block">
+                    {item.event}
+                    {item.replayOfId && <span className="text-xs text-neutral-500"> · replay</span>}
+                  </span>
+                  {item.error && (
+                    <span className="block truncate text-xs text-neutral-500">{item.error}</span>
+                  )}
+                </span>
                 <Badge tone={statusTone(item.status)}>{item.status}</Badge>
-                <span className="ml-auto text-xs text-neutral-600">{ago(item.createdAt)}</span>
+                <span className="ml-auto text-xs whitespace-nowrap text-neutral-600">
+                  {ago(item.createdAt)}
+                </span>
+                <IconButton
+                  label={`Send ${item.event} again`}
+                  disabled={!hook.active || item.status === 'PENDING'}
+                  onClick={() => one.mutate(item.id)}
+                >
+                  <RotateCcw size={14} />
+                </IconButton>
               </li>
             ))}
             {!items.length && (

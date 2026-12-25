@@ -1,5 +1,6 @@
 'use client';
 import { Sparkles, Webhook } from 'lucide-react';
+import { FaHubspot } from 'react-icons/fa6';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FaSlack } from 'react-icons/fa6';
@@ -9,7 +10,7 @@ import { send, useAction, useApi } from '@/lib/query';
 import { useApp } from '../AppProvider';
 import type { AiState } from '../campaign/SequenceStep';
 import { Modal } from '../ui/overlay';
-import { Badge, Button, buttonClass, Card, Field, Input, PillTabs } from '../ui/primitives';
+import { Badge, Button, buttonClass, Card, Field, Input, PillTabs, Switch } from '../ui/primitives';
 import { ApiKeys } from './ApiKeys';
 import { Webhooks } from './Webhooks';
 
@@ -142,6 +143,99 @@ function ClaudeApp() {
   );
 }
 
+interface HubspotState {
+  connection: { portalId: number | null; syncInterested: boolean; connectedAt: string } | null;
+  synced: { pending: number; done: number; failed: number };
+  failed: Array<{ id: string; error: string | null; lead: { email: string } }>;
+}
+
+/** E11: the workspace's own HubSpot private app. Interested leads become contacts. */
+function HubspotApp() {
+  const state = useApi<HubspotState>('/hubspot');
+  const [open, setOpen] = useState(false);
+  const [token, setToken] = useState('');
+  const connect = useAction(() => send('PUT', '/hubspot', { token: token.trim() }), {
+    success: 'HubSpot connected.',
+    onSuccess: () => {
+      setToken('');
+      setOpen(false);
+    },
+  });
+  const toggle = useAction((on: boolean) => send('PATCH', '/hubspot', { syncInterested: on }));
+  const sync = useAction(() => send<{ queued: number }>('POST', '/hubspot/sync', {}), {
+    success: ({ queued }) =>
+      queued
+        ? `${queued} interested leads are on their way to HubSpot.`
+        : 'No interested leads yet.',
+  });
+  const disconnect = useAction(() => send('DELETE', '/hubspot'), {
+    success: 'HubSpot disconnected.',
+  });
+  const data = state.data;
+  const connection = data?.connection;
+  const text = connection
+    ? `Portal ${connection.portalId ?? '—'}. ${data.synced.done} sent, ${data.synced.pending} waiting, ${data.synced.failed} failed.${
+        data.failed[0] ? ` Last error: ${data.failed[0].error}` : ''
+      }`
+    : 'Send interested leads to HubSpot as contacts, matched by email. Uses your own private app token.';
+  return (
+    <App
+      icon={<FaHubspot size={20} aria-hidden />}
+      title="HubSpot"
+      text={text}
+      state={connection && <Badge tone="success">Connected</Badge>}
+    >
+      {connection ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <label className="mr-auto flex items-center gap-2 text-sm">
+            <Switch
+              label="Send interested leads automatically"
+              checked={connection.syncInterested}
+              disabled={toggle.isPending}
+              onChange={(on) => toggle.mutate(on)}
+            />
+            Automatic
+          </label>
+          <Button variant="soft" busy={sync.isPending} onClick={() => sync.mutate()}>
+            Sync Now
+          </Button>
+          <Button variant="soft" busy={disconnect.isPending} onClick={() => disconnect.mutate()}>
+            Disconnect
+          </Button>
+        </div>
+      ) : (
+        <Button variant="soft" onClick={() => setOpen(true)}>
+          Connect
+        </Button>
+      )}
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Connect HubSpot"
+        description="In HubSpot, create a private app (Settings › Integrations › Private apps) with the scopes crm.objects.contacts.read and crm.objects.contacts.write, then paste its access token. SupMail checks it with HubSpot and stores it encrypted."
+        footer={
+          <Button
+            busy={connect.isPending}
+            disabled={token.trim().length < 20}
+            onClick={() => connect.mutate()}
+          >
+            Check and Connect
+          </Button>
+        }
+      >
+        <Field label="Private app access token">
+          <Input
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+          />
+        </Field>
+      </Modal>
+    </App>
+  );
+}
+
 export function Integrations() {
   const [tab, setTab] = useState<'apps' | 'webhooks' | 'keys'>('apps');
   const params = useSearchParams();
@@ -184,13 +278,14 @@ export function Integrations() {
             <App
               icon={<Webhook size={20} aria-hidden />}
               title="Zapier, n8n, Make, Pabbly"
-              text="These tools can receive a webhook. Paste their webhook URL here and choose the events."
+              text="These tools receive SupMail events by webhook and act through the API with a key. The automation guide shows each one."
             >
               <Button variant="soft" onClick={() => setTab('webhooks')}>
                 Add Webhook
               </Button>
             </App>
             <ClaudeApp />
+            <HubspotApp />
           </div>
         </>
       )}

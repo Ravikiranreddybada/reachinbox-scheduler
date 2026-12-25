@@ -12,6 +12,7 @@ import { emailQueue } from '../queues/emailQueue.js';
 import { accountSettings, type AccountSettings } from '../services/accountSettings.js';
 import { recordAudit } from '../services/audit.js';
 import { dealFromTag } from '../services/deals.js';
+import { hubspotFromTag } from '../services/hubspot.js';
 import { sendReply } from '../services/inbox.js';
 import { importLeads } from '../services/leads.js';
 
@@ -204,7 +205,10 @@ async function change(userId: string, threadIds: string[], body: z.infer<typeof 
       where: { id: { in: rows.map((row) => row.campaignLeadId!) } },
       data: { opportunity: isOpportunityTag(body.tag, settings.positiveTags) },
     });
-    for (const id of threadIds) await dealFromTag(userId, id, body.tag, settings);
+    for (const id of threadIds) {
+      await dealFromTag(userId, id, body.tag, settings);
+      await hubspotFromTag(userId, id, body.tag, settings);
+    }
   }
   return result.count;
 }

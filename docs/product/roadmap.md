@@ -125,12 +125,14 @@ Done when: an answer quotes only real facts, a question with no fact becomes a h
 
 Done when: each funnel step counts only rows in the dates, a campaign named like a formula exports harmless, a viewer can turn push on for their own browser, and three visits at once post one Slack alert. Tested in `services/analyticsAlerts.int.test.ts`.
 
-### S11 · Developers
+### S11 · Developers (done 25 Dec 2026)
 
-- **MCP server** (E03): the same actions as the API, using the same API keys and roles. Sends need a key with send rights.
-- Scoped API keys (#53): read only, write, send.
-- Webhook replay (#54).
-- Guides for n8n, Zapier and Make through webhooks (E05–E10). HubSpot sync with the user's own HubSpot app (E11).
+- [x] **MCP server** (E03): `POST /mcp`, JSON-RPC over streamable HTTP without sessions, API keys only. The 23 tools come from one action list (`domain/actions.ts`); each tool is one call to the same API with the same key, so roles, scopes, audit and rate limits apply unchanged. Done 25 Dec 2026.
+- [x] Scoped API keys (#53): READ (GET only), WRITE (changes, no email) and SEND. Launch, resume, test emails, adding or moving leads into a campaign, replies and approving AI answers need SEND. A key is checked against its maker's role first. Keys made before scopes kept send rights. Done 25 Dec 2026.
+- [x] Webhook replay (#54): one delivery, or every failed delivery since a time (up to 500), sent again as new deliveries that name the original. A failure already replayed and delivered is not sent a third time. Done 25 Dec 2026.
+- [x] Guides for n8n, Zapier, Make, Pabbly and Activepieces (E05–E10) in [`docs/guides/automation.md`](../guides/automation.md). HubSpot sync with the user's own private app (E11): the token is checked and stored encrypted; interested leads become contacts through `HubspotSync` rows on the tasks queue, rebuilt from PostgreSQL at worker start. Done 25 Dec 2026.
+
+Done when: a read key cannot write, a write key cannot send, a viewer's send key cannot write, MCP tools obey the same rules, a replay keeps the original, and a HubSpot outage leaves the row waiting. Tested in `services/developers.int.test.ts` and `domain/actions.test.ts`.
 
 ### S12 · Command centre and moving in
 

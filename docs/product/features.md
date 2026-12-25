@@ -191,24 +191,24 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 8. Integrations, developers, admin
 
-| ID      | Capability                              | Status | Pri | Notes                                                               |
-| ------- | --------------------------------------- | ------ | --- | ------------------------------------------------------------------- |
-| E01     | REST API                                | ✅     | P0  | API keys, `docs/api/openapi.yaml`                                   |
-| E02     | Webhooks                                | ✅     | P0  | Signed, with a delivery log                                         |
-| E03     | MCP server                              | ⬜     | P1  | S11                                                                 |
-| E04     | Slack                                   | ✅     | P1  | OAuth                                                               |
-| E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | 🟡     | P1  | Work through webhooks and API keys. Guides are S11                  |
-| E11     | HubSpot                                 | ⬜     | P1  | Needs the user's own HubSpot app. S11                               |
-| E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                                    |
-| E14     | Many workspaces                         | ✅     | P0  |                                                                     |
-| E15     | Team invites                            | ✅     | P0  | Add a member by email                                               |
-| E16     | Roles and permissions                   | ✅     | P0  | Owner, Admin, Member, Viewer. `lib/roles.ts`; audit log in Settings |
-| E17     | White label                             | ⛔     | P2  | Not needed for a free personal product                              |
-| E18     | Move campaign to workspace              | ✅     | P1  | `POST /api/campaigns/:id/move`. S3                                  |
-| E19–E21 | Plans, credits, invoices                | ⛔     | —   | SupMail is free                                                     |
-| E22     | Guided start                            | ✅     | P0  | Home checklist                                                      |
-| E23     | Shared templates                        | ✅     | P1  | Templates belong to the workspace                                   |
-| E24     | User preferences                        | ✅     | P1  | Theme and defaults                                                  |
+| ID      | Capability                              | Status | Pri | Notes                                                                                         |
+| ------- | --------------------------------------- | ------ | --- | --------------------------------------------------------------------------------------------- |
+| E01     | REST API                                | ✅     | P0  | API keys with a scope (read, write, send), `docs/api/openapi.yaml`                            |
+| E02     | Webhooks                                | ✅     | P0  | Signed, with a delivery log and replay. S11                                                   |
+| E03     | MCP server                              | ✅     | P1  | `POST /mcp`, each tool is one API call with the same key and scope. S11                       |
+| E04     | Slack                                   | ✅     | P1  | OAuth                                                                                         |
+| E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | ✅     | P1  | Webhooks and API keys; steps per tool in [the automation guide](../guides/automation.md). S11 |
+| E11     | HubSpot                                 | ✅     | P1  | Own private app token, encrypted; interested leads become contacts through PENDING rows. S11  |
+| E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                                                              |
+| E14     | Many workspaces                         | ✅     | P0  |                                                                                               |
+| E15     | Team invites                            | ✅     | P0  | Add a member by email                                                                         |
+| E16     | Roles and permissions                   | ✅     | P0  | Owner, Admin, Member, Viewer. `lib/roles.ts`; audit log in Settings                           |
+| E17     | White label                             | ⛔     | P2  | Not needed for a free personal product                                                        |
+| E18     | Move campaign to workspace              | ✅     | P1  | `POST /api/campaigns/:id/move`. S3                                                            |
+| E19–E21 | Plans, credits, invoices                | ⛔     | —   | SupMail is free                                                                               |
+| E22     | Guided start                            | ✅     | P0  | Home checklist                                                                                |
+| E23     | Shared templates                        | ✅     | P1  | Templates belong to the workspace                                                             |
+| E24     | User preferences                        | ✅     | P1  | Theme and defaults                                                                            |
 
 ## SupMail's own features
 
@@ -233,6 +233,8 @@ These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 | #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                        |
 | #33 | Mini pipeline          | ✅     | P1  | `Deal`: stages, value, owner, notes, won or lost; tags open and move deals forward. S9                |
 | —   | Funnel                 | ✅     | P1  | Contacted, replied, positive, meeting, won, each counted from stored rows in the dates. S10           |
+| #53 | Scoped API keys        | ✅     | P1  | READ, WRITE, SEND, checked after the role; keys from before S11 kept send rights. S11                 |
+| #54 | Webhook replay         | ✅     | P1  | One delivery or every failed one since a time, as new deliveries with `replayOf`. S11                 |
 
 ## Not from the research, already in SupMail
 

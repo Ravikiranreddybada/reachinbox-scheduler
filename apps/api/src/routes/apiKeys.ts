@@ -9,7 +9,14 @@ import { prisma } from '../lib/infra.js';
 
 const router = Router();
 const MAX_KEYS = 20;
-const shown = { id: true, name: true, prefix: true, lastUsedAt: true, createdAt: true } as const;
+const shown = {
+  id: true,
+  name: true,
+  prefix: true,
+  scope: true,
+  lastUsedAt: true,
+  createdAt: true,
+} as const;
 
 router.get(
   '/',
@@ -27,7 +34,12 @@ router.get(
 router.post(
   '/',
   asyncHandler(async (req, res) => {
-    const { name } = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
+    const { name, scope } = z
+      .object({
+        name: z.string().trim().min(1).max(80),
+        scope: z.enum(['READ', 'WRITE', 'SEND']).default('READ'),
+      })
+      .parse(req.body);
     const userId = req.userId!;
     if ((await prisma.apiKey.count({ where: { userId } })) >= MAX_KEYS) {
       throw new HttpError(409, `You can keep up to ${MAX_KEYS} keys.`);
@@ -38,6 +50,7 @@ router.post(
         userId,
         createdById: req.accountId!,
         name,
+        scope,
         prefix: key.slice(0, 10),
         hash: hashApiKey(key),
       },

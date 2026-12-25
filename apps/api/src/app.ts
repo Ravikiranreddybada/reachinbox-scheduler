@@ -12,7 +12,7 @@ import { asyncHandler } from './http/asyncHandler.js';
 import { errorHandler, notFound } from './http/errors.js';
 import { redisRateLimit } from './http/rateLimit.js';
 import { securityHeaders, verifyRequestOrigin, webOrigins } from './http/security.js';
-import { requireAuth, requireAuthOrKey } from './lib/auth.js';
+import { requireApiKey, requireAuth, requireAuthOrKey } from './lib/auth.js';
 import { elastic, prisma, redis } from './lib/infra.js';
 import { logger } from './lib/logger.js';
 import { renderMetrics } from './observability/prometheus.js';
@@ -24,6 +24,8 @@ import campaignRoutes from './routes/campaigns.js';
 import emailRoutes from './routes/emails.js';
 import leadListRoutes from './routes/leadLists.js';
 import pushRoutes from './routes/push.js';
+import mcpRoutes from './routes/mcp.js';
+import hubspotRoutes from './routes/hubspot.js';
 import leadRoutes from './routes/leads.js';
 import aiRoutes from './routes/ai.js';
 import aiColumnRoutes from './routes/aiColumns.js';
@@ -225,6 +227,14 @@ export function createApp() {
     campaignRoutes,
   );
 
+  // MCP (E03): API keys only. Each tool calls the API again with the same key.
+  app.use(
+    '/mcp',
+    requireApiKey,
+    redisRateLimit({ bucket: 'mcp', limit: 120, windowMs: 60_000, subject: perUser }),
+    mcpRoutes,
+  );
+
   // What an API key may use. Everything else needs a signed-in person.
   const KEY_PATHS = new Set([
     'leads',
@@ -244,6 +254,7 @@ export function createApp() {
     knowledge: 'knowledge',
     deals: 'deal',
     'reply-drafts': 'reply_draft',
+    hubspot: 'hubspot',
   };
   for (const [path, routes] of [
     ['leads', leadRoutes],
@@ -253,6 +264,7 @@ export function createApp() {
     ['home', homeRoutes],
     ['notifications', notificationRoutes],
     ['push', pushRoutes],
+    ['hubspot', hubspotRoutes],
     ['templates', templateRoutes],
     ['signatures', signatureRoutes],
     ['saved-searches', savedSearchRoutes],

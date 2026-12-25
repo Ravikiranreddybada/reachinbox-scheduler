@@ -28,6 +28,7 @@ import { applyBounceProtection, cleanUpStopped, stopLeads, stopLeadsIn } from '.
 import { checkBounceSpike } from './mailboxHealth.js';
 import { suppressRecipient } from './suppressions.js';
 import { dealFromTag } from './deals.js';
+import { hubspotFromTag } from './hubspot.js';
 import { ownEmailIds } from '../lib/mailIdentity.js';
 
 export interface ReceivedMessage {
@@ -333,6 +334,7 @@ export async function ingestMessage(
         ? emitWebhook(userId, 'lead.interested', data)
         : undefined,
       dealFromTag(userId, thread.id, thread.tag, settings),
+      hubspotFromTag(userId, thread.id, thread.tag, settings),
       notify(userId, {
         type: 'reply.received',
         title: `${message.from.name || contact} replied`,

@@ -8,6 +8,8 @@ declare global {
       role?: import('../lib/roles.js').Role;
       /** True when an API key, not a session, made this request. */
       viaApiKey?: boolean;
+      /** The scope of the API key, when the request came with one. */
+      keyScope?: import('../lib/roles.js').KeyScope;
     }
   }
 }

@@ -382,10 +382,12 @@ export interface ScheduleTemplate {
   schedule: Omit<Schedule, 'startsAt' | 'endsAt' | 'windows' | 'leadTimezone' | 'holidays'> &
     Partial<Pick<Schedule, 'windows' | 'leadTimezone' | 'holidays'>>;
 }
+export type KeyScope = 'READ' | 'WRITE' | 'SEND';
 export interface ApiKey {
   id: string;
   name: string;
   prefix: string;
+  scope: KeyScope;
   lastUsedAt: string | null;
   createdAt: string;
 }

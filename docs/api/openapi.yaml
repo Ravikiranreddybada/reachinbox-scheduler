@@ -1403,6 +1403,33 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/webhooks/{id}/deliveries/{deliveryId}/replay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: deliveryId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Send one stored delivery again as a new delivery (replayOf names the original)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/webhooks/{id}/replay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Send every failed delivery since `since` (default 24 h) again, up to 500'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/webhooks/{id}/test:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1669,6 +1696,69 @@ paths:
     post:
       summary: 'Fix grammar or change tone; refused if a variable or link changes'
       security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/hubspot:
+    get:
+      summary: 'HubSpot connection and sync counts (never the token)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    put:
+      summary: 'Connect with a private app token, checked with HubSpot (Admin)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    patch:
+      summary: 'Turn automatic sync of interested leads on or off (Admin)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Disconnect HubSpot (Admin)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/hubspot/sync:
+    post:
+      summary: 'Send the given leads, or every lead of an interested conversation (Admin)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /mcp:
+    post:
+      summary: 'MCP server (JSON-RPC 2.0, streamable HTTP, no session): initialize, ping, tools/list, tools/call. API key only'
+      security: [{ apiKey: [] }]
       responses:
         '2XX': { description: OK }
         '4XX':
@@ -2089,7 +2179,7 @@ paths:
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
     post:
-      summary: 'Create a key. The full key is in this answer only'
+      summary: 'Create a key with a scope (READ default, WRITE or SEND). The full key is in this answer only'
       security: [{ sessionCookie: [] }]
       responses:
         '2XX': { description: OK }

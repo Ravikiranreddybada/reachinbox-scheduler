@@ -11,7 +11,8 @@ export type TaskJob =
   | { kind: 'research'; leadId: string }
   | { kind: 'aiValue'; valueId: string }
   /** `due` is set for a timed refresh; a run whose `due` no longer matches is stale. */
-  | { kind: 'sheetSync'; sheetId: string; due?: number };
+  | { kind: 'sheetSync'; sheetId: string; due?: number }
+  | { kind: 'hubspotSync'; syncId: string };
 
 export const taskQueue = new Queue<TaskJob, void, TaskJob['kind']>(TASK_QUEUE, {
   connection: redis,
