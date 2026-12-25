@@ -102,3 +102,10 @@ export async function createSequence(
   });
   return { ...tenant, campaign };
 }
+
+/** A mailbox with its own login, which may send from its address. */
+export async function connectMailbox(userId: string, email: string) {
+  return prisma.sender.create({
+    data: { userId, email, smtpUser: email, smtpPassword: 'not-used-by-the-stream-transport' },
+  });
+}

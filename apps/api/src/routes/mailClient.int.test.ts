@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createCampaign, createTenant } from '../../test/fixtures.js';
+import { connectMailbox, createCampaign, createTenant } from '../../test/fixtures.js';
 import { createApp } from '../app.js';
 import { issueSession } from '../lib/auth.js';
 import { prisma, redis } from '../lib/infra.js';
@@ -20,6 +20,7 @@ beforeAll(async () => {
   server = createApp().listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   tenant = await createTenant('mail');
+  await connectMailbox(tenant.user.id, 'ops@example.com');
   cookie = `session=${await issueSession(tenant.user.id)}`;
   const stranger = await createTenant('stranger');
   other = `session=${await issueSession(stranger.user.id)}`;

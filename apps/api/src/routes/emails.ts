@@ -12,6 +12,7 @@ import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { releaseQuota } from '../services/deliveryGate.js';
 import { searchEmails } from '../services/search.js';
+import { maySendFrom, NOT_CONNECTED_MESSAGE } from '../services/senderRule.js';
 import { explainFailure } from '../domain/failureExplain.js';
 import { emailTimeline } from '../services/emailEvents.js';
 
@@ -130,6 +131,10 @@ router.post(
     // request must succeed even after its start time has passed.
     if (!campaign && startAt.getTime() < Date.now() - 60_000) {
       throw new HttpError(422, 'scheduledAt must not be in the past.', 'SCHEDULE_IN_PAST');
+    }
+
+    if (!campaign && !(await maySendFrom(userId, req.accountId!, data.sender))) {
+      throw new HttpError(422, NOT_CONNECTED_MESSAGE, 'SENDER_NOT_CONNECTED');
     }
 
     if (!campaign) {

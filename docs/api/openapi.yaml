@@ -342,7 +342,10 @@ paths:
     post:
       security: [{ sessionCookie: [] }]
       summary: Schedule one campaign
-      description: Replaying the same idempotency key and payload returns the original campaign.
+      description: >-
+        Replaying the same idempotency key and payload returns the original campaign. The sender
+        must be a connected mailbox, or your own login email; anything else answers 422
+        SENDER_NOT_CONNECTED.
       requestBody:
         required: true
         content:

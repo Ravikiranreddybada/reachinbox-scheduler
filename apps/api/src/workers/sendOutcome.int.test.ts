@@ -61,6 +61,16 @@ import { createDeliveryWorker } from './emailWorker.js';
 
 const worker = createDeliveryWorker();
 
+/** The fake server is not a test server, so the mailbox must send from the owner's address. */
+async function ownerTenant() {
+  const tenant = await createTenant();
+  const sender = await prisma.sender.update({
+    where: { id: tenant.sender.id },
+    data: { email: tenant.user.email },
+  });
+  return { ...tenant, sender };
+}
+
 async function settled(emailId: string, status: 'SENT' | 'FAILED') {
   await vi.waitFor(
     async () =>
@@ -93,7 +103,7 @@ afterAll(async () => {
 describe('a send with an unknown outcome', () => {
   it('is not sent again when the server has the message and the reply is lost', async () => {
     server.state.afterData = ['drop'];
-    const tenant = await createTenant();
+    const tenant = await ownerTenant();
     const { emails } = await createCampaign(tenant, 1);
     await enqueueDeliveries(emails);
 
@@ -112,11 +122,22 @@ describe('a send with an unknown outcome', () => {
 
   it('still retries when the server says it did not take the message', async () => {
     server.state.afterData = ['tempfail'];
-    const { emails } = await createCampaign(await createTenant(), 1);
+    const { emails } = await createCampaign(await ownerTenant(), 1);
     await enqueueDeliveries(emails);
 
     const row = await settled(emails[0]!.id, 'SENT');
     expect(row.attempts).toBe(2);
     expect(server.state.accepted).toBe(1);
+  });
+});
+
+describe('the From address on a server that really delivers', () => {
+  it('is never used when nobody connected it and it is not the owner', async () => {
+    const { emails } = await createCampaign(await createTenant(), 1);
+    await enqueueDeliveries(emails);
+
+    const row = await settled(emails[0]!.id, 'FAILED');
+    expect(row.errorMessage).toMatch(/not connected/i);
+    expect(server.state.accepted).toBe(0);
   });
 });

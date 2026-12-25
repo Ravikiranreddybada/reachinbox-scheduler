@@ -136,7 +136,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Bounded Redis: only emails due within `ENQUEUE_HORIZON_MS` own a delayed job; later ones wait in PostgreSQL.
 - Message body stored once per campaign (not per recipient); lists read a stored preview, never the body.
 - Attachment bytes cached per worker (LRU, `ATTACHMENT_CACHE_BYTES`), so a campaign loads them once, not once per recipient.
-- Own SMTP login per sender (encrypted at rest), with the shared Ethereal account as fallback.
+- Own SMTP login per sender (encrypted at rest), with the shared Ethereal account as fallback. A From address must be a connected mailbox or your own login email.
 - Unsubscribe link and `List-Unsubscribe` header in every email, a suppression list (unsubscribe, complaint, hard bounce), and a hard-bounce path (5xx fails at once, no retry, address suppressed).
 - Search outbox: if Redis is down when emails are scheduled, the index work waits in PostgreSQL and is published later.
 - Live events replay after a reconnect (`Last-Event-ID` and a capped Redis stream).

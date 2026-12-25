@@ -30,6 +30,7 @@ import { attachmentsForEmail } from '../services/attachmentCache.js';
 import { recordEmailEvent } from '../services/emailEvents.js';
 import { notifyQuotaReached } from '../services/notifications.js';
 import { syncEmailsById } from '../services/search.js';
+import { mayDeliverFrom, NOT_CONNECTED_MESSAGE } from '../services/senderRule.js';
 import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/suppressions.js';
 import { emitWebhook, inBackground } from '../services/activity.js';
 import { checkCampaignPolicy, deliveryInclude } from '../services/campaignGate.js';
@@ -257,6 +258,31 @@ export async function processDelivery(
       at: new Date().toISOString(),
     });
     syncSearch(email.id);
+    return;
+  }
+
+  // 1d. The From address. SupMail's own account mail uses the server's address.
+  if (email.campaign.kind !== 'SYSTEM' && !(await mayDeliverFrom(email.userId, email.sender))) {
+    const refused = await prisma.email.updateMany({
+      where: { id: email.id, status: 'SCHEDULED' },
+      data: { status: 'FAILED', errorMessage: NOT_CONNECTED_MESSAGE },
+    });
+    if (!refused.count) return;
+    await releaseDaily([email.id]).catch(() => undefined);
+    if (email.campaignLeadId) {
+      await stopLeads({ id: email.campaignLeadId }, 'STOPPED', NOT_CONNECTED_MESSAGE);
+    }
+    await completeIfDone(email.campaignId);
+    increment('emails_failed_total');
+    publishEvent(email.userId, {
+      type: 'email.status',
+      emailId: email.id,
+      campaignId: email.campaignId,
+      status: 'FAILED',
+      at: new Date().toISOString(),
+    });
+    syncSearch(email.id);
+    logger.warn({ event: 'email.sender_not_connected', emailId: email.id });
     return;
   }
 

@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTenant } from '../../test/fixtures.js';
+import { connectMailbox, createTenant } from '../../test/fixtures.js';
 import { createApp } from '../app.js';
 import { issueSession } from '../lib/auth.js';
 import { prisma, redis } from '../lib/infra.js';
@@ -11,12 +11,15 @@ import { reconcileDeliveryQueue } from '../services/recovery.js';
 let server: Server;
 let base: string;
 let cookie: string;
+let ownEmail: string;
 
 beforeAll(async () => {
   await redis.flushdb();
   server = createApp().listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const { user } = await createTenant('api');
+  await connectMailbox(user.id, 'ops@example.com');
+  ownEmail = user.email;
   cookie = `session=${await issueSession(user.id)}`;
 });
 afterAll(async () => {
@@ -132,6 +135,24 @@ describe('POST /api/emails (real HTTP, PostgreSQL, Redis)', () => {
       headers: { cookie: `session=${await issueSession(user.id)}` },
     });
     expect(response.status).toBe(404);
+  });
+});
+
+describe('the From address of a quick send', () => {
+  const send = (sender: string) =>
+    post(payload({ sender, idempotencyKey: `from-${sender}`.slice(0, 120) }));
+
+  it('can be the own login email', async () => {
+    expect((await send(ownEmail)).status).toBe(202);
+  });
+
+  it('cannot be an address that nobody connected', async () => {
+    const response = await send('ceo@some-other-company.example');
+    expect(response.status).toBe(422);
+    expect((await response.json()).code).toBe('SENDER_NOT_CONNECTED');
+    expect(await prisma.sender.count({ where: { email: 'ceo@some-other-company.example' } })).toBe(
+      0,
+    );
   });
 });
 
