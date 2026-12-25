@@ -16,13 +16,13 @@ The app began as "ReachInbox Scheduler", a scheduling project. It then grew into
 
 ## What the rename changes
 
-| Changes to SupMail                                              | Stays as it is, and why                                                                                                             |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Every word and logo the user sees                               | Database names, database users, Docker volumes: renaming them would orphan live data                                                |
-| Package names `@reachinbox/*` → `@supmail/*`                    | Login token issuer and audience: changing them would sign every user out                                                            |
-| Log service names, Prometheus prefix `reachinbox_` → `supmail_` | The `system@reachinbox.invalid` row from an applied migration                                                                       |
-| Message-ID domain and `X-SupMail-*` headers on new emails       | The old `@reachinbox.local` IDs and `X-ReachInbox-*` headers are still recognised, so replies to old emails still find their thread |
-| Demo sender name                                                | The repository folder and GitHub repo name                                                                                          |
+| Changes to SupMail                                              | Stays as it is, and why                                                                                                                                                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every word and logo the user sees                               | Database names, database users, Docker volumes: renaming them would orphan live data                                                                                                                    |
+| Package names `@reachinbox/*` → `@supmail/*`                    | Login token issuer and audience: changing them would sign every user out                                                                                                                                |
+| Log service names, Prometheus prefix `reachinbox_` → `supmail_` | The `system@reachinbox.invalid` row from an applied migration                                                                                                                                           |
+| Message-ID domain and `X-SupMail-*` headers on new emails       | The old `@reachinbox.local` IDs and `X-ReachInbox-*` headers are still recognised, so replies to old emails still find their thread. New Message-IDs now use the sender's own domain (`<sm-id@domain>`) |
+| Demo sender name                                                | The repository folder and GitHub repo name                                                                                                                                                              |
 
 ## Consequences
 

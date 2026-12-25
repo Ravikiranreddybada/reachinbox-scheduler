@@ -406,7 +406,7 @@ export async function processDelivery(
       subject: email.subject,
       ...content.message,
       attachments,
-      messageId: messageIdFor(email.id),
+      messageId: messageIdFor(email.id, email.sender.email),
       headers: {
         [EMAIL_ID_HEADER]: email.id,
         [CAMPAIGN_ID_HEADER]: email.campaignId,

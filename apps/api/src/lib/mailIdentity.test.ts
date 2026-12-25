@@ -4,13 +4,21 @@ import { messageIdFor, ownEmailIds } from './mailIdentity.js';
 const id = 'cm4abcdefghijklmnopqrstuv';
 
 describe('mail identity', () => {
-  it('writes new Message-IDs on the SupMail domain', () => {
-    expect(messageIdFor(id)).toBe(`<${id}@supmail.local>`);
+  it("writes new Message-IDs on the sender's own domain", () => {
+    expect(messageIdFor(id, 'ana@acme.example')).toBe(`<sm-${id}@acme.example>`);
   });
 
-  it('finds our IDs on the new domain and on the pre-rename domain', () => {
-    const refs = `<${id}@supmail.local> <cm4zyxwvutsrqponmlkjihgfe@reachinbox.local>`;
-    expect(ownEmailIds(refs)).toEqual([id, 'cm4zyxwvutsrqponmlkjihgfe']);
+  it('finds our IDs in the new form and in both older forms', () => {
+    const refs = [
+      messageIdFor(id, 'ana@acme.example'),
+      '<cm4zyxwvutsrqponmlkjihgfe@reachinbox.local>',
+      '<cm4qrstuvwxyzabcdefghijkl@supmail.local>',
+    ].join(' ');
+    expect(ownEmailIds(refs)).toEqual([
+      id,
+      'cm4zyxwvutsrqponmlkjihgfe',
+      'cm4qrstuvwxyzabcdefghijkl',
+    ]);
   });
 
   it('ignores Message-IDs from other systems', () => {

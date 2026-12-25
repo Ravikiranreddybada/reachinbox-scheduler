@@ -65,7 +65,7 @@ A reservation spaces permissions. BullMQ timers can still run a late job right n
 
 ### 5. Send and record
 
-SMTP send with a stable `Message-ID: <emailId@supmail.local>` (IDs on the old `@reachinbox.local` domain still match, see ADR 0008), through the sender's own SMTP login when it has one (otherwise the shared account), with an unsubscribe link and `List-Unsubscribe` headers. Attachment bytes come from a per-worker LRU cache. Then the receipt goes to Redis, then `SENT` to PostgreSQL, then a status event to Redis pub/sub and a search-sync job. On a temporary SMTP error the row returns to `SCHEDULED` and BullMQ retries with exponential backoff (5 attempts), after which it becomes `FAILED`. A retry passes admission again. A permanent error (SMTP 5xx) fails at once with no retry; 550/551/553/554 also suppress the address.
+SMTP send with a stable `Message-ID: <sm-emailId@sender-domain>` (the older `@supmail.local` and `@reachinbox.local` IDs still match, see ADR 0008), through the sender's own SMTP login when it has one (otherwise the shared account), with an unsubscribe link and `List-Unsubscribe` headers. Attachment bytes come from a per-worker LRU cache. Then the receipt goes to Redis, then `SENT` to PostgreSQL, then a status event to Redis pub/sub and a search-sync job. On a temporary SMTP error the row returns to `SCHEDULED` and BullMQ retries with exponential backoff (5 attempts), after which it becomes `FAILED`. A retry passes admission again. A permanent error (SMTP 5xx) fails at once with no retry; 550/551/553/554 also suppress the address.
 
 ### Sequence rules
 

@@ -103,7 +103,7 @@ describe('smart scheduling', () => {
     const reply = (text: string) =>
       ingestMessage(sender, {
         messageId: `<${randomUUID()}@corp0.example>`,
-        references: [messageIdFor(first.id)],
+        references: [messageIdFor(first.id, 'me@acme.example')],
         from: { address: first.recipient, name: 'Lead' },
         to: sender.email,
         subject: 'Automatic reply: Hi',

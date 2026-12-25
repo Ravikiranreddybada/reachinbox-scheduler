@@ -246,7 +246,7 @@ describe('spam reports and mail hosts', () => {
       to: sender.email,
       subject: 'Complaint about message',
       html: '',
-      text: `Feedback-Type: abuse\nMessage-ID: ${messageIdFor(email.id)}`,
+      text: `Feedback-Type: abuse\nMessage-ID: ${messageIdFor(email.id, 'me@acme.example')}`,
       date: new Date(),
       hardBounce: false,
       headers: new Map([['content-type', 'multipart/report; report-type=feedback-report']]),
