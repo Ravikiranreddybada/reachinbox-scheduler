@@ -3,7 +3,7 @@
 **Project sub-header:** SupMail | Free cold-email outreach app: campaigns, safe sending, one reply inbox
 **Repository:** <https://github.com/Ravikiranreddybada/reachinbox-scheduler> (public)
 **Project type:** my own project; sole commit author; Nov 2026 – present
-**Reviewed source:** `main` at `2e33b66` (2026-12-25). Branches checked: `main`, `feat/supmail`, `audit-docs`. Not merged: 10 commits on `feat/supmail` and 1 on `audit-docs`
+**Reviewed source:** `main` at `2e33b66` (2026-12-25). Branches checked: `main`, `feat/supmail`, `audit-docs`. Not merged: 11 code and test commits (plus this file) on `feat/supmail` and 1 on `audit-docs`
 **Resume links:** [GitHub](https://github.com/Ravikiranreddybada/reachinbox-scheduler) · [Live demo](https://reachinbox.129-203-68-36.sslip.io/)
 **Other links:** [CI run for the reviewed commit](https://github.com/Ravikiranreddybada/reachinbox-scheduler/actions/runs/51785274183)
 **Project status:** built; tested in CI on `2e33b66`; a demo is deployed from an older build
@@ -136,7 +136,7 @@ TypeScript · Node.js · Express · Next.js · React · PostgreSQL · Prisma · 
 - No users, customers, revenue or real sending volume are verified.
 - Throughput is a local test with a stubbed mail server.
 - The README's test count and throughput figure are old; use the numbers here.
-- **Not on `main`. Do not use yet:** the 10 commits on `feat/supmail` (ending `bf25419`: fixes to web pages, lead import, email timeline, campaign close-out and single-service workers, plus lint and a browser test), the audit notes on `audit-docs`, and uncommitted work in progress on the checkout.
+- **Not on `main`. Do not use yet:** the 11 code and test commits on `feat/supmail` (ending `368c40e`: fixes to web pages, lead import, email timeline, campaign close-out, single-service workers and password reset, plus lint and a browser test) and the audit notes on `audit-docs`.
 
 ## Parked details
 
