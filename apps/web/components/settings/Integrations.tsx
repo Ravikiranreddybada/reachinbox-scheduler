@@ -73,7 +73,7 @@ function SlackApp() {
 }
 
 /** The workspace's own Gemini key. It goes to the server once and never comes back. */
-function ClaudeApp() {
+function GeminiApp() {
   const state = useApi<AiState>('/ai');
   const ai = state.data;
   const [open, setOpen] = useState(false);
@@ -100,7 +100,7 @@ function ClaudeApp() {
   return (
     <App
       icon={<Sparkles size={20} aria-hidden />}
-      title="Claude"
+      title="Google Gemini"
       text={text}
       state={
         ai && <Badge tone={ai.enabled ? 'success' : 'neutral'}>{ai.enabled ? 'On' : 'Off'}</Badge>
@@ -285,7 +285,7 @@ export function Integrations() {
                 Add Webhook
               </Button>
             </App>
-            <ClaudeApp />
+            <GeminiApp />
             <HubspotApp />
           </div>
         </>
