@@ -72,4 +72,13 @@ describe('test mode', () => {
       'is not connected',
     );
   });
+
+  it('does not count an unconnected mailbox as set up on Home', async () => {
+    const tenant = await createTenant();
+    const api = await signedIn(origin, tenant.user.id);
+    expect((await api('GET', '/home')).body.accounts).toBe(0);
+
+    await connectMailbox(tenant.user.id, `team-${tenant.sender.id}@example.org`);
+    expect((await api('GET', '/home')).body.accounts).toBe(1);
+  });
 });

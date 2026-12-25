@@ -136,7 +136,14 @@ homeRoutes.get(
   asyncHandler(async (req, res) => {
     const userId = req.userId!;
     const [accounts, leads, campaigns, launched, replies] = await Promise.all([
-      prisma.sender.count({ where: { userId } }),
+      // A mailbox row exists from the first quick send. Only one with a login is set up.
+      prisma.sender.count({
+        where: {
+          userId,
+          smtpUser: { not: null },
+          OR: [{ smtpPassword: { not: null } }, { oauthRefreshToken: { not: null } }],
+        },
+      }),
       prisma.lead.count({ where: { userId } }),
       prisma.campaign.count({ where: { userId, kind: 'SEQUENCE' } }),
       prisma.campaign.count({
