@@ -12,6 +12,7 @@ import { asyncHandler } from './http/asyncHandler.js';
 import { errorHandler, notFound } from './http/errors.js';
 import { redisRateLimit } from './http/rateLimit.js';
 import { securityHeaders, verifyRequestOrigin, webOrigins } from './http/security.js';
+import { TEST_MODE } from './services/senderRule.js';
 import { requireApiKey, requireAuth, requireAuthOrKey } from './lib/auth.js';
 import { elastic, prisma, redis } from './lib/infra.js';
 import { logger } from './lib/logger.js';
@@ -221,6 +222,7 @@ export function createApp() {
       workerConcurrency: env.WORKER_CONCURRENCY,
       maxAttempts: 5,
       deliveryTransport: env.DELIVERY_TRANSPORT,
+      testMode: TEST_MODE,
     });
   });
   app.use(

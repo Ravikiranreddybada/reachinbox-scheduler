@@ -7,6 +7,7 @@ import { pillTime, shortDate } from '@/lib/format';
 import type { Email, Mailbox } from '@/lib/types';
 import { useApp } from './AppProvider';
 import { Highlighted } from './Highlighted';
+import { TestModeBar } from './TestMode';
 import { useDismiss } from './useDismiss';
 
 type SentFilter = 'all' | 'sent' | 'failed';
@@ -210,6 +211,10 @@ export function MailList({ mailbox }: { mailbox: Mailbox }) {
         </div>
       )}
 
+      {mailbox === 'sent' && visible.some((email) => email.testDelivery) && (
+        <TestModeBar text="Test mode: emails marked “Sent (test)” reached nobody." />
+      )}
+
       {loading ? (
         <div aria-busy="true" aria-label="Loading emails">
           {[0, 1, 2].map((key) => (
@@ -248,7 +253,7 @@ export function MailList({ mailbox }: { mailbox: Mailbox }) {
               <span className="to">To: {email.recipient}</span>
               <div className="summary">
                 {email.status === 'SENT' ? (
-                  <span className="pill">Sent</span>
+                  <span className="pill">{email.testDelivery ? 'Sent (test)' : 'Sent'}</span>
                 ) : email.status === 'FAILED' ? (
                   <span className="pill pill--failed">Failed</span>
                 ) : email.status === 'PROCESSING' ? (

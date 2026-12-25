@@ -8,8 +8,9 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/cn';
 import { shortDate } from '@/lib/format';
-import type { CampaignDetail, Options, Preflight, Schedule } from '@/lib/models';
-import { send, useAction } from '@/lib/query';
+import type { CampaignDetail, Options, Preflight, Schedule, Sender } from '@/lib/models';
+import { send, useAction, useApi } from '@/lib/query';
+import { useTestMode } from '../TestMode';
 import { Page } from '../shell/Page';
 import { Button, Card, IconButton } from '../ui/primitives';
 import { CampaignLeads, LeadsStep } from './LeadsStep';
@@ -246,6 +247,8 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     },
     { success: (out) => `Test sent to ${out.to}, filled in with ${out.lead.email}.` },
   );
+  const testMode = useTestMode();
+  const mailboxes = useApi<{ items: Sender[] }>('/senders');
   const [preflight, setPreflight] = useState<Preflight | null>(null);
   const check = useAction(
     async () => {
@@ -381,6 +384,17 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
                 onTest={() => test.mutate()}
                 testing={test.isPending}
                 preflight={preflight}
+                reachesNobody={
+                  testMode &&
+                  Boolean(
+                    mailboxes.data?.items.some(
+                      (sender) =>
+                        draft.senderIds.includes(sender.id) &&
+                        !sender.smtpConfigured &&
+                        !sender.oauthProvider,
+                    ),
+                  )
+                }
                 checking={check.isPending}
                 onCheck={() => check.mutate()}
               />

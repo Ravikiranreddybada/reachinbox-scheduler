@@ -721,6 +721,10 @@ model Email {
   attempts            Int              @default(0)
   processingStartedAt DateTime?
   providerMessageId   String?
+  /// True when the email only went to the test server, so it reached nobody.
+  testDelivery        Boolean          @default(false)
+  /// The test server's copy of a test email. Never set for account mail.
+  previewUrl          String?
   starred             Boolean          @default(false)
   campaignLeadId      String?
   campaignLead        CampaignLead?    @relation(fields: [campaignLeadId], references: [id], onDelete: Cascade)

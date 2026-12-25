@@ -12,7 +12,7 @@ import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { releaseQuota } from '../services/deliveryGate.js';
 import { searchEmails } from '../services/search.js';
-import { maySendFrom, NOT_CONNECTED_MESSAGE } from '../services/senderRule.js';
+import { maySendFrom, NOT_CONNECTED_MESSAGE, reachesNobody } from '../services/senderRule.js';
 import { explainFailure } from '../domain/failureExplain.js';
 import { emailTimeline } from '../services/emailEvents.js';
 
@@ -70,6 +70,7 @@ const listSelect = {
   attempts: true,
   errorMessage: true,
   providerMessageId: true,
+  testDelivery: true,
   starred: true,
   archivedAt: true,
 } satisfies Prisma.EmailSelect;
@@ -317,7 +318,7 @@ router.get(
       // Elasticsearch is a projection: star/archive/delete live in PostgreSQL.
       const rows = await prisma.email.findMany({
         where: { id: { in: found.items.map((item) => item.id) }, userId: req.userId! },
-        select: { id: true, starred: true, archivedAt: true, deletedAt: true },
+        select: { id: true, starred: true, archivedAt: true, deletedAt: true, testDelivery: true },
       });
       const state = new Map(rows.map((row) => [row.id, row]));
       const items = found.items
@@ -325,7 +326,11 @@ router.get(
           const row = state.get(item.id);
           return row && !row.deletedAt && !row.archivedAt;
         })
-        .map((item) => ({ ...item, starred: state.get(item.id)!.starred }));
+        .map((item) => ({
+          ...item,
+          starred: state.get(item.id)!.starred,
+          testDelivery: state.get(item.id)!.testDelivery,
+        }));
       res.json({ items, total: items.length });
       return;
     } catch (error) {
@@ -342,7 +347,15 @@ router.get(
     const email = await prisma.email.findFirst({
       where: { id, userId: req.userId! },
       include: {
-        sender: { select: { email: true, displayName: true } },
+        sender: {
+          select: {
+            email: true,
+            displayName: true,
+            smtpUser: true,
+            smtpPassword: true,
+            oauthRefreshToken: true,
+          },
+        },
         campaign: { select: { body: true } },
       },
     });
@@ -354,9 +367,12 @@ router.get(
       orderBy: { createdAt: 'asc' },
     });
     const events = await emailTimeline(email.id);
-    const { idempotencyKey: _key, userId: _user, campaign, ...rest } = email;
+    // The login fields are only for the check below: they never leave the server.
+    const { idempotencyKey: _key, userId: _user, campaign, sender, ...rest } = email;
     res.json({
       ...rest,
+      sender: { email: sender.email, displayName: sender.displayName },
+      reachesNobody: email.status === 'SENT' ? email.testDelivery : reachesNobody(sender),
       body: email.body ?? campaign.body ?? '',
       attachments,
       explanation: email.status === 'FAILED' ? explainFailure(email.errorMessage) : null,

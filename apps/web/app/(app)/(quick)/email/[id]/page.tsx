@@ -7,6 +7,7 @@ import { useApp } from '@/components/AppProvider';
 import { Avatar } from '@/components/Avatar';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Timeline } from '@/components/email/Timeline';
+import { TestModeBar } from '@/components/TestMode';
 import { useDismiss } from '@/components/useDismiss';
 import { ApiError, attachmentUrl, request } from '@/lib/api';
 import { formatBytes, fullDateTime, shortDate } from '@/lib/format';
@@ -218,7 +219,10 @@ export default function EmailPage() {
                     <dt>subject:</dt>
                     <dd>{email.subject}</dd>
                     <dt>status:</dt>
-                    <dd>{email.status.charAt(0) + email.status.slice(1).toLowerCase()}</dd>
+                    <dd>
+                      {email.status.charAt(0) + email.status.slice(1).toLowerCase()}
+                      {email.status === 'SENT' && email.testDelivery && ' (test)'}
+                    </dd>
                   </dl>
                 )}
               </div>
@@ -228,6 +232,9 @@ export default function EmailPage() {
             </time>
           </div>
 
+          {email.reachesNobody && email.status !== 'CANCELLED' && (
+            <TestModeBar previewUrl={email.previewUrl} />
+          )}
           {(email.status === 'SCHEDULED' || email.status === 'PROCESSING') && (
             <div className="status-banner status-banner--scheduled" role="status">
               {email.status === 'PROCESSING'
@@ -285,7 +292,7 @@ export default function EmailPage() {
               ))}
             </div>
           )}
-          <Timeline events={email.events ?? []} />
+          <Timeline events={email.events ?? []} test={email.reachesNobody} />
         </article>
       )}
 

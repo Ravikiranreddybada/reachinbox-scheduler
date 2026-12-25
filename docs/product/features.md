@@ -214,29 +214,29 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 
-| ID  | Capability             | Status | Pri | Notes                                                                                                 |
-| --- | ---------------------- | ------ | --- | ----------------------------------------------------------------------------------------------------- |
-| #43 | Email timeline         | ✅     | P0  | `EmailEvent`: a trigger writes status changes, the worker writes its decisions. S2                    |
-| #44 | Why an email waited    | ✅     | P0  | Held, send window, gap, daily limit, hourly quota, pacing, each with the time. S2                     |
-| —   | Failure explanations   | ✅     | P0  | `domain/failureExplain.ts`: SMTP code or error to a sentence and a next step. S2                      |
-| #05 | Preflight              | ✅     | P0  | `POST /api/campaigns/:id/preflight`; launch runs the same `leadChecks` and planner. S2                |
-| #46 | Queue monitor          | ✅     | P1  | Send Queue screen, `GET /api/queue`. S2                                                               |
-| #47 | Auto quarantine        | ✅     | P0  | Pauses a mailbox after `QUARANTINE_FAILURES` send failures or a bounce spike; a person resumes it. S4 |
-| #48 | Incident timeline      | ✅     | P1  | `SenderIncident`, `GET /api/senders/:id/incidents`. S4                                                |
-| #30 | Per-lead time zone     | ✅     | P0  | `domain/leadZone.ts`: timezone column, else the location. S5                                          |
-| #31 | Holiday calendars      | ✅     | P1  | `domain/holidays.ts`: national rules in code for 12 countries. S5                                     |
-| #21 | Company cap            | ✅     | P1  | Option `companyDailyCap`, counted across campaigns per UTC day. S5                                    |
-| #32 | One campaign per lead  | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                         |
-| #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Gemini first, never returned. S7             |
-| #11 | First line with source | ✅     | P1  | AI column preset `first_line`; the page is kept in `first_line_source`. S7                            |
-| #5  | Knowledge base         | ✅     | P1  | `KnowledgeEntry`, GIN full-text index; quotes are checked against the fact text. S9                   |
-| #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                        |
-| #33 | Mini pipeline          | ✅     | P1  | `Deal`: stages, value, owner, notes, won or lost; tags open and move deals forward. S9                |
-| —   | Funnel                 | ✅     | P1  | Contacted, replied, positive, meeting, won, each counted from stored rows in the dates. S10           |
-| #53 | Scoped API keys        | ✅     | P1  | READ, WRITE, SEND, checked after the role; keys from before S11 kept send rights. S11                 |
-| #54 | Webhook replay         | ✅     | P1  | One delivery or every failed one since a time, as new deliveries with `replayOf`. S11                 |
-| #01 | Command centre         | ✅     | P1  | `CommandPlan`: a plan of API calls, run only after its maker approves. Session only. S12              |
-| #15 | Move-in assistant      | ✅     | P1  | `POST /api/move-in/preview` and `/run`: leads, suppressions, blocked domains from a CSV. S12          |
+| ID  | Capability             | Status | Pri | Notes                                                                                                                                |
+| --- | ---------------------- | ------ | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| #43 | Email timeline         | ✅     | P0  | `EmailEvent`: a trigger writes status changes, the worker writes its decisions. S2                                                   |
+| #44 | Why an email waited    | ✅     | P0  | Held, send window, gap, daily limit, hourly quota, pacing, each with the time. S2                                                    |
+| —   | Failure explanations   | ✅     | P0  | `domain/failureExplain.ts`: SMTP code or error to a sentence and a next step. S2                                                     |
+| #05 | Preflight              | ✅     | P0  | `POST /api/campaigns/:id/preflight`; launch runs the same `leadChecks` and planner; warns about mailboxes that are not connected. S2 |
+| #46 | Queue monitor          | ✅     | P1  | Send Queue screen, `GET /api/queue`. S2                                                                                              |
+| #47 | Auto quarantine        | ✅     | P0  | Pauses a mailbox after `QUARANTINE_FAILURES` send failures or a bounce spike; a person resumes it. S4                                |
+| #48 | Incident timeline      | ✅     | P1  | `SenderIncident`, `GET /api/senders/:id/incidents`. S4                                                                               |
+| #30 | Per-lead time zone     | ✅     | P0  | `domain/leadZone.ts`: timezone column, else the location. S5                                                                         |
+| #31 | Holiday calendars      | ✅     | P1  | `domain/holidays.ts`: national rules in code for 12 countries. S5                                                                    |
+| #21 | Company cap            | ✅     | P1  | Option `companyDailyCap`, counted across campaigns per UTC day. S5                                                                   |
+| #32 | One campaign per lead  | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                                                        |
+| #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Gemini first, never returned. S7                                            |
+| #11 | First line with source | ✅     | P1  | AI column preset `first_line`; the page is kept in `first_line_source`. S7                                                           |
+| #5  | Knowledge base         | ✅     | P1  | `KnowledgeEntry`, GIN full-text index; quotes are checked against the fact text. S9                                                  |
+| #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                                                       |
+| #33 | Mini pipeline          | ✅     | P1  | `Deal`: stages, value, owner, notes, won or lost; tags open and move deals forward. S9                                               |
+| —   | Funnel                 | ✅     | P1  | Contacted, replied, positive, meeting, won, each counted from stored rows in the dates. S10                                          |
+| #53 | Scoped API keys        | ✅     | P1  | READ, WRITE, SEND, checked after the role; keys from before S11 kept send rights. S11                                                |
+| #54 | Webhook replay         | ✅     | P1  | One delivery or every failed one since a time, as new deliveries with `replayOf`. S11                                                |
+| #01 | Command centre         | ✅     | P1  | `CommandPlan`: a plan of API calls, run only after its maker approves. Session only. S12                                             |
+| #15 | Move-in assistant      | ✅     | P1  | `POST /api/move-in/preview` and `/run`: leads, suppressions, blocked domains from a CSV. S12                                         |
 
 ## Not from the research, already in SupMail
 

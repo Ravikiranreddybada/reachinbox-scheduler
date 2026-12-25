@@ -1,4 +1,3 @@
-import type { Email } from '@prisma/client';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
@@ -30,10 +29,14 @@ import { attachmentsForEmail } from '../services/attachmentCache.js';
 import { recordEmailEvent } from '../services/emailEvents.js';
 import { notifyQuotaReached } from '../services/notifications.js';
 import { syncEmailsById } from '../services/search.js';
-import { mayDeliverFrom, NOT_CONNECTED_MESSAGE } from '../services/senderRule.js';
+import { mayDeliverFrom, NOT_CONNECTED_MESSAGE, reachesNobody } from '../services/senderRule.js';
 import { LEAD_STATUS, suppressionMessage, suppressRecipient } from '../services/suppressions.js';
 import { emitWebhook, inBackground } from '../services/activity.js';
-import { checkCampaignPolicy, deliveryInclude } from '../services/campaignGate.js';
+import {
+  checkCampaignPolicy,
+  type DeliveryEmail,
+  deliveryInclude,
+} from '../services/campaignGate.js';
 import { releaseDaily } from '../services/dailyQuota.js';
 import { buildContent, stepCopies } from '../services/emailContent.js';
 import { checkBounceSpike, noteSendFailure, noteSendSuccess } from '../services/mailboxHealth.js';
@@ -101,7 +104,7 @@ async function delayUntil(
  * finds the receipt and finalises the row without sending a second email.
  */
 async function finalizeSent(
-  email: Email,
+  email: DeliveryEmail,
   messageId: string,
   previewUrl: string | false,
   duplicatePrevented = false,
@@ -117,6 +120,8 @@ async function finalizeSent(
         // lease logic only looks at PROCESSING rows.
         providerMessageId: messageId,
         errorMessage: null,
+        testDelivery: reachesNobody(email.sender),
+        previewUrl: reachesNobody(email.sender) ? previewUrl || null : null,
       },
     });
     await advanceSequence(tx, email, messageId, sentAt);

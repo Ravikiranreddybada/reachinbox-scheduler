@@ -5,6 +5,7 @@ import { plainText } from '@/lib/content';
 import { DAYS } from '@/lib/dates';
 import type { Options, Preflight, Schedule } from '@/lib/models';
 import { Button, Card, IconButton } from '../ui/primitives';
+import { TestModeBar } from '../TestMode';
 import { PreflightCard } from './PreflightCard';
 import type { DraftStep } from './SequenceStep';
 import type { StepId } from './steps';
@@ -69,6 +70,7 @@ export function ReviewStep({
   onTest,
   testing,
   preflight,
+  reachesNobody,
   checking,
   onCheck,
 }: {
@@ -82,6 +84,7 @@ export function ReviewStep({
   onTest: () => void;
   testing: boolean;
   preflight: Preflight | null;
+  reachesNobody: boolean;
   checking: boolean;
   onCheck: () => void;
 }) {
@@ -128,6 +131,9 @@ export function ReviewStep({
   ];
   return (
     <div className="space-y-4">
+      {reachesNobody && (
+        <TestModeBar text="Test mode: emails from mailboxes that are not connected reach nobody." />
+      )}
       <Card className="divide-y divide-line/40 px-5">
         {rows.map((row) => (
           <div key={row.step} className="flex items-center justify-between gap-4 py-4">

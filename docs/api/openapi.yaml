@@ -74,6 +74,11 @@ components:
         scheduledAt: { type: string, format: date-time }
         sentAt: { type: [string, 'null'], format: date-time }
         attempts: { type: integer }
+        testDelivery:
+          {
+            type: boolean,
+            description: 'True when the email only went to the test server and reached nobody',
+          }
         errorMessage: { type: [string, 'null'] }
         providerMessageId: { type: [string, 'null'] }
     Campaign:
@@ -465,7 +470,7 @@ paths:
   /api/settings:
     get:
       security: [{ sessionCookie: [] }]
-      summary: Effective delivery limits (sender spacing, hourly caps) shown in the dashboard
+      summary: 'Effective delivery limits (sender spacing, hourly caps), and testMode: true when the shared account only captures mail'
       responses:
         '200': { description: Settings }
   /api/campaigns:

@@ -25,7 +25,10 @@ const time = (value: string) =>
 const NEUTRAL = 'text-neutral-700';
 
 /** One event in plain words, with an icon and a tone. */
-function describe(event: EmailEvent): { icon: ReactNode; text: string; tone: string } {
+function describe(
+  event: EmailEvent,
+  test?: boolean,
+): { icon: ReactNode; text: string; tone: string } {
   const { details } = event;
   if (event.kind === 'status') {
     switch (event.status) {
@@ -57,7 +60,13 @@ function describe(event: EmailEvent): { icon: ReactNode; text: string; tone: str
           tone: NEUTRAL,
         };
       case 'SENT':
-        return { icon: <CircleCheck size={14} />, text: 'Sent.', tone: 'text-success-600' };
+        return test
+          ? {
+              icon: <CircleCheck size={14} />,
+              text: 'Sent (test): the test server took it, and it reached nobody.',
+              tone: 'text-warning-700',
+            }
+          : { icon: <CircleCheck size={14} />, text: 'Sent.', tone: 'text-success-600' };
       case 'CANCELLED':
         return { icon: <CircleX size={14} />, text: event.message || 'Cancelled.', tone: NEUTRAL };
       case 'FAILED':
@@ -94,7 +103,7 @@ function describe(event: EmailEvent): { icon: ReactNode; text: string; tone: str
  * server said. Status changes come from a database trigger, decisions from
  * the worker, so nothing here is guessed.
  */
-export function Timeline({ events }: { events: EmailEvent[] }) {
+export function Timeline({ events, test }: { events: EmailEvent[]; test?: boolean }) {
   return (
     <section
       aria-labelledby="timeline-title"
@@ -110,7 +119,7 @@ export function Timeline({ events }: { events: EmailEvent[] }) {
       ) : (
         <ol className="space-y-3">
           {events.map((event) => {
-            const { icon, text, tone } = describe(event);
+            const { icon, text, tone } = describe(event, test);
             return (
               <li key={event.id} className="flex gap-3 text-sm">
                 <span className={`mt-0.5 shrink-0 ${tone}`} aria-hidden>

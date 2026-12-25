@@ -4,6 +4,7 @@ import { nextSendTime } from '../domain/sendWindow.js';
 import { prisma } from '../lib/infra.js';
 import { checkLeads, type SkippedLead, type SkipReason } from './leadChecks.js';
 import { domainOf } from './mailDomains.js';
+import { hasOwnLogin, mayDeliverFrom, reachesNobody } from './senderRule.js';
 import { DAY_MS, factsFor, launchProblems, planFirstSends, stepsInclude } from './sequence.js';
 
 const LISTED_SKIPS = 100;
@@ -76,6 +77,17 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
       ],
     }))
     .filter((row) => row.problems.length);
+  for (const sender of active) {
+    if (reachesNobody(sender)) {
+      warnings.push(
+        hasOwnLogin(sender)
+          ? `Test mode: emails from ${sender.email} reach nobody.`
+          : `Test mode: ${sender.email} is not connected, so its emails reach nobody.`,
+      );
+    } else if (!(await mayDeliverFrom(campaign.userId, sender))) {
+      problems.push(`${sender.email} is not connected. Connect it in Email Accounts.`);
+    }
+  }
   if (waitingLeads.length && senders.length && !active.length) {
     problems.push('Every selected email account is paused.');
   }

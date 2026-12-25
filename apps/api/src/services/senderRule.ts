@@ -61,3 +61,9 @@ export async function mayDeliverFrom(
 ): Promise<boolean> {
   return TEST_MODE || hasOwnLogin(sender) || isOwnersAddress(workspaceId, sender.email);
 }
+
+/** True when an email from this mailbox goes only to the test server. */
+export function reachesNobody(sender: Parameters<typeof hasOwnLogin>[0]): boolean {
+  // The stream transport delivers nothing, whatever the mailbox says.
+  return env.DELIVERY_TRANSPORT === 'stream' || (TEST_MODE && !hasOwnLogin(sender));
+}

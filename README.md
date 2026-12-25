@@ -168,7 +168,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 ## 📝 Known limits
 
 - The steps below run it on localhost, with Docker for PostgreSQL, Redis and Elasticsearch.
-- The shared Ethereal account is a fake inbox. An email account with its own SMTP login sends real mail.
+- The shared Ethereal account is a fake inbox. An email account with its own SMTP login sends real mail. The app says "test mode" wherever an email would reach nobody, and lists it as "Sent (test)".
 - Email and password signup does not verify the address. Google sign-in proves it: the first one ends the old sessions, removes the API keys, members, webhooks and connected services, and pauses the mailboxes (`services/accountClaim.ts`). Password reset needs a server that can send mail (`SYSTEM_MAIL_FROM` or `ETHEREAL_USER`).
 - The Lead Finder searches your own leads. There is no bought contact database.
 - Google and Microsoft mailbox sign-in need your own app registration. In Google's testing mode the sign-in lasts 7 days. Neither was tested against a real account; the app password form always works.

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { DateTimePicker } from '@/components/DateTimePicker';
 import { useApp } from '@/components/AppProvider';
+import { TestModeBar, useTestMode } from '@/components/TestMode';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { type EditorHandle, RichTextEditor } from '@/components/RichTextEditor';
 import { useDismiss } from '@/components/useDismiss';
@@ -74,7 +75,6 @@ export default function ComposePage() {
   const [senders, setSenders] = useState<string[]>([user.email]);
   const [from, setFrom] = useState(user.email);
   const [fromOpen, setFromOpen] = useState(false);
-  const [addingSender, setAddingSender] = useState(false);
   const [recipients, setRecipients] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -102,12 +102,15 @@ export default function ComposePage() {
   const keyRef = useRef({ sig: '', key: crypto.randomUUID() });
   useDismiss(fromRef, fromOpen, () => setFromOpen(false));
   useDismiss(popRef, popover, () => setPopover(false));
+  const testMode = useTestMode();
+  const [connected, setConnected] = useState<string[]>([]);
 
   useEffect(() => {
     request('/api/senders')
-      .then((data: { items: { email: string }[] }) =>
-        setSenders((current) => [...new Set([...current, ...data.items.map((s) => s.email)])]),
-      )
+      .then((data: { items: { email: string; smtpConfigured: boolean }[] }) => {
+        setSenders((current) => [...new Set([...current, ...data.items.map((s) => s.email)])]);
+        setConnected(data.items.filter((s) => s.smtpConfigured).map((s) => s.email));
+      })
       .catch(() => undefined);
   }, []);
 
@@ -424,6 +427,7 @@ export default function ComposePage() {
             {error}
           </p>
         )}
+        {testMode && !connected.includes(from) && <TestModeBar />}
         <div className="row">
           <span className="label">From</span>
           <div className="from-wrap" ref={fromRef}>
@@ -456,38 +460,13 @@ export default function ComposePage() {
                 <button
                   role="option"
                   aria-selected={false}
-                  onClick={() => {
-                    setFromOpen(false);
-                    setAddingSender(true);
-                  }}
+                  onClick={() => router.push('/email-accounts')}
                 >
-                  + Use another address…
+                  + Connect another mailbox…
                 </button>
               </div>
             )}
           </div>
-          {addingSender && (
-            <input
-              autoFocus
-              className="field-input"
-              style={{ margin: 0, height: 45, maxWidth: 300, fontSize: 16 }}
-              type="email"
-              placeholder="name@yourdomain.com"
-              aria-label="Another sender address"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setAddingSender(false);
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                const value = e.currentTarget.value.trim().toLowerCase();
-                if (!EMAIL_RE.test(value)) return setError('Enter a valid sender address.');
-                setSenders((list) => [...new Set([...list, value])]);
-                setFrom(value);
-                setAddingSender(false);
-                setError('');
-              }}
-              onBlur={() => setAddingSender(false)}
-            />
-          )}
         </div>
 
         <div className="row">

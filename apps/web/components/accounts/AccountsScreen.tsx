@@ -219,6 +219,7 @@ function AccountRow({
   onOpen: (dialog: Dialog) => void;
   onDelete: () => void;
 }) {
+  const connected = sender.smtpConfigured || Boolean(sender.oauthProvider);
   const toggle = useAction(
     () => send('PATCH', `/senders/${sender.id}`, { active: !sender.active }),
     {
@@ -296,8 +297,16 @@ function AccountRow({
         )}
       </td>
       <td className="max-w-56 pr-4">
-        <Badge tone={sender.active ? 'success' : sender.quarantinedAt ? 'error' : 'warning'}>
-          {sender.active ? 'Active' : sender.quarantinedAt ? 'Paused by SupMail' : 'Paused'}
+        <Badge
+          tone={sender.active && connected ? 'success' : sender.quarantinedAt ? 'error' : 'warning'}
+        >
+          {!sender.active
+            ? sender.quarantinedAt
+              ? 'Paused by SupMail'
+              : 'Paused'
+            : connected
+              ? 'Active'
+              : 'Not connected'}
         </Badge>
         {sender.quarantineReason && (
           <span className="mt-1 block text-xs text-error-600">{sender.quarantineReason}</span>

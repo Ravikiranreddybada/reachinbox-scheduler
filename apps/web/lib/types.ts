@@ -18,6 +18,8 @@ export type Email = {
   errorMessage?: string | null;
   attempts?: number;
   starred: boolean;
+  /** True when the email only went to the test server. */
+  testDelivery?: boolean;
 };
 export type AttachmentInfo = { id: string; filename: string; contentType: string; size: number };
 export type Explanation = { summary: string; nextStep: string };
@@ -44,6 +46,9 @@ export type EmailDetail = Omit<Email, 'preview'> & {
   body: string;
   campaignId: string;
   sender: { email: string; displayName?: string | null };
+  /** True when this email went, or would go, only to the test server. */
+  reachesNobody: boolean;
+  previewUrl?: string | null;
   attachments: AttachmentInfo[];
   /** Plain words for a failure, when the email failed. */
   explanation: Explanation | null;
