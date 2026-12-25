@@ -4,7 +4,7 @@
 
 # SupMail
 
-SupMail is a free cold-email outreach app I built. It connects your mailboxes, runs multi-step campaigns at a safe pace, and brings every reply into one inbox. Under it sits a scheduling engine that never loses or double-sends an email.
+SupMail is a free cold-email outreach app I built. It connects your mailboxes, runs multi-step campaigns at a safe pace, and brings every reply into one inbox. Under it sits a scheduling engine that never loses an email, and never resends one on its own when it may already have gone out.
 
 **[Try the live demo](https://reachinbox.129-203-68-36.sslip.io/)** · Sign in with Google and schedule a test email. The demo uses Ethereal test inboxes.
 
