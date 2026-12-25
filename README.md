@@ -30,15 +30,15 @@ Stack: Express + TypeScript API, BullMQ workers on Redis, PostgreSQL as the sour
 
 ## ✨ At a glance
 
-|                          |                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| ⏰ **No cron, ever**     | BullMQ delayed jobs only. The reconciler is a `setInterval` with a Redis leader lock.     |
-| 💾 **Survives restarts** | `kill -9` API + worker with future emails pending: they still send on time, once.         |
-| 🔒 **No duplicates**     | Job ID = email ID, compare-and-set claim, Redis delivery receipt.                         |
-| 🚦 **Rate limited**      | Per-sender spacing and sliding hourly caps in Redis (Lua). Overflow waits, never dropped. |
-| 🔔 **Slack alerts**      | Real OAuth. A live message the moment a sender hits its hourly cap.                       |
-| 🔎 **Search**            | Elasticsearch: fuzzy, prefix, highlights. Rebuildable from PostgreSQL.                    |
-| 📈 **Measured**          | ≈ 250 emails/s across 4 worker replicas, 0 of 2,000 sent twice.                           |
+|                          |                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| ⏰ **No cron, ever**     | BullMQ delayed jobs only. The reconciler is a `setInterval` with a Redis leader lock.            |
+| 💾 **Survives restarts** | `kill -9` API + worker with future emails pending: they still send on time, once.                |
+| 🔒 **No duplicates**     | Job ID = email ID, compare-and-set claim, Redis delivery receipt, no retry on an unknown result. |
+| 🚦 **Rate limited**      | Per-sender spacing and sliding hourly caps in Redis (Lua). Overflow waits, never dropped.        |
+| 🔔 **Slack alerts**      | Real OAuth. A live message the moment a sender hits its hourly cap.                              |
+| 🔎 **Search**            | Elasticsearch: fuzzy, prefix, highlights. Rebuildable from PostgreSQL.                           |
+| 📈 **Measured**          | ≈ 250 emails/s across 4 worker replicas, 0 of 2,000 sent twice.                                  |
 
 ## 🧠 Design highlights
 
@@ -47,7 +47,7 @@ Stack: Express + TypeScript API, BullMQ workers on Redis, PostgreSQL as the sour
 | Durability            | Campaign and recipients commit in one transaction before any job exists. BullMQ jobs use the email ID as job ID. A leader-elected reconciler re-creates any job that Redis lost (no cron).                                                                                                                                           |
 | Idempotent API        | Client key + SHA-256 of the canonical payload. Same key and payload → original result (`replayed: true`); same key, new payload → `409`. 10 concurrent identical requests create one campaign (tested).                                                                                                                              |
 | No double processing  | Workers claim a row with a compare-and-set `UPDATE … WHERE status = 'SCHEDULED'`; exactly one of 25 concurrent claimers wins (tested). Expired leases are reclaimable.                                                                                                                                                               |
-| Crash after SMTP send | A Redis delivery receipt is written the moment SMTP accepts. A retry finds it and only finishes bookkeeping, so a database blip cannot cause a second email. A stable `Message-ID` lets receivers drop the rare remaining duplicate.                                                                                                 |
+| Crash after SMTP send | A Redis delivery receipt is written the moment SMTP accepts. A retry finds it and only finishes bookkeeping, so a database blip cannot cause a second email. If the result of a send is not known, it is not sent again on its own.                                                                                                  |
 | Pacing and quotas     | One Redis Lua script **reserves a send slot**: `slot = max(now, last + interval)`, then charges sender, campaign, tenant, and global sliding-hour quotas at that slot. O(1) Redis calls per email, no polling storms. Over-quota jobs wait until the oldest counted send leaves the hour window (with jitter) and are never dropped. |
 | Scale-out             | Stateless API, any number of workers. All coordination (quotas, pacing, HTTP rate limits, session revocation, reconciliation lock, live events) lives in Redis. Keys carry a `{tenant}` hash tag, so the Lua scripts stay valid on Redis Cluster.                                                                                    |
 | Search                | Versioned index behind an alias (`emails` → `emails-v2`), e-mail-aware analyzer, prefix search, fuzzy match, highlights. Writes go through a retrying `search-sync` queue using `updatedAt` as an external version, so out-of-order updates can never leave a stale status.                                                          |
@@ -174,7 +174,7 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Google and Microsoft mailbox sign-in need your own app registration. In Google's testing mode the sign-in lasts 7 days. Neither was tested against a real account; the app password form always works.
 - The slow start only limits how many emails go out per day. There is no warm-up network that sends fake conversations.
 - An own tracking host needs a CNAME record and a TLS certificate that you set up.
-- SMTP cannot be exactly-once; see the trade-offs below.
+- SMTP cannot be exactly-once. SupMail makes at most one automatic attempt after the server may have accepted an email; see the trade-offs below.
 - A send request is capped at 5,000 recipients.
 
 ## 🚀 Quick start

@@ -4,7 +4,7 @@ This document records what SupMail guarantees, how each guarantee is enforced, w
 
 ## Guarantees
 
-1. An accepted schedule is never lost, whichever process or store restarts.
+1. An accepted schedule is never lost, whichever process or store restarts. After the mail server may have accepted an email, there is no second automatic attempt ([ADR 0003](../adr/0003-at-least-once-delivery-with-receipts.md)).
 2. A client retry never creates a second campaign; reusing a key for different content is rejected.
 3. Only one worker processes an email at a time, and a database failure after a send does not cause a resend.
 4. Pacing and hourly quotas hold across any number of worker replicas.
