@@ -9,6 +9,8 @@ AI agents use the same API through the **MCP server**.
 
 ## 1. Make an API key
 
+A password reset deletes every key the account made, so make new keys after one.
+
 Settings › Integrations › API Keys. Give the key a name and choose what it may do:
 
 | Scope                    | Can                                                                                           |

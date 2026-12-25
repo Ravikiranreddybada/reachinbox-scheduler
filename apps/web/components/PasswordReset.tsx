@@ -108,7 +108,9 @@ export function ResetPassword() {
     <AuthFrame onSubmit={submit}>
       <Title>New Password</Title>
       {done ? (
-        <Done>Your password is changed, and all devices are signed out.</Done>
+        <Done>
+          Your password is changed, all devices are signed out, and your API keys are deleted.
+        </Done>
       ) : (
         <>
           <Problem text={error} />

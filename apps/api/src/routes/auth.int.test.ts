@@ -4,6 +4,7 @@ import { startApp } from '../../test/http.js';
 import { prisma, redis } from '../lib/infra.js';
 import { emailQueue, searchSyncQueue } from '../queues/emailQueue.js';
 import { webhookQueue } from '../services/activity.js';
+import { resetToken } from '../services/passwordReset.js';
 
 let server: Server;
 let origin: string;
@@ -83,5 +84,32 @@ describe('email and password sign-in', () => {
     for (let i = 0; i < 11; i += 1) answers.push((await post('/login', form)).status);
     expect(answers[0]).toBe(400);
     expect(answers.at(-1)).toBe(429);
+  });
+});
+
+describe('password reset', () => {
+  it('removes the API keys that the account made, along with its sessions', async () => {
+    const form = person();
+    const session = (await post('/signup', form)).cookie!.split(';')[0]!;
+    const created = await fetch(`${origin}/api/api-keys`, {
+      method: 'POST',
+      headers: { cookie: session, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'old', scope: 'SEND' }),
+    });
+    const { key } = (await created.json()) as { key: string };
+    const useKey = async () =>
+      (await fetch(`${origin}/api/leads`, { headers: { authorization: `Bearer ${key}` } })).status;
+    expect(await useKey()).toBe(200);
+
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: form.email.toLowerCase() },
+    });
+    const reset = await post('/reset', {
+      token: await resetToken(user),
+      password: 'a-new-password-1',
+    });
+
+    expect(reset.status).toBe(200);
+    expect(await useKey()).toBe(401);
   });
 });

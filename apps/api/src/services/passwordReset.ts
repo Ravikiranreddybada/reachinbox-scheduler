@@ -108,10 +108,16 @@ export async function resetPassword(token: string, password: string): Promise<vo
   const user = await prisma.user.findUnique({ where: { id: payload.sub } });
   if (!user || payload.fp !== fingerprint(user.passwordHash)) throw invalid();
   // Compare and set: two requests with one link change the password once.
-  const changed = await prisma.user.updateMany({
-    where: { id: user.id, passwordHash: user.passwordHash },
-    data: { passwordHash: await hashPassword(password) },
+  const passwordHash = await hashPassword(password);
+  // One transaction: a new password always means the old keys are gone too.
+  await prisma.$transaction(async (tx) => {
+    const changed = await tx.user.updateMany({
+      where: { id: user.id, passwordHash: user.passwordHash },
+      data: { passwordHash },
+    });
+    if (!changed.count) throw invalid();
+    // Keys do not depend on the password, so they would outlive the reset.
+    await tx.apiKey.deleteMany({ where: { createdById: user.id } });
   });
-  if (!changed.count) throw invalid();
   await endSessions(user.id);
 }

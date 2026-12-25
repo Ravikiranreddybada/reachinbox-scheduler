@@ -2044,7 +2044,7 @@ paths:
           }
   /auth/reset:
     post:
-      summary: 'Set a new password with the token of the link'
+      summary: 'Set a new password with the token of the link. Ends all sessions and deletes the API keys the account made'
       security: []
       responses:
         '2XX': { description: OK }
