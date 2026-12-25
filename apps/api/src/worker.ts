@@ -4,36 +4,20 @@ import { installShutdown } from './lib/lifecycle.js';
 import { logger } from './lib/logger.js';
 import { emailQueue, searchSyncQueue } from './queues/emailQueue.js';
 import { taskQueue } from './queues/taskQueue.js';
-import { createTaskWorker, recoverTasks } from './workers/taskWorker.js';
 import { ensureQuotaState } from './services/quotaRecovery.js';
 import { reconcileOnce, startReconcileLoop } from './services/recovery.js';
 import { ensureSearchIndex } from './services/search.js';
-import { createWebhookWorker, webhookQueue } from './services/activity.js';
-import { startInboxLoop } from './services/imapSync.js';
+import { webhookQueue } from './services/activity.js';
 import { closeTransports } from './services/transports.js';
-import {
-  createDeliveryWorker,
-  createSearchSyncWorker,
-  verifyDeliveryTransport,
-} from './workers/emailWorker.js';
+import { verifyDeliveryTransport } from './workers/emailWorker.js';
+import { createWorkers } from './workers/startWorkers.js';
 
-const delivery = createDeliveryWorker();
-const searchSync = env.SEARCH_ENABLED ? createSearchSyncWorker() : null;
-
-const webhooks = createWebhookWorker();
-const tasks = createTaskWorker();
-
+const workers = createWorkers();
 const stopReconcileLoop = startReconcileLoop();
-const stopInboxLoop = startInboxLoop();
 
 const shutdown = installShutdown([
   { name: 'reconcile-loop', close: async () => stopReconcileLoop() },
-  { name: 'inbox-loop', close: async () => stopInboxLoop() },
-  { name: 'webhook-worker', close: () => webhooks.close() },
-  { name: 'task-worker', close: () => tasks.close() },
-  // Worker.close() waits for in-flight jobs, so no send is cut off mid-way.
-  { name: 'delivery-worker', close: () => delivery.close() },
-  { name: 'search-worker', close: async () => void (await searchSync?.close()) },
+  ...workers.shutdownSteps,
   {
     name: 'queues',
     close: () =>
@@ -64,11 +48,7 @@ async function start() {
   // Hourly quotas live in Redis; rebuild them from PostgreSQL if Redis restarted empty.
   await ensureQuotaState();
   const recovery = await reconcileOnce();
-  void delivery.run();
-  void webhooks.run();
-  const tasksRecovered = await recoverTasks();
-  void tasks.run();
-  if (searchSync) void searchSync.run();
+  const { tasksRecovered } = await workers.start();
   logger.info({
     event: 'worker.started',
     concurrency: env.WORKER_CONCURRENCY,
