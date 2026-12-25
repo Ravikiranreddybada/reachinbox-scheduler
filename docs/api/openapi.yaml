@@ -326,7 +326,10 @@ paths:
     get:
       summary: Dependency readiness
       responses:
-        '200': { description: PostgreSQL and Redis are ready }
+        '200':
+          {
+            description: 'PostgreSQL and Redis are ready. Search is ok, degraded, or off when SEARCH_ENABLED=false.',
+          }
         '503': { description: A critical dependency is unavailable }
   /auth/me:
     get:

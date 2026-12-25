@@ -102,12 +102,14 @@ export function createApp() {
       const [database, cache, search] = await Promise.all([
         timed(() => prisma.$queryRaw`SELECT 1`),
         timed(() => redis.ping()),
-        timed(() => elastic.ping()),
+        // SEARCH_ENABLED=false (the Oracle server runs no Elasticsearch): report it off, do not ping.
+        env.SEARCH_ENABLED ? timed(() => elastic.ping()) : { status: 'off', latencyMs: 0 },
       ]);
       // Search is a projection: its outage degrades the service but does not stop delivery.
       const ready = database.status === 'ok' && cache.status === 'ok';
+      const searchFine = search.status === 'ok' || search.status === 'off';
       res.status(ready ? 200 : 503).json({
-        status: ready ? (search.status === 'ok' ? 'ok' : 'degraded') : 'unavailable',
+        status: ready ? (searchFine ? 'ok' : 'degraded') : 'unavailable',
         checks: { database, redis: cache, search },
       });
     }),

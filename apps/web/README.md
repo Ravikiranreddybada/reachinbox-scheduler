@@ -45,5 +45,6 @@ pnpm dev     # from repo root: API :4000 + web :3000
 ## Notes
 
 - Next.js version has breaking changes.
-- Image: `Dockerfile`.
+- Build output is `standalone` (`next.config.ts`): `.next/standalone/apps/web/server.js`. The Oracle deploy and the image both run it.
+- Image: `Dockerfile` (runs only the standalone bundle).
 - API contract: [../../docs/api/openapi.yaml](../../docs/api/openapi.yaml).

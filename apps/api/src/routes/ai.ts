@@ -5,14 +5,7 @@ import { HttpError } from '../http/errors.js';
 import { redisRateLimit } from '../http/rateLimit.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
-import {
-  aiFor,
-  askAi,
-  keyCheck,
-  LANGUAGES,
-  languageSchema,
-  writeDraft,
-} from '../services/ai.js';
+import { aiFor, askAi, keyCheck, LANGUAGES, languageSchema, writeDraft } from '../services/ai.js';
 import { recordAudit } from '../services/audit.js';
 import { draftHtml, writeReply } from '../services/replyDraft.js';
 import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';

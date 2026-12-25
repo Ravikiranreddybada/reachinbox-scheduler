@@ -160,6 +160,6 @@ Writes are state-based: the sync job loads the current row and indexes it with `
 ## Observability
 
 - Structured JSON logs (pino) with stable event names (`email.sent`, `quota.exhausted`, `recovery.completed`, …) and an `X-Request-Id` on every response.
-- `/health/live` (process) and `/health` (PostgreSQL, Redis, Elasticsearch, each with latency; search failure is "degraded", not "down").
+- `/health/live` (process) and `/health` (PostgreSQL, Redis, Elasticsearch, each with latency; search failure is "degraded", not "down"; with `SEARCH_ENABLED=false` search is reported `off` and not pinged).
 - `/metrics` (Prometheus): jobs per queue and state, oldest ready job age, SSE connections, and fleet-wide counters for sends, failures, retries, cancellations, quota deferrals by scope, pacing deferrals, prevented duplicates, lease reclaims, restored jobs, and send lag.
 - Suggested alerts: oldest ready job age > 60 s; `emails_failed_total` rate; `duplicate_sends_prevented_total` > 0 (investigate the database); `jobs_restored_total` > 0 outside deploys.

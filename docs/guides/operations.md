@@ -2,12 +2,12 @@
 
 ## Endpoints
 
-| URL             | Use                                                          |
-| --------------- | ------------------------------------------------------------ |
-| `/health`       | Readiness. Dependency latencies (PostgreSQL, Redis, search). |
-| `/health/live`  | Liveness. Process only.                                      |
-| `/metrics`      | Prometheus. Bearer `METRICS_TOKEN` if set.                   |
-| `/admin/queues` | Bull Board. Only emails in `BULL_BOARD_ADMIN_EMAILS`.        |
+| URL             | Use                                                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/health`       | Readiness. Dependency latencies (PostgreSQL, Redis, search). With `SEARCH_ENABLED=false`, search shows `off` and is not checked. |
+| `/health/live`  | Liveness. Process only.                                                                                                          |
+| `/metrics`      | Prometheus. Bearer `METRICS_TOKEN` if set.                                                                                       |
+| `/admin/queues` | Bull Board. Only emails in `BULL_BOARD_ADMIN_EMAILS`.                                                                            |
 
 ## Metrics to alert on
 
@@ -55,7 +55,7 @@ Pacing and quotas hold across replicas (Redis Lua reservation). Throughput scale
 | Gmail account stops         | The Google sign-in expired or was revoked (in Google's testing mode after 7 days). Connect the account again.                                                                                    |
 | Research or AI column stuck | Rows stay `PENDING` in PostgreSQL. Restarting the worker queues them again (`tasksRecovered` in the start log). The `tasks` queue is in Bull Board.                                              |
 | Google Sheet refresh failed | The list shows the reason. Most often the sheet is not shared as "Anyone with the link can view". Refresh it by hand after fixing.                                                               |
-| AI key rejected             | The workspace key was revoked at Google. Add a new one in Settings → Integrations, or remove it to fall back to the server key.                                                               |
+| AI key rejected             | The workspace key was revoked at Google. Add a new one in Settings → Integrations, or remove it to fall back to the server key.                                                                  |
 | Mailbox "Paused by SupMail" | It failed `QUARANTINE_FAILURES` sends in a row or had a bounce spike. Read its incident timeline, fix the cause, then Resume. Connecting again does not resume it.                               |
 
 ## Shutdown

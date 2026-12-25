@@ -42,6 +42,8 @@ export default defineConfig({
             SESSION_SECRET: 'integration-test-secret-with-32-plus-chars',
             // Fixed throwaway key (32 bytes, base64) for tests only.
             DATA_ENCRYPTION_KEY: 'dGVzdC1vbmx5LWtleS0zMi1ieXRlcy1sb25nLTEyMzQ=',
+            // No server AI key: tests never call Gemini, even when .env has a real key.
+            GEMINI_API_KEY: '',
             ENQUEUE_HORIZON_MS: '3600000',
             DELIVERY_TRANSPORT: 'stream',
             MIN_SEND_INTERVAL_MS: '1000',

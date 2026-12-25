@@ -88,13 +88,17 @@ async function generate(
   retries: number,
 ): Promise<Response> {
   try {
-    const response = await fetch(`${API}/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (response.status >= 500 && retries > 0) return generate(apiKey, body, timeoutMs, retries - 1);
+    const response = await fetch(
+      `${API}/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+    );
+    if (response.status >= 500 && retries > 0)
+      return generate(apiKey, body, timeoutMs, retries - 1);
     return response;
   } catch (error) {
     if (retries > 0) return generate(apiKey, body, timeoutMs, retries - 1);
