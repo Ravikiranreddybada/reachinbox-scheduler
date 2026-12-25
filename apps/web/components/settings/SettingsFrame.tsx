@@ -1,7 +1,9 @@
 'use client';
 import {
   Ban,
+  BookOpen,
   CircleUserRound,
+  Inbox,
   FileText,
   History,
   type LucideIcon,
@@ -20,6 +22,8 @@ const ITEMS: Array<{ href: string; label: string; Icon: LucideIcon }> = [
   { href: '/settings/global', label: 'Global Settings', Icon: SlidersHorizontal },
   { href: '/settings/workspace', label: 'Workspaces', Icon: Users },
   { href: '/settings/integration', label: 'Integrations', Icon: Puzzle },
+  { href: '/settings/onebox', label: 'Onebox and Pipeline', Icon: Inbox },
+  { href: '/settings/knowledge', label: 'Knowledge Base', Icon: BookOpen },
   { href: '/settings/templates', label: 'Templates', Icon: FileText },
   { href: '/settings/blocklist', label: 'Blocklist', Icon: Ban },
   { href: '/settings/audit-log', label: 'Audit Log', Icon: History },

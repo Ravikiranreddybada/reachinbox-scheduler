@@ -54,11 +54,16 @@ const MEETING =
 const POSITIVE =
   /\b(interested|sounds (good|great|interesting)|tell me more|more (info|information|details)|learn more|send (me |over )?(the |more |some )?(details|info|pricing|deck)|how much|pricing|happy to (chat|talk)|let'?s (talk|chat|connect))\b/i;
 
-const OPPORTUNITY_TAGS = new Set(['interested', 'meeting booked', 'meeting completed']);
+const OPPORTUNITY_TAGS = ['Interested', 'Meeting Booked', 'Meeting Completed'];
 
-/** Only a positive tag counts as an opportunity. "Lead", "Not Interested" or an own tag does not. */
-export const isOpportunityTag = (tag: string | null): boolean =>
-  tag !== null && OPPORTUNITY_TAGS.has(tag.toLowerCase());
+/**
+ * Only a positive tag counts as an opportunity. The workspace chooses its
+ * positive tags (settings.positiveTags); "Lead" and "Not Interested" are not by default.
+ */
+export const isOpportunityTag = (
+  tag: string | null,
+  positive: readonly string[] = OPPORTUNITY_TAGS,
+): boolean => tag !== null && positive.some((item) => item.toLowerCase() === tag.toLowerCase());
 
 /** Simple word rules, not AI. A negative always wins, and an unclear reply gets no tag. */
 export function suggestTag(text: string): 'Interested' | 'Meeting Booked' | null {

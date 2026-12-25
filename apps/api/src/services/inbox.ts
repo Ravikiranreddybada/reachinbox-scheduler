@@ -27,6 +27,7 @@ import { emitWebhook, inBackground, notify } from './activity.js';
 import { applyBounceProtection, cleanUpStopped, stopLeads, stopLeadsIn } from './sequence.js';
 import { checkBounceSpike } from './mailboxHealth.js';
 import { suppressRecipient } from './suppressions.js';
+import { dealFromTag } from './deals.js';
 import { ownEmailIds } from '../lib/mailIdentity.js';
 
 export interface ReceivedMessage {
@@ -200,6 +201,16 @@ export async function ingestMessage(
       : undefined;
   const byRules = original && !automatic && settings.autoTag ? suggestTag(text) : null;
   const tag = sorted === undefined ? byRules : sorted;
+  // The lead this conversation is about: from the campaign, else by the contact's address.
+  const leadId =
+    original?.campaignLead?.leadId ??
+    (
+      await prisma.lead.findUnique({
+        where: { userId_email: { userId, email: contact } },
+        select: { id: true },
+      })
+    )?.id ??
+    null;
   const preview = text.replace(/\s+/g, ' ').trim().slice(0, 160);
 
   const stored = await prisma
@@ -233,6 +244,7 @@ export async function ingestMessage(
               ...state,
               tag: existing.tag ?? tag,
               automatic: automatic && existing.automatic,
+              leadId: existing.leadId ?? leadId,
             },
           })
         : await tx.thread.create({
@@ -243,6 +255,7 @@ export async function ingestMessage(
               senderId: sender.id,
               campaignId: original?.campaignId,
               campaignLeadId: original?.campaignLeadId,
+              leadId,
               contactEmail: contact,
               contactName: message.from.name.slice(0, 200),
               subject: message.subject.slice(0, 998),
@@ -277,7 +290,7 @@ export async function ingestMessage(
         where: { id: original.campaignLeadId, repliedAt: null },
         data: { repliedAt: message.date },
       });
-      if (isOpportunityTag(tag)) {
+      if (isOpportunityTag(tag, settings.positiveTags)) {
         await tx.campaignLead.update({
           where: { id: original.campaignLeadId },
           data: { opportunity: true },
@@ -316,7 +329,10 @@ export async function ingestMessage(
   inBackground(
     Promise.all([
       emitWebhook(userId, 'reply.received', data),
-      isOpportunityTag(tag) ? emitWebhook(userId, 'lead.interested', data) : undefined,
+      isOpportunityTag(tag, settings.positiveTags)
+        ? emitWebhook(userId, 'lead.interested', data)
+        : undefined,
+      dealFromTag(userId, thread.id, thread.tag, settings),
       notify(userId, {
         type: 'reply.received',
         title: `${message.from.name || contact} replied`,
@@ -396,6 +412,11 @@ export async function sendReply(
   await prisma.thread.update({
     where: { id: threadId },
     data: { draft: null, unread: false, remindAt: null },
+  });
+  // A person answered: AI answers still waiting for this conversation are out of date.
+  await prisma.replyDraft.updateMany({
+    where: { threadId, status: { in: ['PENDING', 'HANDOFF'] } },
+    data: { status: 'SUPERSEDED', decidedAt: new Date() },
   });
   await enqueueDeliveries([email]);
   await enqueueSearchSync([email.id]);

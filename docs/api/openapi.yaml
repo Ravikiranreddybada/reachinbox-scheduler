@@ -913,6 +913,176 @@ paths:
             description: Error,
             content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
           }
+  /api/threads/tags/rename:
+    post:
+      summary: 'Rename a tag in settings and on every conversation (Admin)'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/threads/{id}/lead:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Link the conversation to a lead ({leadId} or {create: true})'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Unlink the lead'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/knowledge:
+    get:
+      summary: 'Knowledge base facts (q, kind)'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add a page or FAQ'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/knowledge/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change a fact'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a fact'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/reply-drafts:
+    get:
+      summary: 'AI answers waiting for approval, and handoffs'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/reply-drafts/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Approve and send once, as written or with an edited body'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/reply-drafts/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: 'Reject an answer or dismiss a handoff'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/deals:
+    get:
+      summary: 'Pipeline: stages, deals and totals'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add a deal'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/deals/owners:
+    get:
+      summary: 'People who can own a deal'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/deals/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 'Change stage, value, owner, notes, won or lost'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete a deal'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /api/analytics:
     get:
       summary: 'Totals, days and accounts between two dates'
@@ -1424,6 +1594,17 @@ paths:
   /api/ai/reply:
     post:
       summary: 'Draft a reply'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai/rewrite:
+    post:
+      summary: 'Fix grammar or change tone; refused if a variable or link changes'
       security: [{ sessionCookie: [] }]
       responses:
         '2XX': { description: OK }

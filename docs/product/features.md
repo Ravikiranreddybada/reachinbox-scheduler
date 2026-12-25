@@ -130,29 +130,29 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 ## 5. Onebox (unified inbox)
 
-| ID      | Capability                                                             | Status | Pri | Notes                                                         |
-| ------- | ---------------------------------------------------------------------- | ------ | --- | ------------------------------------------------------------- |
-| I01–I07 | Inbox, threads, folders, unread, awaiting, drafts, sent, done, archive | ✅     | P0  |                                                               |
-| I08     | Bulk archive and delete                                                | ✅     | P1  | `PATCH /api/threads`                                          |
-| I09–I12 | Search; filter by campaign, account, date                              | ✅     | P0  |                                                               |
-| I13     | Lead details beside the thread                                         | ✅     | P0  |                                                               |
-| I14–I15 | AI sorting, interested / not                                           | ✅     | P1  | Rules first, AI when a key is set                             |
-| I16     | Custom tags                                                            | 🟡     | P1  | Fixed tags. Custom tags are S9                                |
-| I17     | Meeting tags                                                           | ✅     | P1  |                                                               |
-| I18     | AI reply drafts                                                        | ✅     | P1  | `services/replyDraft.ts`                                      |
-| I19     | AI reply agent with triggers                                           | 🟡     | P1  | Drafts only, never sends alone. Approval queue is S9          |
-| I20     | Business facts for replies                                             | ⬜     | P1  | Knowledge base, S9                                            |
-| I21     | Calendar link                                                          | ⬜     | P1  | S9                                                            |
-| I22     | FAQ snippets                                                           | ⬜     | P1  | S9                                                            |
-| I23–I24 | Tone and grammar                                                       | ⬜     | P1  | S9                                                            |
-| I25     | Scheduled replies                                                      | ✅     | P0  |                                                               |
-| I26     | Reminders                                                              | ✅     | P1  | `Thread.remindAt`                                             |
-| I27     | Reply templates                                                        | ✅     | P1  | Shared `Template` table                                       |
-| I28     | Attachments                                                            | ✅     | P1  |                                                               |
-| I29     | Link an email to a lead                                                | ⬜     | P1  | S9                                                            |
-| I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                               |
-| I31     | Phone layout and install (PWA)                                         | ✅     | P1  | `app/manifest.ts`, icons in `public/icons`. No service worker |
-| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                                 |
+| ID      | Capability                                                             | Status | Pri | Notes                                                                                                                  |
+| ------- | ---------------------------------------------------------------------- | ------ | --- | ---------------------------------------------------------------------------------------------------------------------- |
+| I01–I07 | Inbox, threads, folders, unread, awaiting, drafts, sent, done, archive | ✅     | P0  |                                                                                                                        |
+| I08     | Bulk archive and delete                                                | ✅     | P1  | `PATCH /api/threads`                                                                                                   |
+| I09–I12 | Search; filter by campaign, account, date                              | ✅     | P0  |                                                                                                                        |
+| I13     | Lead details beside the thread                                         | ✅     | P0  |                                                                                                                        |
+| I14–I15 | AI sorting, interested / not                                           | ✅     | P1  | Rules first, AI when a key is set                                                                                      |
+| I16     | Custom tags                                                            | ✅     | P1  | Add, rename, remove and colour tags in Settings › Onebox and Pipeline; choose which count as interested or meeting. S9 |
+| I17     | Meeting tags                                                           | ✅     | P1  |                                                                                                                        |
+| I18     | AI reply drafts                                                        | ✅     | P1  | `services/replyDraft.ts`                                                                                               |
+| I19     | AI reply agent with triggers                                           | ✅     | P1  | Drafts wait in the Approvals folder; nothing sends until a person approves. `ReplyDraft`, S9                           |
+| I20     | Business facts for replies                                             | ✅     | P1  | Knowledge base with PostgreSQL full-text search; answers quote their facts or pass the thread to a person. S9          |
+| I21     | Calendar link                                                          | ✅     | P1  | Setting `calendarUrl`: a button in the reply editor, and AI answers offer it. S9                                       |
+| I22     | FAQ snippets                                                           | ✅     | P1  | Knowledge base FAQs insert from the Snippets menu. S9                                                                  |
+| I23–I24 | Tone and grammar                                                       | ✅     | P1  | `POST /api/ai/rewrite`: grammar, friendly, formal, shorter; refused if a variable or link changes. S9                  |
+| I25     | Scheduled replies                                                      | ✅     | P0  |                                                                                                                        |
+| I26     | Reminders                                                              | ✅     | P1  | `Thread.remindAt`                                                                                                      |
+| I27     | Reply templates                                                        | ✅     | P1  | Shared `Template` table                                                                                                |
+| I28     | Attachments                                                            | ✅     | P1  |                                                                                                                        |
+| I29     | Link an email to a lead                                                | ✅     | P1  | `Thread.leadId`, set on ingest by campaign or email; link, create or unlink by hand. S9                                |
+| I30     | Keyboard shortcuts                                                     | ✅     | P2  |                                                                                                                        |
+| I31     | Phone layout and install (PWA)                                         | ✅     | P1  | `app/manifest.ts`, icons in `public/icons`. No service worker                                                          |
+| I32     | Push notifications                                                     | ⬜     | P1  | Web push, S10                                                                                                          |
 
 ## 6. Deliverability
 
@@ -229,6 +229,9 @@ These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 | #32 | One campaign per lead  | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                         |
 | #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Anthropic first, never returned. S7          |
 | #11 | First line with source | ✅     | P1  | AI column preset `first_line`; the page is kept in `first_line_source`. S7                            |
+| #5  | Knowledge base         | ✅     | P1  | `KnowledgeEntry`, GIN full-text index; quotes are checked against the fact text. S9                   |
+| #8  | Approval queue         | ✅     | P1  | `GET /api/reply-drafts`; approve sends once (idempotency key `draft:<id>`). S9                        |
+| #33 | Mini pipeline          | ✅     | P1  | `Deal`: stages, value, owner, notes, won or lost; tags open and move deals forward. S9                |
 
 ## Not from the research, already in SupMail
 

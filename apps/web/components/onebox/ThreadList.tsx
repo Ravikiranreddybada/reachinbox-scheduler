@@ -8,7 +8,7 @@ import { send, useAction } from '@/lib/query';
 import { Avatar } from '../Avatar';
 import { Pager } from '../ui/feedback';
 import { Badge, Checkbox, IconButton } from '../ui/primitives';
-import { tagColor } from './folders';
+import { useTagColor } from './Rail';
 
 export type ThreadChange = Partial<
   Pick<Thread, 'unread' | 'done' | 'archived' | 'primary' | 'tag' | 'remindAt'>
@@ -53,6 +53,7 @@ export function ThreadList({
   onSelected: (ids: string[]) => void;
   onPage: (page: number) => void;
 }) {
+  const colorOf = useTagColor();
   return (
     <div>
       {selected.length > 0 && <Bulk ids={selected} onDone={() => onSelected([])} />}
@@ -109,7 +110,7 @@ export function ThreadList({
                 {thread.remindAt && <BellRing size={13} aria-label="Reminder set" />}
                 {thread.tag && (
                   <Badge>
-                    <span className={tagColor(thread.tag)}>{thread.tag}</span>
+                    <span className={colorOf(thread.tag)}>{thread.tag}</span>
                   </Badge>
                 )}
               </span>

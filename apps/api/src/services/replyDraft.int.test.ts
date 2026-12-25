@@ -8,12 +8,18 @@ import { ingestMessage } from './inbox.js';
 import { activateCampaign } from './sequence.js';
 
 /** No test calls the real AI service. */
-const ai = vi.hoisted(() => ({ writeDraft: vi.fn(), sortReply: vi.fn() }));
+const ai = vi.hoisted(() => ({ askClaude: vi.fn(), sortReply: vi.fn() }));
 vi.mock('./ai.js', () => ({ aiEnabledFor: async () => true, ...ai }));
 
 beforeEach(async () => {
   await redis.flushdb();
-  ai.writeDraft.mockReset().mockResolvedValue({ subject: '', paragraphs: ['Thanks <b>you</b>.'] });
+  ai.askClaude.mockReset().mockResolvedValue({
+    needsFacts: false,
+    covered: true,
+    missing: '',
+    paragraphs: ['Thanks <b>you</b>.'],
+    uses: [],
+  });
   ai.sortReply.mockReset().mockResolvedValue(undefined);
 });
 afterAll(async () => {
@@ -49,12 +55,18 @@ async function answered(text: string, options: object, settings: object = {}) {
   return () => prisma.thread.findFirstOrThrow({ where: { userId: user.id } });
 }
 
-it('stores a safe draft after a reply and sends nothing', async () => {
+it('queues a safe draft for approval after a reply and sends nothing', async () => {
   const thread = await answered('Can you tell me more?', { aiReplyDrafts: true });
-  await vi.waitFor(async () =>
-    expect((await thread()).draft).toBe('<p>Thanks &lt;b&gt;you&lt;/b&gt;.</p>'),
-  );
-  const { userId } = await thread();
+  const { id: threadId, userId, draft } = await thread();
+  await vi.waitFor(async () => {
+    const queued = await prisma.replyDraft.findFirstOrThrow({ where: { threadId } });
+    expect(queued).toMatchObject({
+      status: 'PENDING',
+      body: '<p>Thanks &lt;b&gt;you&lt;/b&gt;.</p>',
+    });
+  });
+  // The person's own draft field stays theirs.
+  expect(draft).toBeNull();
   expect(await prisma.email.count({ where: { userId, campaign: { kind: 'REPLY' } } })).toBe(0);
 });
 
@@ -64,7 +76,7 @@ it('writes no draft when the option is off or the answer is a clear no', async (
   const thread = await answered('No thanks', { aiReplyDrafts: true }, { aiTag: true });
   expect((await thread()).tag).toBe('Not Interested');
   await new Promise((resolve) => setTimeout(resolve, 300));
-  expect(ai.writeDraft).not.toHaveBeenCalled();
+  expect(ai.askClaude).not.toHaveBeenCalled();
 });
 
 it('asks AI for a tag only when the user turned it on', async () => {

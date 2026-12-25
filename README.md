@@ -159,7 +159,8 @@ Throughput scales with the number of senders, because spacing is per sender, not
 - Domain tools: a check of SPF, DKIM and DMARC, and an own tracking host per account.
 - API keys for your own tools (Settings → Integrations). A key reaches campaigns, leads, lists, conversations, analytics and the blocklist only.
 - Password reset by email. The link works for one hour and one time, and a reset signs out all devices.
-- Onebox: replies from all IMAP mailboxes, folders, tags, reminders, signatures, scheduled replies, keyboard shortcuts.
+- Onebox: replies from all IMAP mailboxes, folders, your own tags with colours, reminders, signatures, scheduled replies, keyboard shortcuts, a calendar link button, snippets, and tone and grammar fixes that never change a variable or link. Each conversation is linked to its lead. AI answers use only the facts in your knowledge base, show the quote for each fact, and wait in an Approvals folder; a question with no fact goes to a person instead.
+- Pipeline: deals with stage, value, owner, notes and won or lost. A tag such as "Meeting Booked" opens the deal or moves it forward.
 - Analytics, notifications, website visitors (only people from a tracked link get a name), inbox placement test with your own mailboxes.
 - Workspaces with members and roles (Owner, Admin, Member, Viewer), an audit log, test emails to yourself, templates, blocklist, signed webhooks, light and dark theme, and install as an app.
 - AI drafts, A/B variants in 21 languages, website summaries and AI columns with Claude, when the workspace adds its own Anthropic key (Settings → Integrations, stored encrypted, never shown again) or the server sets `ANTHROPIC_API_KEY`. A person reviews each draft; nothing is sent by AI. AI can also sort replies and prepare an answer for each new reply; both are off until you turn them on.

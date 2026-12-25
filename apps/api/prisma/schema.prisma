@@ -59,6 +59,9 @@ model User {
   aiColumns         AiColumn[]
   leadSheets        LeadSheet[]
   leadExports       LeadExport[]
+  knowledge         KnowledgeEntry[]
+  replyDrafts       ReplyDraft[]
+  deals             Deal[]
 
   @@index([ownerId])
 }
@@ -298,6 +301,8 @@ model Lead {
   visits         Visit[]
   research       LeadResearch?
   aiValues       LeadAiValue[]
+  threads        Thread[]
+  deals          Deal[]
 
   @@unique([userId, email])
   @@index([userId, createdAt])
@@ -379,6 +384,9 @@ model Thread {
   campaignId     String?
   campaignLeadId String?
   campaignLead   CampaignLead?    @relation(fields: [campaignLeadId], references: [id], onDelete: SetNull)
+  /// The lead this conversation is about: from its campaign, the contact's address, or linked by hand.
+  leadId         String?
+  lead           Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
   contactEmail   String
   contactName    String           @default("")
   subject        String           @default("")
@@ -398,9 +406,12 @@ model Thread {
   createdAt      DateTime         @default(now())
   messages       Message[]
   emails         Email[]
+  replyDrafts    ReplyDraft[]
+  deal           Deal?
 
   @@index([userId, lastMessageAt])
   @@index([userId, contactEmail])
+  @@index([leadId])
 }
 
 model Message {
@@ -896,4 +907,92 @@ model LeadExport {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+enum KnowledgeKind {
+  PAGE
+  FAQ
+}
+
+/// Facts about the business that AI replies may use. Searched with PostgreSQL full-text search.
+model KnowledgeEntry {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      KnowledgeKind @default(PAGE)
+  /// A page title, or the question of an FAQ.
+  title     String
+  /// Plain text: the page, or the answer of an FAQ.
+  body      String        @db.Text
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+/// PENDING waits for a person. HANDOFF means AI found no fact for the question and wrote nothing.
+enum ReplyDraftStatus {
+  PENDING
+  HANDOFF
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+/// An AI answer to a conversation. Nothing is sent until a person approves it.
+model ReplyDraft {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threadId         String
+  thread           Thread           @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// Clean HTML. Empty for a handoff.
+  body             String           @default("") @db.Text
+  /// The knowledge entries the answer uses: [{ id, title, quote }].
+  sources          Json             @default("[]")
+  /// Why AI passed the conversation to a person.
+  handoffReason    String           @default("")
+  status           ReplyDraftStatus @default(PENDING)
+  /// The received message it answers.
+  answersMessageId String?
+  decidedById      String?
+  decidedAt        DateTime?
+  /// The reply that went out after approval.
+  emailId          String?
+  createdAt        DateTime         @default(now())
+
+  @@index([userId, status, createdAt])
+  @@index([threadId])
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+/// One deal in the pipeline. A tag in the Onebox can open or move it; won and lost are set by a person.
+model Deal {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leadId    String?
+  lead      Lead?      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  threadId  String?    @unique
+  thread    Thread?    @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  name      String
+  /// One of the workspace's pipeline stages.
+  stage     String
+  /// Whole units of the workspace's currency.
+  value     Int        @default(0)
+  /// The account (owner or member of the workspace) who looks after it.
+  ownerId   String?
+  notes     String     @default("") @db.Text
+  status    DealStatus @default(OPEN)
+  closedAt  DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([userId, status])
+  @@index([leadId])
 }

@@ -45,6 +45,9 @@ import webhookRoutes from './routes/webhooks.js';
 import websiteRoutes from './routes/websites.js';
 import { accountRoutes, workspaceRoutes } from './routes/workspaces.js';
 import auditRoutes from './routes/audit.js';
+import dealRoutes from './routes/deals.js';
+import knowledgeRoutes from './routes/knowledge.js';
+import replyDraftRoutes from './routes/replyDrafts.js';
 import queueRoutes from './routes/queue.js';
 import { auditWrites } from './services/audit.js';
 import senderRoutes from './routes/senders.js';
@@ -222,12 +225,24 @@ export function createApp() {
   );
 
   // What an API key may use. Everything else needs a signed-in person.
-  const KEY_PATHS = new Set(['leads', 'lead-lists', 'threads', 'analytics', 'blocklist']);
+  const KEY_PATHS = new Set([
+    'leads',
+    'lead-lists',
+    'threads',
+    'analytics',
+    'blocklist',
+    'knowledge',
+    'reply-drafts',
+    'deals',
+  ]);
   // Writes below these paths go to the audit log under this name.
   const AUDITED: Record<string, string> = {
     'api-keys': 'api_key',
     webhooks: 'webhook',
     blocklist: 'blocked_domain',
+    knowledge: 'knowledge',
+    deals: 'deal',
+    'reply-drafts': 'reply_draft',
   };
   for (const [path, routes] of [
     ['leads', leadRoutes],
@@ -252,6 +267,9 @@ export function createApp() {
     ['lead-sheets', leadSheetRoutes],
     ['audit-log', auditRoutes],
     ['queue', queueRoutes],
+    ['knowledge', knowledgeRoutes],
+    ['reply-drafts', replyDraftRoutes],
+    ['deals', dealRoutes],
   ] as const) {
     const audited = AUDITED[path];
     app.use(

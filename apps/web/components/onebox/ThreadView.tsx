@@ -2,6 +2,9 @@
 import {
   Archive,
   ArchiveRestore,
+  Link2,
+  Link2Off,
+  UserPlus,
   BellOff,
   BellRing,
   CheckCheck,
@@ -16,15 +19,16 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/dates';
-import type { List, Signature, ThreadDetail, TimelineItem } from '@/lib/models';
+import type { Lead, List, Paged, Signature, ThreadDetail, TimelineItem } from '@/lib/models';
+import { useDebounced } from '@/lib/useDebounced';
 import { send, useAction, useApi } from '@/lib/query';
 import { Avatar } from '../Avatar';
 import { Load } from '../ui/feedback';
-import { Menu } from '../ui/overlay';
-import { Badge, Button, Card, IconButton } from '../ui/primitives';
+import { Menu, Popover } from '../ui/overlay';
+import { Badge, Button, Card, IconButton, SearchInput } from '../ui/primitives';
 import { Composer, TimePopover } from './Composer';
-import { tagColor } from './folders';
-import { useTags } from './Rail';
+import { DraftCard } from './DraftCard';
+import { useTagColor, useTags } from './Rail';
 import type { ThreadChange } from './ThreadList';
 
 const STATUS: Record<string, { label: string; tone: 'primary' | 'warning' | 'error' } | undefined> =
@@ -82,21 +86,107 @@ function Message({ item, threadId }: { item: TimelineItem; threadId: string }) {
   );
 }
 
+const leadName = (lead: Pick<Lead, 'firstName' | 'lastName' | 'email'>) =>
+  `${lead.firstName} ${lead.lastName}`.trim() || lead.email;
+
+/** Links the conversation to a lead (I29): pick one, or make one from the contact. */
+function LinkLead({ thread }: { thread: ThreadDetail }) {
+  const [search, setSearch] = useState(thread.contactEmail);
+  const words = useDebounced(search.trim(), 250);
+  const found = useApi<Paged<Lead>>('/leads', { q: words || undefined, limit: 8 });
+  const link = useAction(
+    (body: { leadId: string } | { create: true }) =>
+      send('POST', `/threads/${thread.id}/lead`, body),
+    { success: 'Linked to the lead.' },
+  );
+  return (
+    <Popover
+      align="end"
+      className="w-80"
+      trigger={
+        <Button size="sm" variant="soft" className="mt-3 w-full">
+          <Link2 size={13} aria-hidden /> Link to a Lead
+        </Button>
+      }
+    >
+      {(done) => (
+        <>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            shortcut={null}
+            placeholder="Find a lead"
+          />
+          <ul className="mt-2 max-h-56 overflow-y-auto">
+            {(found.data?.items ?? []).map((lead) => (
+              <li key={lead.id}>
+                <button
+                  type="button"
+                  className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-neutral-200"
+                  onClick={() => link.mutate({ leadId: lead.id }, { onSuccess: done })}
+                >
+                  <b className="block truncate font-semibold">{leadName(lead)}</b>
+                  <span className="block truncate text-xs text-neutral-600">
+                    {lead.email}
+                    {lead.company ? ` · ${lead.company}` : ''}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mt-2 w-full"
+            busy={link.isPending}
+            onClick={() => link.mutate({ create: true }, { onSuccess: done })}
+          >
+            <UserPlus size={13} aria-hidden /> New Lead from {thread.contactEmail}
+          </Button>
+        </>
+      )}
+    </Popover>
+  );
+}
+
 function LeadPanel({ thread }: { thread: ThreadDetail }) {
-  const { campaignLead } = thread;
-  if (!campaignLead) return null;
-  const { lead, campaign } = campaignLead;
-  const facts = [
-    ['Email', lead.email],
-    ['Company', lead.company],
-    ['Job Title', lead.title],
-    ['Location', lead.location],
-    ['Phone', lead.phone],
-    ['Steps sent', String(campaignLead.stepsSent)],
-  ].filter(([, value]) => value);
+  const { campaignLead, deal } = thread;
+  const lead = thread.lead ?? campaignLead?.lead ?? null;
+  const unlink = useAction(() => send('DELETE', `/threads/${thread.id}/lead`), {
+    success: 'Link removed.',
+  });
+  const facts = lead
+    ? [
+        ['Email', lead.email],
+        ['Company', lead.company],
+        ['Job Title', lead.title],
+        ['Location', lead.location],
+        ['Phone', lead.phone],
+        ['Steps sent', campaignLead ? String(campaignLead.stepsSent) : ''],
+      ].filter(([, value]) => value)
+    : [];
   return (
     <Card className="hidden w-60 shrink-0 self-start p-4 text-sm 2xl:block">
-      <b className="font-semibold">{`${lead.firstName} ${lead.lastName}`.trim() || lead.email}</b>
+      {lead ? (
+        <div className="flex items-start gap-2">
+          <b className="min-w-0 flex-1 font-semibold break-words">{leadName(lead)}</b>
+          {thread.lead && !campaignLead && (
+            <IconButton
+              label="Remove the link to this lead"
+              className="size-7"
+              onClick={() => unlink.mutate()}
+            >
+              <Link2Off size={13} />
+            </IconButton>
+          )}
+        </div>
+      ) : (
+        <>
+          <b className="font-semibold">{thread.contactName || thread.contactEmail}</b>
+          <p className="mt-1 text-xs text-neutral-600">Not linked to a lead yet.</p>
+          <LinkLead thread={thread} />
+        </>
+      )}
       <dl className="mt-3 space-y-2.5">
         {facts.map(([label, value]) => (
           <div key={label}>
@@ -104,14 +194,30 @@ function LeadPanel({ thread }: { thread: ThreadDetail }) {
             <dd className="break-words">{value}</dd>
           </div>
         ))}
-        <div>
-          <dt className="text-xs text-neutral-500">Campaign</dt>
-          <dd>
-            <Link href={`/campaign/${campaign.id}`} className="text-primary-600 hover:underline">
-              {campaign.name}
-            </Link>
-          </dd>
-        </div>
+        {campaignLead && (
+          <div>
+            <dt className="text-xs text-neutral-500">Campaign</dt>
+            <dd>
+              <Link
+                href={`/campaign/${campaignLead.campaign.id}`}
+                className="text-primary-600 hover:underline"
+              >
+                {campaignLead.campaign.name}
+              </Link>
+            </dd>
+          </div>
+        )}
+        {deal && (
+          <div>
+            <dt className="text-xs text-neutral-500">Deal</dt>
+            <dd>
+              <Link href="/pipeline" className="text-primary-600 hover:underline">
+                {deal.status === 'OPEN' ? deal.stage : deal.status === 'WON' ? 'Won' : 'Lost'} ·{' '}
+                {deal.value.toLocaleString()}
+              </Link>
+            </dd>
+          </div>
+        )}
       </dl>
     </Card>
   );
@@ -128,6 +234,7 @@ function Conversation({
 }) {
   const [replying, setReplying] = useState(Boolean(thread.draft));
   const tags = useTags();
+  const colorOf = useTagColor();
   const change = useAction((body: ThreadChange) => send('PATCH', `/threads/${thread.id}`, body));
   const { mutate } = change;
   const [firstUnread] = useState(thread.unread);
@@ -165,7 +272,7 @@ function Conversation({
                 size={13}
                 fill="currentColor"
                 aria-hidden
-                className={thread.tag ? tagColor(thread.tag) : 'text-neutral-500'}
+                className={thread.tag ? colorOf(thread.tag) : 'text-neutral-500'}
               />
               {thread.tag ?? 'Tag'}
             </Button>
@@ -226,6 +333,13 @@ function Conversation({
           {thread.timeline.map((item) => (
             <Message key={item.id} item={item} threadId={thread.id} />
           ))}
+          {thread.replyDrafts[0] && !replying && (
+            <DraftCard
+              key={thread.replyDrafts[0].id}
+              draft={thread.replyDrafts[0]}
+              onReply={() => setReplying(true)}
+            />
+          )}
           {replying ? (
             <Composer thread={thread} signatures={signatures} onClose={() => setReplying(false)} />
           ) : (

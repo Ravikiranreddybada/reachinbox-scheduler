@@ -14,6 +14,7 @@ import {
   MdSend,
   MdSettings,
   MdViewList,
+  MdViewKanban,
 } from 'react-icons/md';
 
 export interface NavItem {
@@ -40,6 +41,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: '/lead-list', label: 'Lead Lists', Icon: MdViewList },
   { href: '/ai-columns', label: 'AI Columns', Icon: MdAutoAwesome },
   { href: '/onebox', label: 'Onebox', Icon: MdInbox, tabBar: true },
+  { href: '/pipeline', label: 'Pipeline', Icon: MdViewKanban },
   { href: '/analytics', label: 'Analytics', Icon: MdBarChart, tabBar: true },
   { href: '/website-visitor', label: 'Website Visitors', Icon: MdLanguage },
   { href: '/inbox-placement', label: 'Inbox Placement', Icon: MdAssignmentTurnedIn },

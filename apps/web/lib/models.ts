@@ -245,6 +245,55 @@ export interface TimelineItem {
   at: string;
   status: string;
 }
+export interface ReplySource {
+  id: string;
+  title: string;
+  quote: string;
+}
+export type ReplyDraftStatus = 'PENDING' | 'HANDOFF' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED';
+export interface ReplyDraft {
+  id: string;
+  threadId: string;
+  body: string;
+  sources: ReplySource[];
+  handoffReason: string;
+  status: ReplyDraftStatus;
+  createdAt: string;
+}
+export interface QueuedDraft extends ReplyDraft {
+  thread: Pick<Thread, 'id' | 'subject' | 'contactEmail' | 'contactName' | 'preview' | 'tag'>;
+}
+export type DealStatus = 'OPEN' | 'WON' | 'LOST';
+export interface Deal {
+  id: string;
+  name: string;
+  stage: string;
+  value: number;
+  ownerId: string | null;
+  notes: string;
+  status: DealStatus;
+  closedAt: string | null;
+  leadId: string | null;
+  threadId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface DealRow extends Deal {
+  lead: Pick<Lead, 'id' | 'email' | 'firstName' | 'lastName' | 'company'> | null;
+  thread: { id: string; subject: string; tag: string | null } | null;
+}
+export interface DealBoard {
+  stages: string[];
+  items: DealRow[];
+  totals: Array<{ status: DealStatus; stage: string; count: number; value: number }>;
+}
+export interface KnowledgeEntry {
+  id: string;
+  kind: 'PAGE' | 'FAQ';
+  title: string;
+  body: string;
+  updatedAt?: string;
+}
 export interface ThreadDetail extends Thread {
   sender: { id: string; email: string; displayName: string | null };
   timeline: TimelineItem[];
@@ -255,6 +304,11 @@ export interface ThreadDetail extends Thread {
     lead: Lead;
     campaign: { id: string; name: string };
   } | null;
+  /** The lead this conversation is about, from its campaign, its address, or a link by hand. */
+  lead: Lead | null;
+  deal: Deal | null;
+  /** The newest AI answer that waits for a person, if any. */
+  replyDrafts: ReplyDraft[];
 }
 export interface AccountSettings {
   theme: 'dark' | 'light' | 'system';
@@ -268,7 +322,24 @@ export interface AccountSettings {
   scheduledView: boolean;
   remindersView: boolean;
   tags: string[];
+  tagColors: Record<string, TagColor>;
+  positiveTags: string[];
+  meetingTags: string[];
+  pipelineStages: string[];
+  tagStages: Record<string, string>;
+  calendarUrl: string;
 }
+export const TAG_COLORS = [
+  'grey',
+  'blue',
+  'green',
+  'amber',
+  'red',
+  'purple',
+  'pink',
+  'teal',
+] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
 export interface Account {
   name: string;
   email: string;

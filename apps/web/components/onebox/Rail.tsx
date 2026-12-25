@@ -13,6 +13,11 @@ const row =
   'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-neutral-200';
 
 export const useTags = (): string[] => useApi<Account>('/account').data?.settings.tags ?? [];
+/** The tag colour class, from the workspace's own colours. */
+export function useTagColor(): (tag: string) => string {
+  const chosen = useApi<Account>('/account').data?.settings.tagColors;
+  return (tag) => tagColor(tag, chosen);
+}
 
 function TagEditor({ tags }: { tags: string[] }) {
   const [name, setName] = useState('');
@@ -108,6 +113,7 @@ export function Rail({
   const [allFolders, setAllFolders] = useState(false);
   const [allTags, setAllTags] = useState(false);
   const tags = useTags();
+  const colorOf = useTagColor();
   const counts = useApi<Record<Folder, number>>('/threads/counts').data;
   const folders = allFolders
     ? FOLDERS
@@ -134,7 +140,7 @@ export function Rail({
             className={cn(row, !settings && folder === id && 'bg-neutral-200 font-semibold')}
           >
             <Icon size={14} className="text-neutral-600" aria-hidden /> {label}
-            {Boolean(counts?.[id]) && (id === 'inbox' || id === 'drafts') && (
+            {Boolean(counts?.[id]) && (id === 'inbox' || id === 'drafts' || id === 'approvals') && (
               <span className="ml-auto text-xs text-neutral-600 tabular-nums">{counts![id]}</span>
             )}
           </button>
@@ -166,7 +172,7 @@ export function Rail({
           onClick={() => onTag(tag === item ? null : item)}
           className={cn(row, tag === item && 'bg-neutral-200 font-semibold')}
         >
-          <TagIcon size={14} fill="currentColor" className={tagColor(item)} aria-hidden />
+          <TagIcon size={14} fill="currentColor" className={colorOf(item)} aria-hidden />
           <span className="truncate">{item}</span>
         </button>
       ))}

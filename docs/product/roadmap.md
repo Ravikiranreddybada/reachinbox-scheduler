@@ -107,13 +107,15 @@ Done when: research fails for a private address and works through the guard, a d
 
 Done when: a sheet refresh adds and updates without deleting, a stale timed job does nothing, and an export by "opened" has only those leads. Tested in `services/enrichment.int.test.ts`, `domain/sheets.test.ts` and `domain/leadQuery.test.ts`.
 
-### S9 · Onebox and pipeline
+### S9 · Onebox and pipeline (done 25 Dec 2026)
 
-- **Knowledge base** (#5, I20): pages and FAQs per workspace, searched with PostgreSQL full-text search. AI replies quote the facts they use, and pass the thread to a person if no fact covers the question.
-- **Approval queue** (#8, I19): AI drafts wait in one list for approve, edit or reject.
-- Calendar link and snippets (I21, I22). Tone and grammar (I23, I24).
-- Custom tags (I16). Link an email to a lead (I29).
-- **Mini pipeline** (#33): deal stages, value, owner, notes and won or lost, fed from Onebox tags.
+- [x] **Knowledge base** (#5, I20): pages and FAQs per workspace in `KnowledgeEntry`, searched with PostgreSQL full-text search (GIN index). An AI answer lists the facts it used with a quote, and a quote is kept only if it is really in the fact. If the question needs a fact the base does not have, the thread goes to a person instead (a handoff card in the thread and a notification). Done 25 Dec 2026.
+- [x] **Approval queue** (#8, I19): AI drafts are `ReplyDraft` rows in the Approvals folder. Approve (as written or edited) sends once through the normal reply path with idempotency key `draft:<id>`; two approvals at once send one email. A new draft or a manual reply supersedes the old one. Done 25 Dec 2026.
+- [x] Calendar link (I21, setting `calendarUrl`) and snippets from the knowledge base FAQs (I22). Tone and grammar (I23, I24): `POST /api/ai/rewrite` with grammar, friendly, formal or shorter; the result is refused if any `{{variable}}` or link changed. Done 25 Dec 2026.
+- [x] Custom tags (I16): add, rename (moves the tag on every thread), remove and colour in Settings › Onebox and Pipeline, and choose which tags count as interested and as meetings. Link an email to a lead (I29): `Thread.leadId` is set on ingest from the campaign lead or a lead with the same email, and can be linked, created or unlinked by hand. Done 25 Dec 2026.
+- [x] **Mini pipeline** (#33): `Deal` with stage, value, owner, notes and won or lost, on the Pipeline screen. A tag with a stage opens a deal for the thread, or moves an open deal forward; it never moves a deal back or reopens a closed one. Done 25 Dec 2026.
+
+Done when: an answer quotes only real facts, a question with no fact becomes a handoff, two parallel approvals send one email, and a tag opens and moves a deal. Tested in `services/oneboxPipeline.int.test.ts`, `services/replyDraft.int.test.ts` and `domain/rewrite.test.ts`.
 
 ### S10 · Analytics and alerts
 

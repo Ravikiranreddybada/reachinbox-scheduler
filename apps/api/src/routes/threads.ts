@@ -7,8 +7,13 @@ import { idParam, pageQuery, skipTake } from '../http/pagination.js';
 import { isOpportunityTag } from '../domain/replyIntent.js';
 import { sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
+import { atLeast, ROLE_DENIED } from '../lib/roles.js';
 import { emailQueue } from '../queues/emailQueue.js';
+import { accountSettings, type AccountSettings } from '../services/accountSettings.js';
+import { recordAudit } from '../services/audit.js';
+import { dealFromTag } from '../services/deals.js';
 import { sendReply } from '../services/inbox.js';
+import { importLeads } from '../services/leads.js';
 
 /** The Onebox: one conversation list for all connected mailboxes. */
 const router = Router();
@@ -26,6 +31,8 @@ const FOLDERS = {
   archive: { archived: true },
   reminders: { remindAt: { not: null } },
   scheduled: { emails: { some: { status: 'SCHEDULED' } } },
+  /** AI answers waiting for a person, and conversations AI passed to a person. */
+  approvals: { replyDrafts: { some: { status: { in: ['PENDING', 'HANDOFF'] } } } },
 } satisfies Record<string, Prisma.ThreadWhereInput>;
 const folderNames = Object.keys(FOLDERS) as [keyof typeof FOLDERS, ...(keyof typeof FOLDERS)[]];
 
@@ -112,6 +119,13 @@ router.get(
         sender: { select: { id: true, email: true, displayName: true } },
         messages: { orderBy: { sentAt: 'asc' } },
         campaignLead: { include: { lead: true, campaign: { select: { id: true, name: true } } } },
+        lead: true,
+        deal: true,
+        replyDrafts: {
+          where: { status: { in: ['PENDING', 'HANDOFF'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
     if (!thread) throw new HttpError(404, 'Conversation not found');
@@ -171,6 +185,9 @@ const patchSchema = z.object({
   draft: z.string().max(100_000).nullable().optional(),
 });
 
+const settingsOf = async (userId: string) =>
+  accountSettings.parse((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).settings);
+
 async function change(userId: string, threadIds: string[], body: z.infer<typeof patchSchema>) {
   const result = await prisma.thread.updateMany({
     where: { id: { in: threadIds }, userId },
@@ -182,10 +199,12 @@ async function change(userId: string, threadIds: string[], body: z.infer<typeof 
       where: { id: { in: threadIds }, userId, campaignLeadId: { not: null } },
       select: { campaignLeadId: true },
     });
+    const settings = await settingsOf(userId);
     await prisma.campaignLead.updateMany({
       where: { id: { in: rows.map((row) => row.campaignLeadId!) } },
-      data: { opportunity: isOpportunityTag(body.tag) },
+      data: { opportunity: isOpportunityTag(body.tag, settings.positiveTags) },
     });
+    for (const id of threadIds) await dealFromTag(userId, id, body.tag, settings);
   }
   return result.count;
 }
@@ -197,6 +216,45 @@ router.patch(
       .object({ ids: z.array(z.string().cuid()).min(1).max(200), change: patchSchema })
       .parse(req.body);
     res.json({ changed: await change(req.userId!, body.ids, body.change) });
+  }),
+);
+
+/**
+ * Renames a tag everywhere: the tag list, its colour and meaning, and every
+ * conversation that has it. Changes workspace settings, so admins only.
+ */
+router.post(
+  '/tags/rename',
+  asyncHandler(async (req, res) => {
+    if (!atLeast(req.role!, 'ADMIN')) throw new HttpError(403, ROLE_DENIED, 'ROLE_FORBIDDEN');
+    const { from, to } = z
+      .object({ from: z.string().trim().min(1).max(40), to: z.string().trim().min(1).max(40) })
+      .parse(req.body);
+    const userId = req.userId!;
+    const settings = await settingsOf(userId);
+    if (!settings.tags.includes(from)) throw new HttpError(404, 'Tag not found');
+    if (from !== to && settings.tags.some((tag) => tag.toLowerCase() === to.toLowerCase())) {
+      throw new HttpError(409, 'A tag with this name already exists.');
+    }
+    const swap = (list: string[]) => list.map((tag) => (tag === from ? to : tag));
+    const rekey = <T>(map: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(map).map(([key, value]) => [key === from ? to : key, value]),
+      );
+    const next: AccountSettings = {
+      ...settings,
+      tags: swap(settings.tags),
+      positiveTags: swap(settings.positiveTags),
+      meetingTags: swap(settings.meetingTags),
+      tagColors: rekey(settings.tagColors),
+      tagStages: rekey(settings.tagStages),
+    };
+    const [, renamed] = await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { settings: next } }),
+      prisma.thread.updateMany({ where: { userId, tag: from }, data: { tag: to } }),
+    ]);
+    await recordAudit(req, 'tag.renamed', { from, to });
+    res.json({ renamed: renamed.count });
   }),
 );
 
@@ -221,6 +279,52 @@ router.post(
       })
       .parse(req.body);
     res.status(202).json(await sendReply(req.userId!, id, body));
+  }),
+);
+
+/**
+ * Links the conversation to a lead (I29): an existing lead, or a new one made
+ * from the contact. The lead panel and the pipeline use the link.
+ */
+router.post(
+  '/:id/lead',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const body = z
+      .union([z.object({ leadId: z.string().cuid() }), z.object({ create: z.literal(true) })])
+      .parse(req.body);
+    const userId = req.userId!;
+    const thread = await prisma.thread.findFirst({ where: { id, userId } });
+    if (!thread) throw new HttpError(404, 'Conversation not found');
+    let leadId: string;
+    if ('leadId' in body) {
+      const lead = await prisma.lead.findFirst({ where: { id: body.leadId, userId } });
+      if (!lead) throw new HttpError(404, 'Lead not found');
+      leadId = lead.id;
+    } else {
+      const [firstName = '', ...rest] = thread.contactName.trim().split(/\s+/);
+      const made = await importLeads(userId, [
+        { email: thread.contactEmail, firstName, lastName: rest.join(' ') },
+      ]);
+      if (!made.leadIds[0]) throw new HttpError(400, 'This address cannot be a lead.');
+      leadId = made.leadIds[0];
+    }
+    await prisma.thread.update({ where: { id }, data: { leadId } });
+    await prisma.deal.updateMany({ where: { threadId: id, leadId: null }, data: { leadId } });
+    res.json({ id, leadId });
+  }),
+);
+
+router.delete(
+  '/:id/lead',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const result = await prisma.thread.updateMany({
+      where: { id, userId: req.userId! },
+      data: { leadId: null },
+    });
+    if (!result.count) throw new HttpError(404, 'Conversation not found');
+    res.status(204).end();
   }),
 );
 
