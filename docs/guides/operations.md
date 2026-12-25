@@ -2,12 +2,12 @@
 
 ## Endpoints
 
-| URL             | Use                                                                                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `/health`       | Readiness. Dependency latencies (PostgreSQL, Redis, search). With `SEARCH_ENABLED=false`, search shows `off` and is not checked. |
-| `/health/live`  | Liveness. Process only.                                                                                                          |
-| `/metrics`      | Prometheus. Bearer `METRICS_TOKEN` if set.                                                                                       |
-| `/admin/queues` | Bull Board. Only emails in `BULL_BOARD_ADMIN_EMAILS`.                                                                            |
+| URL             | Use                                                                                                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/health`       | Readiness. Dependency latencies (PostgreSQL, Redis, search). With `SEARCH_ENABLED=false`, search shows `off` and is not checked. `version` names the running commit and build time (also at the bottom of Settings). |
+| `/health/live`  | Liveness. Process only.                                                                                                                                                                                              |
+| `/metrics`      | Prometheus. Bearer `METRICS_TOKEN` if set.                                                                                                                                                                           |
+| `/admin/queues` | Bull Board. Only emails in `BULL_BOARD_ADMIN_EMAILS`.                                                                                                                                                                |
 
 ## Metrics to alert on
 

@@ -333,7 +333,7 @@ paths:
       responses:
         '200':
           {
-            description: 'PostgreSQL and Redis are ready. Search is ok, degraded, or off when SEARCH_ENABLED=false.',
+            description: 'PostgreSQL and Redis are ready. Search is ok, degraded, or off when SEARCH_ENABLED=false. version.commit and version.builtAt name the running build.',
           }
         '503': { description: A critical dependency is unavailable }
   /auth/me:

@@ -1,4 +1,5 @@
 'use client';
+import { useQuery } from '@tanstack/react-query';
 import {
   Ban,
   BookOpen,
@@ -15,6 +16,7 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Page } from '../shell/Page';
 
@@ -30,6 +32,21 @@ const ITEMS: Array<{ href: string; label: string; Icon: LucideIcon }> = [
   { href: '/settings/move-in', label: 'Move In', Icon: PackageOpen },
   { href: '/settings/audit-log', label: 'Audit Log', Icon: History },
 ];
+
+/** Which build is live. The web and the API are deployed apart, so both are named. */
+function Version() {
+  const server = useQuery<{ version?: { commit: string; builtAt: string | null } }>({
+    queryKey: ['health'],
+    queryFn: () => request('/health'),
+  }).data?.version;
+  return (
+    <p className="mt-6 text-xs text-neutral-500">
+      Version: web {process.env.NEXT_PUBLIC_COMMIT || 'unknown'}
+      {server &&
+        `, server ${server.commit}${server.builtAt ? ` (built ${new Date(server.builtAt).toLocaleString()})` : ''}`}
+    </p>
+  );
+}
 
 /** The settings menu stays in place while the page on the right changes. */
 export function SettingsFrame({ children }: { children: ReactNode }) {
@@ -55,7 +72,10 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="min-w-0 flex-1 pb-8">{children}</div>
+        <div className="min-w-0 flex-1 pb-8">
+          {children}
+          <Version />
+        </div>
       </div>
     </Page>
   );

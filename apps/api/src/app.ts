@@ -12,6 +12,7 @@ import { asyncHandler } from './http/asyncHandler.js';
 import { errorHandler, notFound } from './http/errors.js';
 import { redisRateLimit } from './http/rateLimit.js';
 import { securityHeaders, verifyRequestOrigin, webOrigins } from './http/security.js';
+import { version } from './lib/version.js';
 import { TEST_MODE } from './services/senderRule.js';
 import { requireApiKey, requireAuth, requireAuthOrKey } from './lib/auth.js';
 import { elastic, prisma, redis } from './lib/infra.js';
@@ -112,6 +113,7 @@ export function createApp() {
       res.status(ready ? 200 : 503).json({
         status: ready ? (searchFine ? 'ok' : 'degraded') : 'unavailable',
         checks: { database, redis: cache, search },
+        version,
       });
     }),
   );

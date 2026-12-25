@@ -1,0 +1,2 @@
+# `git archive` (the deploy) writes the commit into this file.
+apps/api/VERSION export-subst

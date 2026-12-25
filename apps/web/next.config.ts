@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import path from 'node:path';
 import type { NextConfig } from 'next';
 
@@ -5,7 +6,19 @@ import type { NextConfig } from 'next';
 // and Next forwards it to the API. Cookies stay first-party, so login works across hosts.
 const apiProxyTarget = process.env.API_PROXY_TARGET;
 
+/** The commit this bundle was built from. Empty in a build without Git (the web image). */
+function commit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_COMMIT: commit() },
   reactStrictMode: true,
   devIndicators: false,
   // Standalone output: a small server.js bundle with only the files it needs.

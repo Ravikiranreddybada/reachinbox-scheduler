@@ -9,6 +9,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @supmail/api...
 COPY apps/api apps/api
+# Shown on /health. The commit is already in apps/api/VERSION (git archive fills it in).
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > apps/api/BUILT_AT
 # The TypeScript build needs more than Node's default heap on a 1 GB host.
 RUN pnpm --filter @supmail/api exec prisma generate --schema prisma/schema.prisma \
  && NODE_OPTIONS=--max-old-space-size=1536 pnpm --filter @supmail/api build
