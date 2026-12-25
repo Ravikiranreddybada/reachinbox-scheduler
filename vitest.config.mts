@@ -23,6 +23,9 @@ export default defineConfig({
           name: 'unit',
           include: ['apps/**/*.test.ts'],
           exclude: ['**/*.int.test.ts', '**/node_modules/**', '**/dist/**', '**/.next/**'],
+          // Some unit tests load the env config: give it a throwaway key so the suite
+          // runs the same with or without a local .env (CI has none).
+          env: { DATA_ENCRYPTION_KEY: 'dGVzdC1vbmx5LWtleS0zMi1ieXRlcy1sb25nLTEyMzQ=' },
         },
       },
       {

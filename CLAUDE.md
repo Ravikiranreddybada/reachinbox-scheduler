@@ -5,6 +5,7 @@
 - **SupMail** (capital S, capital M) is the user's own cold-email outreach app. It is a personal product. The folder and repo keep the old ReachInbox name (ADR 0008).
 - Feature status: `docs/product/features.md`. What is left: `docs/product/roadmap.md`. Brand and logo: `docs/product/brand.md`.
 - SupMail work happens on branch `feat/supmail`, never directly on `main`.
+- Only two branches: `feat/supmail` (work) and `main` (deploy). When work is tested, fast-forward `main` to `feat/supmail` and push. Oracle deploys build from `main`. One worktree only: `/home/ravi/ReachInbox`.
 - Completely free for all customers: no plans, credits, billing or paywalls.
 - No invented metrics, and no setting that does nothing.
 - Use our own logo, name, copy and art. Do not copy another product's.
