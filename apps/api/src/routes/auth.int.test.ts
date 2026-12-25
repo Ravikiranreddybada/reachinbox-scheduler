@@ -133,3 +133,13 @@ describe('a session check that cannot be made', () => {
     expect(response.headers.get('set-cookie')).toContain('session=;');
   });
 });
+
+describe('a failed redirect back to the app', () => {
+  it('carries a code, not a sentence', async () => {
+    const response = await fetch(`${origin}/auth/google/callback?code=x&state=y`, {
+      redirect: 'manual',
+    });
+    const target = new URL(response.headers.get('location')!);
+    expect(target.searchParams.get('auth_error')).toBe('google_failed');
+  });
+});

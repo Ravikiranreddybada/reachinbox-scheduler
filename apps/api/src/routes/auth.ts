@@ -60,12 +60,7 @@ router.get(
   '/google',
   asyncHandler(async (_req, res) => {
     if (!google) {
-      return res.redirect(
-        backToApp({
-          auth_error:
-            'Google sign-in is not configured yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or use email and password.',
-        }),
-      );
+      return res.redirect(backToApp({ auth_error: 'google_not_configured' }));
     }
     const nonce = randomUUID();
     const state = await signState({ intent: 'google-login', nonce });
@@ -138,7 +133,7 @@ router.get('/google/callback', async (req, res) => {
       .redirect(`${env.WEB_ORIGIN}/`);
   } catch (error) {
     logger.warn({ event: 'auth.login_failed', err: error });
-    res.redirect(backToApp({ auth_error: 'Google sign-in failed. Please try again.' }));
+    res.redirect(backToApp({ auth_error: 'google_failed' }));
   }
 });
 
@@ -344,7 +339,7 @@ router.get('/slack/callback', requireAuth, async (req, res) => {
     res.redirect(backToApp({ slack: 'connected' }));
   } catch (error) {
     logger.warn({ event: 'slack.connect_failed', userId: req.userId, err: error });
-    res.redirect(backToApp({ slack_error: 'Slack connection failed. Please try again.' }));
+    res.redirect(backToApp({ slack_error: 'slack_failed' }));
   }
 });
 

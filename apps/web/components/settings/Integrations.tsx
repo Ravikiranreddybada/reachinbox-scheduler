@@ -7,6 +7,7 @@ import { FaSlack } from 'react-icons/fa6';
 import { toast } from 'sonner';
 import { API, request } from '@/lib/api';
 import { send, useAction, useApi } from '@/lib/query';
+import { redirectError } from '@/lib/redirectErrors';
 import { useApp } from '../AppProvider';
 import type { AiState } from '../campaign/SequenceStep';
 import { Modal } from '../ui/overlay';
@@ -242,7 +243,7 @@ export function Integrations() {
   const router = useRouter();
   const path = usePathname();
   const connected = params.get('slack') === 'connected';
-  const failed = params.get('slack_error');
+  const failed = redirectError(params.get('slack_error'));
   // Slack sends the user back here with the result in the address.
   useEffect(() => {
     if (!connected && !failed) return;

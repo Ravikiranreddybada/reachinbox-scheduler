@@ -5,7 +5,7 @@ import { env } from '../config/env.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { assertStillAllowed, requireAuth, sessionCookieOptions } from '../lib/auth.js';
 import { logger } from '../lib/logger.js';
-import { atLeast, ROLE_DENIED } from '../lib/roles.js';
+import { atLeast } from '../lib/roles.js';
 import {
   finishGoogleMailboxLogin,
   googleMailboxEnabled,
@@ -29,8 +29,6 @@ interface Flow {
     code: string,
     verifier: string,
   ) => Promise<{ email: string; name: string; accessToken: string; refreshToken: string }>;
-  /** Shown when the sign-in worked but the mailbox did not accept SMTP with it. */
-  failed: string;
 }
 
 const key = new TextEncoder().encode(env.SESSION_SECRET);
@@ -50,16 +48,14 @@ function mailboxOAuthRouter(flow: Flow): Router {
   // Connecting a mailbox changes the workspace, so a viewer may not start or finish it.
   router.use((req, res, next) => {
     if (atLeast(req.role!, 'MEMBER')) return next();
-    res.redirect(back({ connect_error: ROLE_DENIED }));
+    res.redirect(back({ connect_error: 'role_denied' }));
   });
 
   router.get(
     '/',
     asyncHandler(async (req, res) => {
       if (!flow.enabled) {
-        return res.redirect(
-          back({ connect_error: `${flow.label} sign-in is not set up on this server.` }),
-        );
+        return res.redirect(back({ connect_error: `${flow.provider}_mailbox_not_configured` }));
       }
       const verifier = randomBytes(32).toString('base64url');
       const state = await new SignJWT({ intent, userId: req.userId! })
@@ -79,7 +75,7 @@ function mailboxOAuthRouter(flow: Flow): Router {
       const { code, state, error } = req.query;
       // The person pressed Cancel on the provider's page.
       if (error === 'access_denied') {
-        return res.redirect(back({ connect_error: `${flow.label} sign-in was cancelled.` }));
+        return res.redirect(back({ connect_error: `${flow.provider}_mailbox_cancelled` }));
       }
       if (typeof code !== 'string' || typeof state !== 'string' || !verifier) {
         throw new Error(`Invalid ${flow.label} callback`);
@@ -105,7 +101,8 @@ function mailboxOAuthRouter(flow: Flow): Router {
       );
     } catch (error) {
       logger.warn({ event: `sender.${flow.provider}_failed`, userId: req.userId, err: error });
-      res.redirect(back({ connect_error: flow.failed }));
+      // Also when the sign-in worked but the mailbox did not accept SMTP with it.
+      res.redirect(back({ connect_error: `${flow.provider}_mailbox_failed` }));
     }
   });
   return router;
@@ -117,8 +114,6 @@ export const microsoftRoutes = mailboxOAuthRouter({
   enabled: microsoftEnabled,
   loginUrl: microsoftLoginUrl,
   finish: finishMicrosoftLogin,
-  failed:
-    'Microsoft did not connect. Ask your administrator to allow SMTP AUTH for this mailbox, then try again.',
 });
 
 export const googleMailboxRoutes = mailboxOAuthRouter({
@@ -127,6 +122,4 @@ export const googleMailboxRoutes = mailboxOAuthRouter({
   enabled: googleMailboxEnabled,
   loginUrl: googleMailboxLoginUrl,
   finish: finishGoogleMailboxLogin,
-  failed:
-    'Google did not connect. Allow every permission on the Google page, and in testing mode add this address as a test user, then try again.',
 });

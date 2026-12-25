@@ -12,6 +12,8 @@ import { ago } from '@/lib/dates';
 import { download } from '@/lib/leadCsv';
 import type { List, Sender } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
+import { EMAIL_RE } from '@/lib/format';
+import { redirectError } from '@/lib/redirectErrors';
 import { Bar, Frame, Tile, Wire } from '../art';
 import { Page } from '../shell/Page';
 import { Empty, Intro, Load } from '../ui/feedback';
@@ -344,8 +346,10 @@ export function AccountsScreen() {
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
-  const connected = params.get('connected');
-  const failed = params.get('connect_error');
+  // Only an address is shown here, never other text from the address bar.
+  const address = params.get('connected') ?? '';
+  const connected = EMAIL_RE.test(address) ? address : '';
+  const failed = redirectError(params.get('connect_error'));
   const stillPaused = params.get('still_paused');
   // Google and Microsoft send the user back here with the result in the address.
   useEffect(() => {

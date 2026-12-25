@@ -7,6 +7,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { API, request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { EMAIL_RE } from '@/lib/format';
+import { redirectError } from '@/lib/redirectErrors';
 import { GoogleMark } from './GoogleMark';
 import { Logo, LogoTile } from './Logo';
 import { Button, Input } from './ui/primitives';
@@ -148,7 +149,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const params = useSearchParams();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [visible, setVisible] = useState(false);
-  const [error, setError] = useState(params.get('auth_error') ?? '');
+  const [error, setError] = useState(redirectError(params.get('auth_error')));
   const [busy, setBusy] = useState(false);
 
   // Already signed in? Skip the form.
