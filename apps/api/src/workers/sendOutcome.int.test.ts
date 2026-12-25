@@ -25,7 +25,8 @@ const server = vi.hoisted(() => {
           }
           state.accepted += 1; // the server now has the message...
           if (mode === 'drop') return void socket.destroy(); // ...and the reply is lost
-          socket.write('250 2.0.0 queued\r\n');
+          // Ethereal's reply form: it names the web page that shows the message.
+          socket.write('250 Accepted [STATUS=new MSGID=page-of-this-message]\r\n');
           continue;
         }
         const end = buffer.indexOf('\r\n');
@@ -55,6 +56,7 @@ const server = vi.hoisted(() => {
 import { createCampaign, createTenant } from '../../test/fixtures.js';
 import { prisma, redis } from '../lib/infra.js';
 import { keys } from '../lib/keys.js';
+import { logger } from '../lib/logger.js';
 import { emailQueue, enqueueDeliveries, searchSyncQueue } from '../queues/emailQueue.js';
 import { closeTransports } from '../services/transports.js';
 import { createDeliveryWorker } from './emailWorker.js';
@@ -139,5 +141,29 @@ describe('the From address on a server that really delivers', () => {
     const row = await settled(emails[0]!.id, 'FAILED');
     expect(row.errorMessage).toMatch(/not connected/i);
     expect(server.state.accepted).toBe(0);
+  });
+});
+
+describe('the worker log', () => {
+  const loggedPage = async (kind: 'QUICK' | 'SYSTEM') => {
+    const info = vi.spyOn(logger, 'info');
+    const { campaign, emails } = await createCampaign(await ownerTenant(), 1);
+    await prisma.campaign.update({ where: { id: campaign.id }, data: { kind } });
+    await enqueueDeliveries(emails);
+    await settled(emails[0]!.id, 'SENT');
+    const sent = await vi.waitFor(() => {
+      const line = info.mock.calls
+        .map(([entry]) => entry as { event?: string; emailId?: string; previewUrl?: unknown })
+        .find((entry) => entry.event === 'email.sent' && entry.emailId === emails[0]!.id);
+      expect(line).toBeDefined();
+      return line!;
+    });
+    info.mockRestore();
+    return sent.previewUrl;
+  };
+
+  it('names the preview page of normal mail, never of account mail', async () => {
+    expect(await loggedPage('QUICK')).toMatch(/page-of-this-message/);
+    expect(await loggedPage('SYSTEM')).toBe(false);
   });
 });

@@ -496,7 +496,8 @@ export async function processDelivery(
     { messageId: info.messageId },
   );
   const previewUrl =
-    env.DELIVERY_TRANSPORT === 'smtp'
+    // The preview page of account mail shows a working link: it stays out of the logs.
+    env.DELIVERY_TRANSPORT === 'smtp' && email.campaign.kind !== 'SYSTEM'
       ? nodemailer.getTestMessageUrl(
           info as unknown as Parameters<typeof nodemailer.getTestMessageUrl>[0],
         )
