@@ -12,9 +12,8 @@
 
 ## Resume file
 
-- `resume_SupMail.md` holds the resume bullets for this project. Its format follows `template.md`.
-- Update it when the user says "update resume_SupMail". Before writing each point, research on the web how Amazon and Microsoft read resumes and how to structure a bullet, so an interviewer understands the project from the resume alone.
-- Re-check every number against the code and a fresh test run. Add a line to the update log.
+- `docs/resume_SupMail.md` holds the resume facts and bullets for this project.
+- When the owner says "update resume_SupMail", follow "Update steps" in docs/resume_SupMail.md.
 
 ## Engineering rules
 
