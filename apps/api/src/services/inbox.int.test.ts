@@ -172,7 +172,7 @@ describe('lead import', () => {
       { email: 'not-an-email' },
       { email: 'ann@example.com', firstName: 'Ann', company: 'Acme', custom: { a: '1' } },
     ]);
-    expect(first).toMatchObject({ created: 1, updated: 0, skipped: 2 });
+    expect(first).toMatchObject({ created: 1, updated: 0, skipped: 1, merged: 1 });
     const second = await importLeads(user.id, [
       { email: 'ann@example.com', company: '', title: 'CEO', custom: { b: '2' } },
     ]);
@@ -183,5 +183,17 @@ describe('lead import', () => {
       title: 'CEO',
       custom: { a: '1', b: '2' },
     });
+  });
+
+  it('keeps every filled cell when two rows are the same person', async () => {
+    const { user } = await createSequence(0);
+    const result = await importLeads(user.id, [
+      { email: 'bo@example.com', firstName: 'Bo', company: 'Acme', custom: { city: 'Pune' } },
+      { email: 'BO@example.com', firstName: 'Bob', company: '', custom: { city: '' } },
+    ]);
+    expect(result).toMatchObject({ created: 1, merged: 1, skipped: 0 });
+    expect(await prisma.lead.findUniqueOrThrow({ where: { id: result.leadIds[0] } })).toMatchObject(
+      { firstName: 'Bob', company: 'Acme', custom: { city: 'Pune' } },
+    );
   });
 });

@@ -151,7 +151,20 @@ export interface ImportResult {
   leadIds: string[];
   created: number;
   updated: number;
+  /** Rows that repeated an address already in this batch and were folded into it. */
+  merged: number;
   skipped: number;
+}
+
+/** Two rows for one person: a later filled cell wins, a blank one changes nothing. */
+function mergeRows(earlier: LeadInput | undefined, later: LeadInput): LeadInput {
+  const filled = <T extends object>(row: T) =>
+    Object.fromEntries(Object.entries(row).filter(([, value]) => value !== '')) as Partial<T>;
+  return {
+    ...(earlier ?? later),
+    ...filled(later),
+    custom: { ...earlier?.custom, ...filled(later.custom) } as Record<string, string>,
+  };
 }
 
 /**
@@ -164,12 +177,16 @@ export async function importLeads(userId: string, rows: unknown[]): Promise<Impo
     throw new HttpError(413, `Import up to ${MAX_IMPORT} leads at a time.`);
   }
   const unique = new Map<string, LeadInput>();
+  let valid = 0;
   for (const row of rows) {
     const parsed = leadFields.safeParse(row);
-    if (parsed.success) unique.set(parsed.data.email, parsed.data);
+    if (!parsed.success) continue;
+    valid += 1;
+    unique.set(parsed.data.email, mergeRows(unique.get(parsed.data.email), parsed.data));
   }
   const leads = [...unique.values()];
-  if (!leads.length) return { leadIds: [], created: 0, updated: 0, skipped: rows.length };
+  if (!leads.length)
+    return { leadIds: [], created: 0, updated: 0, merged: 0, skipped: rows.length };
 
   const emails = leads.map((lead) => lead.email);
   const known = await prisma.lead.findMany({
@@ -212,7 +229,8 @@ export async function importLeads(userId: string, rows: unknown[]): Promise<Impo
     leadIds: stored.map((row) => row.id),
     created: leads.length - knownEmails.size,
     updated: knownEmails.size,
-    skipped: rows.length - leads.length,
+    merged: valid - leads.length,
+    skipped: rows.length - valid,
   };
 }
 

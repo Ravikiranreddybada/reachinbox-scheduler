@@ -703,7 +703,7 @@ paths:
           }
   /api/leads/import:
     post:
-      summary: 'Import leads (rows, optional listId)'
+      summary: 'Import leads (rows, optional listId). Rows with the same address are merged, a blank cell keeps the earlier value; returns created, updated, merged and skipped (rows without a valid address)'
       security: [{ sessionCookie: [] }, { apiKey: [] }]
       responses:
         '2XX': { description: OK }

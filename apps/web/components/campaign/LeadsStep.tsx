@@ -204,7 +204,7 @@ export function LeadsStep({ campaignId, count }: { campaignId: string; count: nu
   const [listId, setListId] = useState('');
   const [manual, setManual] = useState(false);
   const add = (body: object) =>
-    send<{ added: number; skipped: number }>('POST', `/campaigns/${campaignId}/leads`, body);
+    send<{ added: number; skipped: number; merged: number }>('POST', `/campaigns/${campaignId}/leads`, body);
   const addList = useAction(() => add({ listId }), {
     success: ({ added }) => `${added} leads added.`,
     onSuccess: () => setListId(''),

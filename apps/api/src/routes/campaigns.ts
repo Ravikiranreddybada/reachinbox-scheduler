@@ -494,7 +494,11 @@ router.post(
       skipDuplicates: true,
     });
     await scheduleNewLeads(id);
-    res.status(201).json({ added: count, skipped: imported?.skipped ?? 0 });
+    res.status(201).json({
+      added: count,
+      skipped: imported?.skipped ?? 0,
+      merged: imported?.merged ?? 0,
+    });
   }),
 );
 

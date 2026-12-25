@@ -27,7 +27,7 @@ export function LeadImport({
   onDone,
   className,
 }: {
-  upload: (rows: LeadRow[]) => Promise<{ skipped: number }>;
+  upload: (rows: LeadRow[]) => Promise<{ skipped: number; merged?: number }>;
   onDone?: () => void;
   className?: string;
 }) {
@@ -64,17 +64,20 @@ export function LeadImport({
     async () => {
       const leads = toLeadRows(rows, map);
       let skipped = 0;
+      let merged = 0;
       setSent(0);
       for (let start = 0; start < leads.length; start += CHUNK) {
         const part = leads.slice(start, start + CHUNK);
-        skipped += (await upload(part)).skipped;
+        const result = await upload(part);
+        skipped += result.skipped;
+        merged += result.merged ?? 0;
         setSent(start + part.length);
       }
-      return { imported: leads.length - skipped, skipped };
+      return { imported: leads.length - skipped - merged, skipped, merged };
     },
     {
-      success: ({ imported, skipped }) =>
-        `${imported.toLocaleString()} leads imported${skipped ? `, ${skipped.toLocaleString()} rows skipped` : ''}.`,
+      success: ({ imported, skipped, merged }) =>
+        `${imported.toLocaleString()} leads imported${merged ? `, ${merged.toLocaleString()} repeated rows merged` : ''}${skipped ? `, ${skipped.toLocaleString()} rows skipped` : ''}.`,
       onSuccess: () => {
         setRows([]);
         onDone?.();
