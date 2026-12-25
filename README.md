@@ -15,7 +15,7 @@ SupMail is a free cold-email outreach app I built. It connects your mailboxes, r
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-source_of_truth-4169E1?logo=postgresql&logoColor=white)
 ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-search-005571?logo=elasticsearch&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-dashboard-000000?logo=nextdotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-204_passing-2EA44F)
+[![Tests](https://github.com/Ravikiranreddybada/reachinbox-scheduler/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ravikiranreddybada/reachinbox-scheduler/actions/workflows/ci.yml)
 ![No cron](https://img.shields.io/badge/cron-none-critical)
 
 [Product docs](docs/product/README.md) · [Feature status](docs/product/features.md) · [Roadmap](docs/product/roadmap.md) · [Quick start](#-quick-start) · [Architecture](#-architecture) · [Configuration](#-configuration) · [Trade-offs](#-trade-offs-stated-plainly)
