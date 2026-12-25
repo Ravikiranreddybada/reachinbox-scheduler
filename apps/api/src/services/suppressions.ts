@@ -6,7 +6,7 @@ import { increment } from '../observability/metrics.js';
 import { enqueueSearchSync } from '../queues/emailQueue.js';
 import { emitWebhook, inBackground } from './activity.js';
 import { releaseQuota } from './deliveryGate.js';
-import { stopLeads } from './sequence.js';
+import { completeIfDone, stopLeads } from './sequence.js';
 
 /** What a suppression means for the lead's sequence. */
 export const LEAD_STATUS = {
@@ -69,6 +69,9 @@ export async function suppressRecipient(
       status: 'CANCELLED',
       at: new Date().toISOString(),
     });
+  }
+  for (const campaignId of new Set(targets.map((row) => row.campaignId))) {
+    await completeIfDone(campaignId);
   }
   increment('emails_suppressed_total', result.count);
   void enqueueSearchSync(targets.map((row) => row.id)).catch(() => undefined);

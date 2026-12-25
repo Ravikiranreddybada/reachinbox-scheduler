@@ -11,6 +11,7 @@ import { logger } from '../lib/logger.js';
 import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { releaseQuota } from '../services/deliveryGate.js';
+import { completeIfDone, stopLeads } from '../services/sequence.js';
 import { searchEmails } from '../services/search.js';
 import { maySendFrom, NOT_CONNECTED_MESSAGE, reachesNobody } from '../services/senderRule.js';
 import { explainFailure } from '../domain/failureExplain.js';
@@ -418,6 +419,17 @@ router.patch(
 );
 
 /**
+ * A cancelled email leaves nothing to plan the next step of its lead, so the
+ * lead stops. Then the campaign closes if this was the last thing to send.
+ */
+async function afterCancel(email: { campaignId: string; campaignLeadId: string | null }) {
+  if (email.campaignLeadId) {
+    await stopLeads({ id: email.campaignLeadId }, 'STOPPED', 'Cancelled by the user.');
+  }
+  await completeIfDone(email.campaignId);
+}
+
+/**
  * Deletes an email from the user's view (soft delete). A scheduled email is
  * cancelled first with the same compare-and-set as /cancel, so deleting can
  * never leave a message that still sends. One being sent right now is refused.
@@ -429,7 +441,7 @@ router.delete(
     const userId = req.userId!;
     const email = await prisma.email.findFirst({
       where: { id, userId, deletedAt: null },
-      select: { status: true, campaignId: true, senderId: true },
+      select: { status: true, campaignId: true, senderId: true, campaignLeadId: true },
     });
     if (!email) throw new HttpError(404, 'Email not found');
     if (email.status === 'PROCESSING') {
@@ -448,6 +460,7 @@ router.delete(
         { userId, senderId: email.senderId, campaignId: email.campaignId, emailId: id },
       ]).catch(() => undefined);
       increment('emails_cancelled_total');
+      await afterCancel(email);
     }
     await prisma.email.update({ where: { id }, data: { deletedAt: new Date() } });
     publishEvent(userId, {
@@ -488,12 +501,13 @@ router.post(
     await emailQueue.remove(id).catch(() => 0);
     const email = await prisma.email.findUniqueOrThrow({
       where: { id },
-      select: { campaignId: true, senderId: true },
+      select: { campaignId: true, senderId: true, campaignLeadId: true },
     });
     await releaseQuota([
       { userId, senderId: email.senderId, campaignId: email.campaignId, emailId: id },
     ]).catch(() => undefined);
     increment('emails_cancelled_total');
+    await afterCancel(email);
     publishEvent(userId, {
       type: 'email.status',
       emailId: id,

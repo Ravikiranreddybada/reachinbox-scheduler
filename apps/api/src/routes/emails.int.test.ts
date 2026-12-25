@@ -1,12 +1,13 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectMailbox, createTenant } from '../../test/fixtures.js';
+import { connectMailbox, createCampaign, createTenant } from '../../test/fixtures.js';
 import { createApp } from '../app.js';
 import { issueSession } from '../lib/auth.js';
 import { prisma, redis } from '../lib/infra.js';
 import { emailQueue, searchSyncQueue } from '../queues/emailQueue.js';
 import { reconcileDeliveryQueue } from '../services/recovery.js';
+import { suppressRecipient } from '../services/suppressions.js';
 
 let server: Server;
 let base: string;
@@ -183,5 +184,52 @@ describe('POST /api/emails/:id/retry', () => {
       where: { campaignId: created.campaignId },
     });
     expect((await post({}, `/api/emails/${email.id}/retry`)).status).toBe(409);
+  });
+});
+
+describe('cancelling the last scheduled email', () => {
+  const later = () => new Date(Date.now() + 3_600_000);
+  const statusOf = async (id: string) =>
+    (await prisma.campaign.findUniqueOrThrow({ where: { id } })).status;
+  async function signedInTenant() {
+    const tenant = await createTenant('cancel');
+    cookie = `session=${await issueSession(tenant.user.id)}`;
+    return tenant;
+  }
+
+  it('closes the campaign, by cancel or by delete', async () => {
+    const tenant = await signedInTenant();
+    const { campaign, emails } = await createCampaign(tenant, 2, { scheduledAt: later() });
+
+    await post({}, `/api/emails/${emails[0]!.id}/cancel`);
+    expect(await statusOf(campaign.id)).toBe('ACTIVE');
+    await fetch(`${base}/api/emails/${emails[1]!.id}`, { method: 'DELETE', headers: { cookie } });
+    expect(await statusOf(campaign.id)).toBe('COMPLETED');
+  });
+
+  it('also ends the sequence of that lead, so the campaign can close', async () => {
+    const tenant = await signedInTenant();
+    const { campaign, emails } = await createCampaign(tenant, 1, { scheduledAt: later() });
+    const lead = await prisma.lead.create({
+      data: { userId: tenant.user.id, email: emails[0]!.recipient },
+    });
+    const link = await prisma.campaignLead.create({
+      data: { campaignId: campaign.id, leadId: lead.id, status: 'ACTIVE' },
+    });
+    await prisma.email.update({ where: { id: emails[0]!.id }, data: { campaignLeadId: link.id } });
+
+    expect((await post({}, `/api/emails/${emails[0]!.id}/cancel`)).status).toBe(200);
+    expect(await statusOf(campaign.id)).toBe('COMPLETED');
+    expect((await prisma.campaignLead.findUniqueOrThrow({ where: { id: link.id } })).status).toBe(
+      'STOPPED',
+    );
+  });
+
+  it('closes it when a suppression cancelled that email', async () => {
+    const tenant = await signedInTenant();
+    const { campaign, emails } = await createCampaign(tenant, 1, { scheduledAt: later() });
+
+    await suppressRecipient(tenant.user.id, emails[0]!.recipient, 'MANUAL');
+    expect(await statusOf(campaign.id)).toBe('COMPLETED');
   });
 });
