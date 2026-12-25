@@ -3,6 +3,8 @@ import { elastic, prisma, redis } from './lib/infra.js';
 import { installShutdown } from './lib/lifecycle.js';
 import { logger } from './lib/logger.js';
 import { emailQueue, searchSyncQueue } from './queues/emailQueue.js';
+import { taskQueue } from './queues/taskQueue.js';
+import { createTaskWorker, recoverTasks } from './workers/taskWorker.js';
 import { ensureQuotaState } from './services/quotaRecovery.js';
 import { reconcileOnce, startReconcileLoop } from './services/recovery.js';
 import { ensureSearchIndex } from './services/search.js';
@@ -19,6 +21,7 @@ const delivery = createDeliveryWorker();
 const searchSync = env.SEARCH_ENABLED ? createSearchSyncWorker() : null;
 
 const webhooks = createWebhookWorker();
+const tasks = createTaskWorker();
 
 const stopReconcileLoop = startReconcileLoop();
 const stopInboxLoop = startInboxLoop();
@@ -27,12 +30,19 @@ const shutdown = installShutdown([
   { name: 'reconcile-loop', close: async () => stopReconcileLoop() },
   { name: 'inbox-loop', close: async () => stopInboxLoop() },
   { name: 'webhook-worker', close: () => webhooks.close() },
+  { name: 'task-worker', close: () => tasks.close() },
   // Worker.close() waits for in-flight jobs, so no send is cut off mid-way.
   { name: 'delivery-worker', close: () => delivery.close() },
   { name: 'search-worker', close: async () => void (await searchSync?.close()) },
   {
     name: 'queues',
-    close: () => Promise.all([emailQueue.close(), searchSyncQueue.close(), webhookQueue.close()]),
+    close: () =>
+      Promise.all([
+        emailQueue.close(),
+        searchSyncQueue.close(),
+        webhookQueue.close(),
+        taskQueue.close(),
+      ]),
   },
   { name: 'smtp', close: async () => closeTransports() },
   { name: 'postgres', close: () => prisma.$disconnect() },
@@ -56,6 +66,8 @@ async function start() {
   const recovery = await reconcileOnce();
   void delivery.run();
   void webhooks.run();
+  const tasksRecovered = await recoverTasks();
+  void tasks.run();
   if (searchSync) void searchSync.run();
   logger.info({
     event: 'worker.started',
@@ -64,6 +76,7 @@ async function start() {
     minSendIntervalMs: env.MIN_SEND_INTERVAL_MS,
     searchReady,
     recovery,
+    tasksRecovered,
   });
 }
 

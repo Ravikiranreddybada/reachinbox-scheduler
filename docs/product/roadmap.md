@@ -78,26 +78,34 @@ Done when: five failed sends pause a mailbox with one notification, and resume c
 
 Done when: the gate waits for the lead's hours, a holiday and a return date, and the cap and the second campaign hold. Tested in `services/smartScheduling.int.test.ts` and `domain/smartSchedule.test.ts`.
 
-### S6 · Branches and writing
+### S6 · Branches and writing (done 25 Dec 2026)
 
-- Branches (C20, C21): "if opened / clicked / replied, go to branch B". Copy and move branches.
-- Conditions in templates (A07): `{% if company %}…{% endif %}`.
-- AI variants (A08) and an AI language choice (A16).
-- Content score that lists the reason for each point lost (A10, D13).
+- [x] **Branches** (C20, C21): a main-path step can carry a rule (opened, clicked, replied). A lead who meets it before the next email moves to branch B and gets its steps instead (`SequenceStep.branch`, `branchOn`, `CampaignLead.branch`; logic in `domain/branches.ts`). After the last main step, the first B step goes out only to leads who met the rule. Positions stay unique: main steps first, then B. Copy or move a step to the other path, or copy the rest of the main path into B. Launch refuses a B with no rule, a rule with no B, "replied" with Stop on reply on, and "opened" or "clicked" without tracking. Done 25 Dec 2026.
+- [x] **Conditions in templates** (A07): `{% if company %}…{% else %}…{% endif %}` and `{% if not company %}`, nested, in subjects, bodies and the preview. A broken tag stops the launch with its reason. Done 25 Dec 2026.
+- [x] **AI variants** (A08) and **AI language** (A16): `POST /api/ai/variant` writes a second wording of a step as a new A/B variant; drafts and variants take one of 21 languages. Done 25 Dec 2026.
+- [x] **Content score with reasons** (A10, D13): 12 writing rules with fixed points; the score is 100 minus the points of each failed rule, and each lost point names its reason. It is a checklist, not a delivery forecast. Done 25 Dec 2026.
 
-### S7 · Research and enrichment
+Done when: a lead who opened moves to branch B, one who did not stays on the main path, and the B step after the last main step goes only to leads who met the rule. Tested in `services/branches.int.test.ts`, `domain/branches.test.ts` and `domain/templateConditions.test.ts`.
 
-- **Bring your own AI key** (#9): per workspace, stored encrypted (AES-256-GCM, as for the Slack token), never sent to the browser.
-- Website research (A11): fetch the lead's site through `safeHttp` and save a short summary.
-- AI columns with a custom prompt (A13, A14, L25).
-- Per-lead first line with its source link (A15, #11).
+### S7 · Research and enrichment (done 25 Dec 2026)
 
-### S8 · Leads
+- [x] **Bring your own AI key** (#9): `PUT /api/ai/key` checks the key with Anthropic's Models API, then stores it in `User.aiKey` encrypted with AES-256-GCM (`enc:v1:`), like the Slack token. Admins and owners only. `GET /api/ai` says whose key is used and never returns it. The workspace key wins over the server's `ANTHROPIC_API_KEY`. Done 25 Dec 2026.
+- [x] **Website research** (A11): `POST /api/leads/research` reads the lead's website (or the domain of a work email) through `safeHttp.fetchPage`: public addresses only, at most 3 redirects each checked again, at most `FETCH_MAX_BYTES`. `LeadResearch` keeps the title and a short summary: Claude's when AI is on, else the page's own description. Done 25 Dec 2026.
+- [x] **AI columns** (A13, A14, L25): a column has a name (its `{{variable}}`) and a prompt. Claude writes one value per lead as a draft; a person approves, edits or rejects it. Only approved values go into the lead's custom fields. Done 25 Dec 2026.
+- [x] **First line with its source** (A15, #11): the "first line from the website" preset writes `{{first_line}}` and keeps the page in `{{first_line_source}}`. Done 25 Dec 2026.
 
-- Google Sheets import from a shared link, then a refresh on a BullMQ delayed job (L15, L16).
-- Engagement filters (opened, clicked, replied, bounced), and export by filter (L21, L22).
-- Export history (L29).
-- Plain-language search over your own leads (L02).
+Research and AI values run on the BullMQ queue `tasks` in the worker, `ENRICH_CONCURRENCY` at a time. Every task is a PENDING row in PostgreSQL first, so a restart queues it again.
+
+Done when: research fails for a private address and works through the guard, a draft reaches the lead only after approval, and the key is stored encrypted and never returned. Tested in `services/enrichment.int.test.ts` and `domain/pageFacts.test.ts`.
+
+### S8 · Leads (done 25 Dec 2026)
+
+- [x] **Google Sheets** (L15, L16): paste a sheet's share link on a lead list. SupMail reads its CSV export and adds or updates leads; a refresh never deletes a lead or blanks a value. Timed refreshes are BullMQ delayed jobs (`sheet:<id>:<due>`), at least `SHEET_REFRESH_MIN_HOURS` apart, planned again from PostgreSQL when the worker starts. Done 25 Dec 2026.
+- [x] **Engagement filters** (L21) and **export by filter** (L22): opened, clicked, replied, bounced, in one campaign or any. `GET /api/leads/export` builds the CSV on the server, page by page, with custom columns and formula cells made harmless, up to `LEAD_EXPORT_MAX_ROWS`. Done 25 Dec 2026.
+- [x] **Export history** (L29): `LeadExport` keeps who exported, when, how many and the filters; any export can run again. Done 25 Dec 2026.
+- [x] **Plain-language search** (L02): `POST /api/leads/interpret` turns "CTOs in Berlin who opened" into filters with word rules, or with Claude when asked. The filters show as chips. Words left over use PostgreSQL full-text search over lead fields, custom columns and website summaries. Short title words match whole words, so "CTO" does not find "Director". Done 25 Dec 2026.
+
+Done when: a sheet refresh adds and updates without deleting, a stale timed job does nothing, and an export by "opened" has only those leads. Tested in `services/enrichment.int.test.ts`, `domain/sheets.test.ts` and `domain/leadQuery.test.ts`.
 
 ### S9 · Onebox and pipeline
 

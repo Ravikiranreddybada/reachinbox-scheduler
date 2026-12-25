@@ -13,15 +13,25 @@ describe('checkContent', () => {
     const body = `<p>Hi {{firstName}},</p><p>${'word '.repeat(30)}</p>`;
     expect(checkContent('Question for you', body).score).toBe(100);
   });
-  it('names each problem', () => {
-    const body = '<p>Click here to win cash</p>' + '<a href="x">x</a>'.repeat(3);
+  it('names each problem with the points it costs', () => {
+    const body = '<p>Click here to win cash</p>' + '<a href="https://bit.ly/x">x</a>'.repeat(3);
     expect(failed('BUY THIS NOW!!', body)).toEqual([
+      'Calm subject',
       'Good length',
       'Personal',
       'Few links',
+      'No link shorteners',
       'No pushy words',
-      'Calm subject',
     ]);
+    expect(checkContent('BUY THIS NOW!!', body).score).toBe(40);
+  });
+  it('takes points for placeholders and broken conditions', () => {
+    const body = `<p>Hi {{firstName}}, [your offer] {% if company %}x</p><p>${'word '.repeat(30)}</p>`;
+    const result = checkContent('Question', body);
+    expect(result.score).toBe(70);
+    expect(result.checks.find((check) => check.label === 'Conditions are closed')?.tip).toMatch(
+      /not closed/,
+    );
   });
   it('turns HTML into plain text', () => {
     expect(plainText('<p>A &amp; B</p><p>C<br>D</p>')).toBe('A & B C D');
@@ -34,6 +44,12 @@ describe('preview', () => {
     expect(preview('Hi {{firstName}} at {{company|your team}}', lead)).toBe('Hi Ana at your team');
     expect(preview('{{plan}}', lead, true)).toBe('&lt;b&gt;');
     expect(preview('{{unknown}}!', lead)).toBe('!');
+  });
+  it('keeps only the blocks whose condition is true', () => {
+    const text =
+      'Hi{% if company %} at {{company}}{% else %} there{% endif %}{% if not title %}!{% endif %}';
+    expect(preview(text, lead)).toBe('Hi there!');
+    expect(preview(text, { ...lead, company: 'Acme' })).toBe('Hi at Acme!');
   });
 });
 

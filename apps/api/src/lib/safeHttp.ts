@@ -136,3 +136,86 @@ export function getText(target: string): Promise<{ status: number; text: string 
     request.on('error', reject);
   });
 }
+
+const MAX_REDIRECTS = 3;
+
+export interface FetchedPage {
+  url: string;
+  status: number;
+  contentType: string;
+  text: string;
+}
+
+/**
+ * GETs a page or a file from a user-supplied URL. Follows at most three
+ * redirects, and each new address gets the same public-host check. Stops
+ * reading at FETCH_MAX_BYTES and refuses content types not asked for.
+ */
+export async function fetchPage(
+  target: string,
+  accept: RegExp = /^(text\/html|application\/xhtml\+xml|text\/plain)/i,
+): Promise<FetchedPage> {
+  let url = new URL(target);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    if (url.protocol !== 'https:' && url.protocol !== 'http:')
+      throw new Error('Use an http(s) URL.');
+    assertPublicHost(url.hostname);
+    const page = await getOnce(url, accept);
+    if ('location' in page) {
+      url = new URL(page.location, url);
+      continue;
+    }
+    return page;
+  }
+  throw new Error('The page redirects too many times.');
+}
+
+function getOnce(url: URL, accept: RegExp): Promise<FetchedPage | { location: string }> {
+  const client = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const request = client.get(
+      url,
+      {
+        lookup: guardedLookup,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { 'User-Agent': 'SupMail research', Accept: 'text/html,text/plain,text/csv' },
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        if (status >= 300 && status < 400 && response.headers.location) {
+          response.resume();
+          return resolve({ location: response.headers.location });
+        }
+        const contentType = String(response.headers['content-type'] ?? '');
+        if (status < 400 && !accept.test(contentType)) {
+          response.resume();
+          return reject(
+            new Error(`The address gave ${contentType || 'an unknown type'}, not a page.`),
+          );
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let cut = false;
+        response.on('data', (chunk: Buffer) => {
+          if (cut) return;
+          size += chunk.length;
+          chunks.push(chunk);
+          // Enough to read: a page is cut, not refused.
+          if (size >= env.FETCH_MAX_BYTES) {
+            cut = true;
+            response.destroy();
+            resolve({ url: url.toString(), status, contentType, text: decode(chunks) });
+          }
+        });
+        response.on('end', () =>
+          resolve({ url: url.toString(), status, contentType, text: decode(chunks) }),
+        );
+        response.on('error', (error) => (cut ? undefined : reject(error)));
+      },
+    );
+    request.on('error', reject);
+  });
+}
+
+const decode = (chunks: Buffer[]) =>
+  Buffer.concat(chunks).subarray(0, env.FETCH_MAX_BYTES).toString('utf8');

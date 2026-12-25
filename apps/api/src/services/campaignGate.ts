@@ -1,4 +1,5 @@
 import type { CampaignLeadStatus, Prisma, StepCondition } from '@prisma/client';
+import { branchOf, type BranchRule, RULE_TEXT, ruleBefore } from '../domain/branches.js';
 import { readOptions, readSchedule } from '../domain/campaignConfig.js';
 import { effectiveDailyLimit } from '../domain/ramp.js';
 import {
@@ -30,6 +31,8 @@ export type PolicyDecision =
   | { kind: 'defer'; at: Date; reason: string }
   /** Leaves out this email and plans the next step. */
   | { kind: 'advance'; reason: string }
+  /** The lead met a branch rule: leaves out this email and plans the first step of branch B. */
+  | { kind: 'branch'; reason: string }
   | { kind: 'skip'; reason: string; leadStatus?: CampaignLeadStatus };
 
 const PAUSED_ACCOUNT_RECHECK_MS = 10 * 60_000;
@@ -84,6 +87,45 @@ const CONDITION_TEXT: Record<StepCondition, string> = {
   CLICKED: 'the lead clicked no link',
   NOT_CLICKED: 'the lead clicked a link',
 };
+
+/** True when the lead did what the rule asks, in this campaign. */
+async function ruleMet(email: DeliveryEmail, rule: BranchRule): Promise<boolean> {
+  if (rule === 'REPLIED') return Boolean(email.campaignLead?.repliedAt);
+  const field = rule === 'OPENED' ? 'openedAt' : 'clickedAt';
+  const count = await prisma.email.count({
+    where: { campaignLeadId: email.campaignLeadId, status: 'SENT', [field]: { not: null } },
+  });
+  return count > 0;
+}
+
+/**
+ * Branches, checked before a follow-up goes to a lead who is still on the main
+ * path. A met rule before a main-path email moves the lead to branch B. The
+ * first B step after the last main step goes out only when its rule is met.
+ */
+async function branchDecision(email: DeliveryEmail): Promise<PolicyDecision | null> {
+  const lead = email.campaignLead;
+  if (!lead || !email.stepPosition) return null;
+  const steps = await prisma.sequenceStep.findMany({
+    where: { campaignId: email.campaignId },
+    select: { position: true, branch: true, branchOn: true },
+  });
+  const step = steps.find((item) => item.position === email.stepPosition);
+  if (!step || lead.branch === 'B') return null;
+  const rule = ruleBefore(steps, step.position);
+  if (branchOf(step) === 'B') {
+    if (rule && (await ruleMet(email, rule))) return null;
+    return {
+      kind: 'skip',
+      reason: `Skipped: branch B is for leads who ${rule ? RULE_TEXT[rule] : 'met its rule'}.`,
+      leadStatus: 'COMPLETED',
+    };
+  }
+  if (rule && (await ruleMet(email, rule))) {
+    return { kind: 'branch', reason: `Moved to branch B: the lead ${RULE_TEXT[rule]}.` };
+  }
+  return null;
+}
 
 /** Why a conditional follow-up must not go out, or null when it may. */
 async function unmetCondition(email: DeliveryEmail): Promise<string | null> {
@@ -233,6 +275,8 @@ export async function checkCampaignPolicy(
       leadStatus: 'STOPPED',
     };
   }
+  const branched = await branchDecision(email);
+  if (branched) return branched;
   const unmet = await unmetCondition(email);
   if (unmet) return { kind: 'advance', reason: unmet };
 

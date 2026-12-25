@@ -4,10 +4,13 @@ import {
   Building2,
   Download,
   Globe,
+  History,
   Link2,
+  MailOpen,
   MapPin,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   User,
@@ -16,23 +19,65 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
-import type { Lead, List, Paged } from '@/lib/models';
+import type { Campaign, Lead, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
 import { Page } from '../shell/Page';
 import { Empty, Load } from '../ui/feedback';
 import { Modal } from '../ui/overlay';
-import { Button, Card, Field, IconButton, Input, PillTabs } from '../ui/primitives';
+import type { AiState } from '../campaign/SequenceStep';
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Field,
+  IconButton,
+  Input,
+  NativeSelect,
+  PillTabs,
+} from '../ui/primitives';
 import { exportLeads } from './export';
 import { LeadImport } from './LeadImport';
 import { LeadTable } from './LeadTable';
 
 type Filters = Partial<
   Record<
-    'q' | 'name' | 'title' | 'company' | 'location' | 'domain' | 'hasLinkedin' | 'contacted',
+    | 'q'
+    | 'name'
+    | 'title'
+    | 'company'
+    | 'location'
+    | 'domain'
+    | 'hasLinkedin'
+    | 'contacted'
+    | 'engagement'
+    | 'campaignId'
+    | 'text',
     string
   >
 >;
+/** What POST /leads/interpret returns: the filters it read and the words for them. */
+interface Interpreted {
+  filters: Filters;
+  chips: string[];
+  method: 'rules' | 'ai';
+}
+interface LeadExport {
+  id: string;
+  rows: number;
+  createdAt: string;
+  filters: Filters;
+  chips: string[];
+  actor: { name: string; email: string } | null;
+}
+const ENGAGEMENT = [
+  { value: '', label: 'Any' },
+  { value: 'opened', label: 'Opened' },
+  { value: 'clicked', label: 'Clicked' },
+  { value: 'replied', label: 'Replied' },
+  { value: 'bounced', label: 'Bounced' },
+];
 interface SavedSearch {
   id: string;
   name: string;
@@ -44,13 +89,20 @@ const TEXT_FILTERS = [
   { key: 'location', label: 'Location', Icon: MapPin, hint: 'Berlin, Lisbon', group: 'Person' },
   { key: 'company', label: 'Company Name', Icon: Building2, hint: 'Example AB', group: 'Company' },
   { key: 'domain', label: 'Domain', Icon: Globe, hint: 'example.com', group: 'Company' },
+  {
+    key: 'text',
+    label: 'Any Words',
+    Icon: Search,
+    hint: 'payroll fintech',
+    group: 'Everywhere, with website summaries',
+  },
 ] as const;
 const YES_NO = [
   { value: '', label: 'Any' },
   { value: 'true', label: 'Yes' },
   { value: 'false', label: 'No' },
 ];
-const HINTS = ['Founder Stockholm', 'Head of Sales Berlin', 'CTO Toronto'];
+const HINTS = ['Founders in Stockholm', 'Head of Sales in Berlin who opened', 'CTOs not contacted'];
 const RECENT = 'recent-lead-searches';
 const readRecent = (): string[] => {
   try {
@@ -85,10 +137,16 @@ function StartCard({
   onSearch,
   saved,
   onSaved,
+  aiEnabled,
+  useAi,
+  onUseAi,
 }: {
   onSearch: (text: string) => void;
   saved: SavedSearch[];
   onSaved: (item: SavedSearch) => void;
+  aiEnabled: boolean;
+  useAi: boolean;
+  onUseAi: (on: boolean) => void;
 }) {
   const [text, setText] = useState('');
   const [recent] = useState(readRecent);
@@ -114,6 +172,19 @@ function StartCard({
             Search
           </Button>
         </form>
+        <p className="-mt-3 mb-5 text-xs text-neutral-500">
+          Write it as you would say it: “CTOs in Berlin who opened”, “founders at acme.com not
+          contacted”. You see the filters before anything else happens.
+        </p>
+        {aiEnabled && (
+          <div className="-mt-2 mb-5">
+            <Checkbox
+              label="Let AI read the search"
+              checked={useAi}
+              onChange={(on) => onUseAi(on === true)}
+            />
+          </div>
+        )}
         <p className="mb-2 font-semibold">Suggested</p>
         <ul className="mb-5 divide-y divide-line/50">
           {HINTS.map((item) => (
@@ -183,6 +254,8 @@ function FilterPanel({
   tab: 'search' | 'saved';
   onTab: (tab: 'search' | 'saved') => void;
 }) {
+  const campaigns =
+    useApi<List<Campaign>>('/campaigns', { kind: 'SEQUENCE', limit: 50 }).data?.items ?? [];
   const remove = useAction((id: string) => send('DELETE', `/saved-searches/${id}`), {
     success: 'Saved search deleted.',
   });
@@ -233,7 +306,7 @@ function FilterPanel({
             )}
           </div>
           <div className="flex-1 space-y-4 overflow-y-auto py-4">
-            {(['Person', 'Company'] as const).map((group) => (
+            {(['Person', 'Company', 'Everywhere, with website summaries'] as const).map((group) => (
               <div key={group} className="space-y-3">
                 <p className="text-xs text-neutral-500">{group}</p>
                 {TEXT_FILTERS.filter((item) => item.group === group).map(
@@ -273,6 +346,30 @@ function FilterPanel({
                 </div>
               ))}
             </div>
+            <div>
+              <span className="mb-1 flex items-center gap-2 font-medium">
+                <MailOpen size={14} className="text-neutral-600" aria-hidden /> What They Did
+              </span>
+              <PillTabs
+                label="What the lead did"
+                value={filters.engagement ?? ''}
+                onChange={(value) => onChange({ ...filters, engagement: value })}
+                items={ENGAGEMENT}
+              />
+              <NativeSelect
+                aria-label="In campaign"
+                className="mt-2 h-9"
+                value={filters.campaignId ?? ''}
+                onChange={(event) => onChange({ ...filters, campaignId: event.target.value })}
+              >
+                <option value="">In any campaign</option>
+                {campaigns.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name || 'Untitled'}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
           </div>
           <Button className="w-full" disabled={!count} onClick={onSave}>
             Save Search
@@ -292,6 +389,11 @@ export function FinderScreen() {
   const [importing, setImporting] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
+  const [understood, setUnderstood] = useState<Interpreted | null>(null);
+  const [useAi, setUseAi] = useState(false);
+  const [history, setHistory] = useState(false);
+  const aiEnabled = useApi<AiState>('/ai').data?.enabled ?? false;
+  const exports = useApi<{ items: LeadExport[] }>(history ? '/leads/exports' : null);
   const settled = useDebounced(filters, 300);
   const active = clean(settled);
   const started = browsing || Object.keys(clean(filters)).length > 0;
@@ -302,12 +404,22 @@ export function FinderScreen() {
     setFilters(next);
     setPage(1);
   };
+  const interpret = useAction(
+    (text: string) => send<Interpreted>('POST', '/leads/interpret', { text, useAi }),
+    {
+      onSuccess: (result) => {
+        setUnderstood(result);
+        change(result.filters);
+      },
+    },
+  );
+  /** Plain words become filters first, so the person sees what was understood. */
   const search = (text: string) => {
     localStorage.setItem(
       RECENT,
       JSON.stringify([text, ...readRecent().filter((item) => item !== text)].slice(0, 6)),
     );
-    change({ ...filters, q: text });
+    interpret.mutate(text);
   };
   const open = (item: SavedSearch) => {
     change(item.filters);
@@ -323,7 +435,7 @@ export function FinderScreen() {
       },
     },
   );
-  const download = useAction(() => exportLeads(active, 'leads'), {
+  const download = useAction((from: Filters = active) => exportLeads(from, 'leads'), {
     success: (count) => `${count.toLocaleString()} leads exported.`,
   });
   const panelProps = {
@@ -388,7 +500,7 @@ export function FinderScreen() {
                   <IconButton
                     label="Export CSV"
                     disabled={!query.data?.total || download.isPending}
-                    onClick={() => download.mutate()}
+                    onClick={() => download.mutate(active)}
                   >
                     <Download size={16} />
                   </IconButton>
@@ -399,11 +511,36 @@ export function FinderScreen() {
                   Show All {query.data!.total.toLocaleString()} Leads
                 </Button>
               )}
+              <IconButton label="Export history" onClick={() => setHistory(true)}>
+                <History size={16} />
+              </IconButton>
               <Button variant="panel" onClick={() => setImporting(true)}>
                 <Upload size={15} aria-hidden /> Import Leads
               </Button>
             </div>
           </div>
+          {started && understood && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-neutral-600">
+              {understood.method === 'ai' ? (
+                <Sparkles size={13} aria-hidden />
+              ) : (
+                <Search size={13} aria-hidden />
+              )}
+              Read as
+              {understood.chips.length ? (
+                understood.chips.map((chip) => <Badge key={chip}>{chip}</Badge>)
+              ) : (
+                <span>no filter. Try other words.</span>
+              )}
+              <button
+                type="button"
+                className="ml-1 text-primary-600"
+                onClick={() => setUnderstood(null)}
+              >
+                Hide
+              </button>
+            </div>
+          )}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={started ? 'results' : 'start'}
@@ -429,7 +566,14 @@ export function FinderScreen() {
                   )}
                 </Load>
               ) : (
-                <StartCard onSearch={search} saved={saved} onSaved={open} />
+                <StartCard
+                  onSearch={search}
+                  saved={saved}
+                  onSaved={open}
+                  aiEnabled={aiEnabled}
+                  useAi={useAi}
+                  onUseAi={setUseAi}
+                />
               )}
             </motion.div>
           </AnimatePresence>
@@ -446,6 +590,46 @@ export function FinderScreen() {
             setBrowsing(true);
           }}
         />
+      </Modal>
+      <Modal
+        open={history}
+        onClose={() => setHistory(false)}
+        title="Export history"
+        description="The last 50 exports of this workspace. Run one again to get today's leads for the same filters."
+        className="max-w-2xl"
+      >
+        <ul className="divide-y divide-line/50 text-sm">
+          {(exports.data?.items ?? []).map((item) => (
+            <li key={item.id} className="flex items-center gap-3 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">
+                  {item.rows.toLocaleString()} leads · {new Date(item.createdAt).toLocaleString()}
+                  {item.actor && <span className="text-neutral-500"> · {item.actor.name}</span>}
+                </span>
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {item.chips.length ? (
+                    item.chips.map((chip) => <Badge key={chip}>{chip}</Badge>)
+                  ) : (
+                    <span className="text-xs text-neutral-500">
+                      {Object.keys(item.filters).length ? 'List or other filters' : 'All leads'}
+                    </span>
+                  )}
+                </span>
+              </span>
+              <Button
+                size="sm"
+                variant="soft"
+                busy={download.isPending}
+                onClick={() => download.mutate(item.filters)}
+              >
+                <Download size={14} aria-hidden /> Export Again
+              </Button>
+            </li>
+          ))}
+          {exports.data && !exports.data.items.length && (
+            <li className="py-8 text-center text-neutral-600">No export yet.</li>
+          )}
+        </ul>
       </Modal>
       <Modal
         open={naming}

@@ -11,6 +11,7 @@ import {
 } from '../domain/campaignConfig.js';
 import { publishEvent } from '../events/publisher.js';
 import { asyncHandler } from '../http/asyncHandler.js';
+import { orderSteps } from '../domain/branches.js';
 import { HttpError } from '../http/errors.js';
 import { idList, idParam, pageQuery, skipTake } from '../http/pagination.js';
 import { renderSubject } from '../domain/personalize.js';
@@ -75,6 +76,10 @@ const stepsSchema = z.object({
         condition: z
           .enum(['ALWAYS', 'OPENED', 'NOT_OPENED', 'CLICKED', 'NOT_CLICKED'])
           .default('ALWAYS'),
+        /** "A" is the main path, "B" the branch. */
+        branch: z.enum(['A', 'B']).default('A'),
+        /** On a main-path step: leads who meet this move to branch B. */
+        branchOn: z.enum(['OPENED', 'CLICKED', 'REPLIED']).nullable().default(null),
         cc: addresses,
         bcc: addresses,
         variants: z
@@ -268,6 +273,8 @@ router.get(
             position: true,
             waitDays: true,
             condition: true,
+            branch: true,
+            branchOn: true,
             cc: true,
             bcc: true,
             variants: {
@@ -363,7 +370,11 @@ router.put(
   '/:id/steps',
   asyncHandler(async (req, res) => {
     const { id } = idParam.parse(req.params);
-    const { steps } = stepsSchema.parse(req.body);
+    // Main-path steps first, so positions go up along each path.
+    const steps = orderSteps(stepsSchema.parse(req.body).steps);
+    if (steps.length && steps[0]!.branch === 'B') {
+      throw new HttpError(422, 'Add a main-path step before the steps of branch B.');
+    }
     const campaign = await ownedSequence(id, req.userId!);
     if (campaign.status === 'ACTIVE') {
       throw new HttpError(409, 'Pause the campaign before you change it.', 'CAMPAIGN_ACTIVE');
@@ -408,6 +419,9 @@ router.put(
             waitDays: position === 0 ? 0 : step.waitDays,
             // Nothing happened before the first email, so a condition has no meaning there.
             condition: position === 0 ? 'ALWAYS' : step.condition,
+            branch: step.branch,
+            // Only a main-path step leads into the branch.
+            branchOn: step.branch === 'A' ? step.branchOn : null,
             cc: step.cc,
             bcc: step.bcc,
             variants: {
@@ -734,6 +748,8 @@ router.post(
             position: step.position,
             waitDays: step.waitDays,
             condition: step.condition,
+            branch: step.branch,
+            branchOn: step.branchOn,
             cc: step.cc,
             bcc: step.bcc,
             variants: {

@@ -1,4 +1,5 @@
 'use client';
+import { orderSteps } from '@/lib/branches';
 import { ArrowLeft, ArrowRight, ChevronLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
@@ -176,21 +177,35 @@ export function Builder({ campaign }: { campaign: CampaignDetail }) {
     const { steps: list, ...fields } = draft;
     const path = `/campaigns/${campaign.id}`;
     if (list !== saved.steps) {
+      // The server stores main-path steps first. Same order here, so new IDs match below.
+      const ordered = orderSteps(list);
       await send('PUT', `${path}/steps`, {
-        steps: list.map(({ waitDays, condition, cc = [], bcc = [], variants }) => ({
-          waitDays,
-          condition,
-          cc,
-          bcc,
-          variants: variants.map(({ attachments = [], ...variant }) => ({
-            ...variant,
-            attachmentIds: attachments.map((file) => file.id),
-          })),
-        })),
+        steps: ordered.map(
+          ({
+            waitDays,
+            condition,
+            branch = 'A',
+            branchOn = null,
+            cc = [],
+            bcc = [],
+            variants,
+          }) => ({
+            waitDays,
+            condition,
+            branch,
+            branchOn: branch === 'A' ? branchOn : null,
+            cc,
+            bcc,
+            variants: variants.map(({ attachments = [], ...variant }) => ({
+              ...variant,
+              attachmentIds: attachments.map((file) => file.id),
+            })),
+          }),
+        ),
       });
       // New variants get their IDs on the server. Read them, so the next save keeps them.
       const fresh = await send<CampaignDetail>('GET', path);
-      const withIds = list.map((step, index) => ({
+      const withIds = ordered.map((step, index) => ({
         ...step,
         variants: step.variants.map((variant, position) => ({
           ...variant,

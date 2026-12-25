@@ -1,7 +1,7 @@
 'use client';
 import { Ellipsis, Link2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import type { Campaign, Lead, LeadList, List, Paged } from '@/lib/models';
+import type { AiColumn, Campaign, Lead, LeadList, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { Pager } from '../ui/feedback';
 import { Confirm, Menu } from '../ui/overlay';
@@ -64,7 +64,21 @@ function LeadRow({
         </span>
       </td>
       <td className="max-w-44 truncate pr-4">{lead.title || '—'}</td>
-      <td className="max-w-44 truncate pr-4">{lead.company || '—'}</td>
+      <td className="max-w-56 pr-4">
+        <span className="block truncate">{lead.company || '—'}</span>
+        {lead.research && (
+          <span
+            className="block truncate text-xs text-neutral-500"
+            title={lead.research.status === 'FAILED' ? lead.research.error : lead.research.summary}
+          >
+            {lead.research.status === 'PENDING'
+              ? 'Reading the website…'
+              : lead.research.status === 'FAILED'
+                ? `No summary: ${lead.research.error}`
+                : lead.research.summary}
+          </span>
+        )}
+      </td>
       <td className="max-w-40 truncate pr-4">{lead.location || '—'}</td>
       <td className="pr-4">
         <span className="flex flex-wrap gap-1">
@@ -112,7 +126,24 @@ export function LeadTable({
     useApi<List<Campaign>>('/campaigns', { kind: 'SEQUENCE', limit: 50 }).data?.items.filter(
       (item) => item.status !== 'COMPLETED',
     ) ?? [];
+  const columns = useApi<{ items: AiColumn[] }>('/ai-columns').data?.items ?? [];
   const clear = () => setSelected([]);
+  const research = useAction(
+    () => send<{ queued: number; failed: number }>('POST', '/leads/research', { ids: selected }),
+    {
+      success: ({ queued, failed }) =>
+        `${queued} websites are being read.${failed ? ` ${failed} leads have no website or work email domain.` : ''}`,
+      onSuccess: clear,
+    },
+  );
+  const fillColumn = useAction(
+    (id: string) =>
+      send<{ queued: number }>('POST', `/ai-columns/${id}/run`, { leadIds: selected }),
+    {
+      success: ({ queued }) => `${queued} drafts are being written. Review them in AI Columns.`,
+      onSuccess: clear,
+    },
+  );
   const addToList = useAction(
     (id: string) => send<{ added: number }>('POST', `/lead-lists/${id}/leads`, { ids: selected }),
     { success: ({ added }) => `${added} leads added to the list.`, onSuccess: clear },
@@ -190,6 +221,33 @@ export function LeadTable({
           >
             Check Emails
           </Button>
+          <Button
+            size="sm"
+            variant="soft"
+            busy={research.isPending}
+            title="Reads each lead's website and keeps a short summary."
+            onClick={() => research.mutate()}
+          >
+            Research Websites
+          </Button>
+          <Menu
+            align="start"
+            trigger={
+              <Button size="sm" variant="soft">
+                Fill AI Column
+              </Button>
+            }
+            items={[
+              ...columns.map((column) => ({
+                label: column.name,
+                onSelect: () => fillColumn.mutate(column.id),
+              })),
+              {
+                label: 'Manage AI columns…',
+                onSelect: () => window.location.assign('/ai-columns'),
+              },
+            ]}
+          />
           {listId && (
             <Button
               size="sm"

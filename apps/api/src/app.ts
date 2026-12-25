@@ -25,6 +25,9 @@ import emailRoutes from './routes/emails.js';
 import leadListRoutes from './routes/leadLists.js';
 import leadRoutes from './routes/leads.js';
 import aiRoutes from './routes/ai.js';
+import aiColumnRoutes from './routes/aiColumns.js';
+import leadSheetRoutes from './routes/leadSheets.js';
+import { taskQueue } from './queues/taskQueue.js';
 import apiKeyRoutes from './routes/apiKeys.js';
 import blocklistRoutes from './routes/blocklist.js';
 import { analyticsRoutes, homeRoutes, notificationRoutes } from './routes/insights.js';
@@ -245,6 +248,8 @@ export function createApp() {
     ['workspaces', workspaceRoutes],
     ['account', accountRoutes],
     ['ai', aiRoutes],
+    ['ai-columns', aiColumnRoutes],
+    ['lead-sheets', leadSheetRoutes],
     ['audit-log', auditRoutes],
     ['queue', queueRoutes],
   ] as const) {
@@ -265,6 +270,7 @@ export function createApp() {
       new BullMQAdapter(emailQueue),
       new BullMQAdapter(searchSyncQueue),
       new BullMQAdapter(webhookQueue),
+      new BullMQAdapter(taskQueue),
     ],
     serverAdapter: boardAdapter,
   });

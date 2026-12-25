@@ -21,7 +21,7 @@ export async function writeReply(userId: string, threadId: string, note = '') {
     .map((row) => `From ${row.fromEmail}:\n${row.text.slice(0, 4000)}`)
     .join('\n\n');
   const task = `Write a reply to the last message. Leave the subject empty.${note ? `\nWhat I want to say: ${note}` : ''}`;
-  return draftHtml(await writeDraft(task, history));
+  return draftHtml(await writeDraft(userId, task, history));
 }
 
 /** Puts a draft in the conversation, but never over text that the user wrote. */

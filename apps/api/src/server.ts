@@ -1,3 +1,4 @@
+import { taskQueue } from './queues/taskQueue.js';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { closeEventStreams } from './events/stream.js';
@@ -79,7 +80,13 @@ installShutdown([
   { name: 'smtp', close: async () => closeTransports() },
   {
     name: 'queues',
-    close: () => Promise.all([emailQueue.close(), searchSyncQueue.close(), webhookQueue.close()]),
+    close: () =>
+      Promise.all([
+        emailQueue.close(),
+        searchSyncQueue.close(),
+        webhookQueue.close(),
+        taskQueue.close(),
+      ]),
   },
   { name: 'postgres', close: () => prisma.$disconnect() },
   { name: 'redis', close: () => redis.quit() },

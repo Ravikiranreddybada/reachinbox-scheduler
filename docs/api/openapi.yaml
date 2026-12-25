@@ -102,6 +102,221 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
 paths:
+  /api/leads/export:
+    get:
+      summary: 'CSV of the leads that match the filters (same query as GET /api/leads, plus engagement, campaignId, text). Recorded in the export history'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/exports:
+    get:
+      summary: 'The last 50 exports with their filters'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/interpret:
+    post:
+      summary: 'Turn plain words into lead filters (text, useAi). Returns filters, chips and method rules or ai'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/leads/research:
+    post:
+      summary: 'Read the website of each lead (ids) in the background and keep a short summary'
+      security: [{ sessionCookie: [] }, { apiKey: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai/key:
+    put:
+      summary: "Store the workspace's own Anthropic key (apiKey), after Anthropic accepts it. Admins only. The key is never returned"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: "Remove the workspace's own Anthropic key. Admins only"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai/variant:
+    post:
+      summary: 'Write another wording of a step (subject, body, step, language, angle) as a draft variant'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns:
+    get:
+      summary: 'AI columns with value counts per status, the first-line preset and the lead limit'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Add an AI column (name, prompt, useResearch)'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns/{id}:
+    patch:
+      summary: "Change an AI column's prompt or useResearch"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Delete an AI column and its drafts. Approved values stay in the leads'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns/{id}/run:
+    post:
+      summary: 'Write a draft value for each lead (leadIds) in the background'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns/{id}/values:
+    get:
+      summary: 'Values of a column, by status, paged'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns/values/{id}:
+    patch:
+      summary: 'Change a draft value before approving it'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/ai-columns/values/review:
+    post:
+      summary: "Approve (copy into the lead's custom field) or reject values (ids, action)"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-sheets:
+    get:
+      summary: 'Connected Google Sheets and the shortest refresh interval'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    post:
+      summary: 'Connect a shared Google Sheet to a list (url, listId, refreshHours) and read it now'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-sheets/{id}:
+    patch:
+      summary: 'Change the refresh interval or the list'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+    delete:
+      summary: 'Disconnect a sheet. Its leads stay'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
+  /api/lead-sheets/{id}/refresh:
+    post:
+      summary: 'Refresh a sheet now'
+      security: [{ sessionCookie: [] }]
+      responses:
+        '2XX': { description: OK }
+        '4XX':
+          {
+            description: Error,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } },
+          }
   /health/live:
     get:
       summary: Process liveness

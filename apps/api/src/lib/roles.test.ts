@@ -19,6 +19,8 @@ describe('roleNeeded', () => {
   it('needs an admin for keys and webhooks', () => {
     expect(roleNeeded('POST', '/api/api-keys')).toBe('ADMIN');
     expect(roleNeeded('DELETE', '/api/webhooks/abc')).toBe('ADMIN');
+    expect(roleNeeded('PUT', '/api/ai/key')).toBe('ADMIN');
+    expect(roleNeeded('POST', '/api/ai/variant')).toBe('MEMBER');
     expect(roleNeeded('POST', '/api/api-keysx')).toBe('MEMBER');
   });
 

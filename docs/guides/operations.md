@@ -43,6 +43,9 @@ Pacing and quotas hold across replicas (Redis Lua reservation). Throughput scale
 | API key leaked              | Delete it in Settings → Integrations. It stops at once.                                                                                                                                          |
 | Outlook account stops       | The Microsoft sign-in expired or was revoked. Connect the account again.                                                                                                                         |
 | Gmail account stops         | The Google sign-in expired or was revoked (in Google's testing mode after 7 days). Connect the account again.                                                                                    |
+| Research or AI column stuck | Rows stay `PENDING` in PostgreSQL. Restarting the worker queues them again (`tasksRecovered` in the start log). The `tasks` queue is in Bull Board.                                              |
+| Google Sheet refresh failed | The list shows the reason. Most often the sheet is not shared as "Anyone with the link can view". Refresh it by hand after fixing.                                                               |
+| AI key rejected             | The workspace key was revoked at Anthropic. Add a new one in Settings → Integrations, or remove it to fall back to the server key.                                                               |
 | Mailbox "Paused by SupMail" | It failed `QUARANTINE_FAILURES` sends in a row or had a bounce spike. Read its incident timeline, fix the cause, then Resume. Connecting again does not resume it.                               |
 
 ## Shutdown

@@ -37,6 +37,7 @@ import {
   completeIfDone,
   publishNextStep,
   skipStep,
+  switchBranch,
   stopLeads,
 } from '../services/sequence.js';
 import { transportFor, verifyDefaultTransport } from '../services/transports.js';
@@ -227,6 +228,9 @@ export async function processDelivery(
     }
     if (policy.kind === 'advance') {
       await skipStep(email, policy.reason);
+      await publishNextStep(email);
+    } else if (policy.kind === 'branch') {
+      await switchBranch(email, policy.reason);
       await publishNextStep(email);
     } else {
       await prisma.email.updateMany({

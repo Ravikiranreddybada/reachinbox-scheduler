@@ -64,8 +64,8 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | C17 | New leads or follow-ups first | ✅     | P1  | `prioritizeNewLeads`                                                       |
 | C18 | Choose senders                | ✅     | P0  |                                                                            |
 | C19 | Stop on reply                 | ✅     | P0  | Also stops on a reply from the same company domain                         |
-| C20 | Behaviour subsequences        | 🟡     | P1  | Step conditions (opened, clicked) work. Branches are S6                    |
-| C21 | Copy or move subsequences     | ⬜     | P1  | S6                                                                         |
+| C20 | Behaviour subsequences        | ✅     | P1  | Branch rules opened, clicked, replied. `domain/branches.ts`. S6            |
+| C21 | Copy or move subsequences     | ✅     | P1  | Copy or move a step between paths; copy the main path into B. S6           |
 | C22 | Out-of-office rescheduling    | ✅     | P1  | `domain/outOfOffice.ts` reads the return date; `CampaignLead.resumeAt`. S5 |
 | C23 | Move leads between campaigns  | ✅     | P1  | `POST /api/campaigns/:id/leads/move`, only leads with no email sent. S3    |
 | C24 | A/B and multivariant tests    | ✅     | P1  | `StepVariant`                                                              |
@@ -88,16 +88,16 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | A04 | Sequence templates          | ✅     | P1  | Starters in `lib/starters.ts`                                         |
 | A05 | Variables                   | ✅     | P0  | `{{firstName}}` and custom columns                                    |
 | A06 | Fallbacks                   | ✅     | P0  | `{{firstName\|there}}`                                                |
-| A07 | Conditions in templates     | ⬜     | P1  | `{% if %}` blocks. S6                                                 |
-| A08 | AI variants                 | ⬜     | P1  | S6                                                                    |
+| A07 | Conditions in templates     | ✅     | P1  | `{% if %}`, `{% else %}`, `{% if not %}`, nested. S6                  |
+| A08 | AI variants                 | ✅     | P1  | `POST /api/ai/variant` adds a variant. S6                             |
 | A09 | Spintax                     | ✅     | P2  | `domain/spintax.ts`                                                   |
-| A10 | Content score               | 🟡     | P1  | Simple word and link rules. S6 shows the reason for each point        |
-| A11 | Enrich from website         | ⬜     | P1  | S7                                                                    |
+| A10 | Content score               | ✅     | P1  | 12 rules with points; each lost point names its reason. S6            |
+| A11 | Enrich from website         | ✅     | P1  | `LeadResearch` through `safeHttp.fetchPage`. S7                       |
 | A12 | Enrich from LinkedIn        | ⛔     | P1  | LinkedIn forbids scraping. Users can paste profile text into a column |
-| A13 | Custom AI enrichment prompt | ⬜     | P1  | S7                                                                    |
-| A14 | AI columns                  | ⬜     | P1  | S7                                                                    |
-| A15 | Per-lead AI first line      | ⬜     | P1  | S7, with its source shown                                             |
-| A16 | Many languages              | 🟡     | P1  | Any text works. Choosing the AI's language is S6                      |
+| A13 | Custom AI enrichment prompt | ✅     | P1  | `AiColumn.prompt`. S7                                                 |
+| A14 | AI columns                  | ✅     | P1  | Drafts approved by a person, then `{{name}}`. S7                      |
+| A15 | Per-lead AI first line      | ✅     | P1  | `{{first_line}}` with `{{first_line_source}}`. S7                     |
+| A16 | Many languages              | ✅     | P1  | Any text works; AI drafts in 21 languages. S6                         |
 | A17 | Rich text and images        | ✅     | P2  | Tiptap editor                                                         |
 
 ## 4. Leads
@@ -105,7 +105,7 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | ID      | Capability                      | Status | Pri | Notes                                                          |
 | ------- | ------------------------------- | ------ | --- | -------------------------------------------------------------- |
 | L01     | B2B contact database            | ⛔     | P2  | Needs a paid data licence. Lead Finder searches your own leads |
-| L02     | Plain-language lead search      | ⬜     | P1  | Over your own leads. S8                                        |
+| L02     | Plain-language lead search      | ✅     | P1  | Word rules or Claude, then PostgreSQL full-text search. S8     |
 | L03–L06 | Title, industry, place, company | ✅     | P1  | Over your own leads                                            |
 | L07     | Saved searches                  | ✅     | P1  |                                                                |
 | L08     | Recent searches                 | ✅     | P1  |                                                                |
@@ -113,20 +113,20 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | L10     | Bulk export                     | ✅     | P0  | `components/leads/export.ts`                                   |
 | L11     | Skip leads already added        | ✅     | P0  |                                                                |
 | L12–L14 | CSV, manual, drag and drop      | ✅     | P0  |                                                                |
-| L15     | Google Sheets import            | ⬜     | P1  | Public sheet link first. S8                                    |
-| L16     | Google Sheets sync              | ⬜     | P1  | S8                                                             |
+| L15     | Google Sheets import            | ✅     | P1  | Shared link, CSV export. S8                                    |
+| L16     | Google Sheets sync              | ✅     | P1  | BullMQ delayed job; adds and updates only. S8                  |
 | L17–L18 | Lead lists                      | ✅     | P0  |                                                                |
 | L19     | Custom columns                  | ✅     | P0  | `Lead.custom`                                                  |
 | L20     | Lead status                     | ✅     | P0  | `CampaignLeadStatus`                                           |
-| L21     | Engagement filters              | 🟡     | P1  | Status only. Opened, clicked, replied are S8                   |
-| L22     | Export by status                | 🟡     | P1  | S8                                                             |
+| L21     | Engagement filters              | ✅     | P1  | Opened, clicked, replied, bounced, per campaign. S8            |
+| L22     | Export by status                | ✅     | P1  | Server CSV, `GET /api/leads/export`. S8                        |
 | L23     | Email check                     | ✅     | P0  | Syntax, MX, disposable domains. `POST /api/leads/check`        |
 | L24     | Check history                   | 🟡     | P1  | Last result is kept. No credits, by design                     |
-| L25     | AI enrichment                   | ⬜     | P1  | S7                                                             |
+| L25     | AI enrichment                   | ✅     | P1  | AI columns and website summaries. S7                           |
 | L26     | Website visitors                | ✅     | P2  | First-party script. Shows known leads only                     |
 | L27     | Visitor views                   | 🟡     | P2  | One view per site                                              |
 | L28     | Visitor Slack alert             | ⬜     | P2  | S10                                                            |
-| L29     | Export history                  | ⬜     | P1  | S8                                                             |
+| L29     | Export history                  | ✅     | P1  | `LeadExport`, run again. S8                                    |
 
 ## 5. Onebox (unified inbox)
 
@@ -164,7 +164,7 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | D10     | Domain reputation score            | ✅     | P1  | Domain score in the DNS dialog. S4                                       |
 | D11     | Soft and hard bounces              | ✅     | P0  | 550/551/553/554 suppress the address                                     |
 | D12     | Pause after many bounces           | ✅     | P0  |                                                                          |
-| D13     | Content risk check                 | 🟡     | P1  | See A10                                                                  |
+| D13     | Content risk check                 | ✅     | P1  | See A10                                                                  |
 | D14     | Inbox placement test               | ✅     | P1  | Uses your own seed inboxes                                               |
 | D15     | Spam filter score                  | ⛔     | P1  | Needs a paid filter service. The placement test shows real folders       |
 | D16     | Provider matching                  | ✅     | P2  | `matchProvider`                                                          |
@@ -214,19 +214,21 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 These come from "How SupMail stands out" in the [roadmap](roadmap.md).
 
-| ID  | Capability            | Status | Pri | Notes                                                                                                 |
-| --- | --------------------- | ------ | --- | ----------------------------------------------------------------------------------------------------- |
-| #43 | Email timeline        | ✅     | P0  | `EmailEvent`: a trigger writes status changes, the worker writes its decisions. S2                    |
-| #44 | Why an email waited   | ✅     | P0  | Held, send window, gap, daily limit, hourly quota, pacing, each with the time. S2                     |
-| —   | Failure explanations  | ✅     | P0  | `domain/failureExplain.ts`: SMTP code or error to a sentence and a next step. S2                      |
-| #05 | Preflight             | ✅     | P0  | `POST /api/campaigns/:id/preflight`; launch runs the same `leadChecks` and planner. S2                |
-| #46 | Queue monitor         | ✅     | P1  | Send Queue screen, `GET /api/queue`. S2                                                               |
-| #47 | Auto quarantine       | ✅     | P0  | Pauses a mailbox after `QUARANTINE_FAILURES` send failures or a bounce spike; a person resumes it. S4 |
-| #48 | Incident timeline     | ✅     | P1  | `SenderIncident`, `GET /api/senders/:id/incidents`. S4                                                |
-| #30 | Per-lead time zone    | ✅     | P0  | `domain/leadZone.ts`: timezone column, else the location. S5                                          |
-| #31 | Holiday calendars     | ✅     | P1  | `domain/holidays.ts`: national rules in code for 12 countries. S5                                     |
-| #21 | Company cap           | ✅     | P1  | Option `companyDailyCap`, counted across campaigns per UTC day. S5                                    |
-| #32 | One campaign per lead | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                         |
+| ID  | Capability             | Status | Pri | Notes                                                                                                 |
+| --- | ---------------------- | ------ | --- | ----------------------------------------------------------------------------------------------------- |
+| #43 | Email timeline         | ✅     | P0  | `EmailEvent`: a trigger writes status changes, the worker writes its decisions. S2                    |
+| #44 | Why an email waited    | ✅     | P0  | Held, send window, gap, daily limit, hourly quota, pacing, each with the time. S2                     |
+| —   | Failure explanations   | ✅     | P0  | `domain/failureExplain.ts`: SMTP code or error to a sentence and a next step. S2                      |
+| #05 | Preflight              | ✅     | P0  | `POST /api/campaigns/:id/preflight`; launch runs the same `leadChecks` and planner. S2                |
+| #46 | Queue monitor          | ✅     | P1  | Send Queue screen, `GET /api/queue`. S2                                                               |
+| #47 | Auto quarantine        | ✅     | P0  | Pauses a mailbox after `QUARANTINE_FAILURES` send failures or a bounce spike; a person resumes it. S4 |
+| #48 | Incident timeline      | ✅     | P1  | `SenderIncident`, `GET /api/senders/:id/incidents`. S4                                                |
+| #30 | Per-lead time zone     | ✅     | P0  | `domain/leadZone.ts`: timezone column, else the location. S5                                          |
+| #31 | Holiday calendars      | ✅     | P1  | `domain/holidays.ts`: national rules in code for 12 countries. S5                                     |
+| #21 | Company cap            | ✅     | P1  | Option `companyDailyCap`, counted across campaigns per UTC day. S5                                    |
+| #32 | One campaign per lead  | ✅     | P1  | Launch skips the lead, and the gate stops a second campaign's first email. S5                         |
+| #9  | Your own AI key        | ✅     | P1  | Per workspace, AES-256-GCM in `User.aiKey`, checked with Anthropic first, never returned. S7          |
+| #11 | First line with source | ✅     | P1  | AI column preset `first_line`; the page is kept in `first_line_source`. S7                            |
 
 ## Not from the research, already in SupMail
 

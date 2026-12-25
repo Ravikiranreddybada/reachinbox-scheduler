@@ -2,7 +2,10 @@
 import { DragDropProvider } from '@dnd-kit/react';
 import { isSortable, useSortable } from '@dnd-kit/react/sortable';
 import {
+  ArrowRightLeft,
+  Copy,
   Eye,
+  GitBranch,
   GripVertical,
   Mail,
   PencilLine,
@@ -13,9 +16,18 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
+import { branchOf, copyRestToBranch, copyStep, moveStep, moveWithin } from '@/lib/branches';
 import { cn } from '@/lib/cn';
 import { checkContent, hasChoices, plainText, preview, spin } from '@/lib/content';
-import type { CampaignLead, Paged, Step, StepCondition, Variant, VariantStats } from '@/lib/models';
+import type {
+  BranchRule,
+  CampaignLead,
+  Paged,
+  Step,
+  StepCondition,
+  Variant,
+  VariantStats,
+} from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { CATEGORIES, STARTERS } from '@/lib/starters';
 import { MailEditor } from '../editor/MailEditor';
@@ -42,11 +54,25 @@ const MAX_VARIANTS = 26;
 export const draftSteps = (steps: Step[]): DraftStep[] =>
   steps.map((step) => ({ ...step, key: step.id ?? crypto.randomUUID() }));
 const blankVariant = (): Variant => ({ subject: '', body: '', enabled: true });
-const blankStep = (waitDays: number): DraftStep => ({
+const blankStep = (waitDays: number, branch: 'A' | 'B' = 'A'): DraftStep => ({
   key: crypto.randomUUID(),
   waitDays,
+  branch,
   variants: [blankVariant()],
 });
+const RULES: Array<{ value: BranchRule | ''; label: string }> = [
+  { value: '', label: 'No branch' },
+  { value: 'OPENED', label: 'Opened → branch B' },
+  { value: 'CLICKED', label: 'Clicked → branch B' },
+  { value: 'REPLIED', label: 'Replied → branch B' },
+];
+/** What GET /ai returns. The key itself never reaches the browser. */
+export interface AiState {
+  enabled: boolean;
+  source: 'workspace' | 'server' | null;
+  keySetAt: string | null;
+  languages: string[];
+}
 const CONDITIONS: Array<{ value: StepCondition; label: string }> = [
   { value: 'ALWAYS', label: 'always send' },
   { value: 'OPENED', label: 'if opened' },
@@ -64,15 +90,41 @@ const SAMPLE = {
   location: 'Stockholm',
 };
 
+function LanguageSelect({
+  languages,
+  value,
+  onChange,
+}: {
+  languages: string[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label="Language">
+      <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
+        {languages.map((name) => (
+          <option key={name}>{name}</option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+}
+
 function AiWriter({
   open,
   onClose,
   step,
+  languages,
+  language,
+  onLanguage,
   onDraft,
 }: {
   open: boolean;
   onClose: () => void;
   step: number;
+  languages: string[];
+  language: string;
+  onLanguage: (value: string) => void;
   onDraft: (draft: { subject: string; body: string }) => void;
 }) {
   const [offer, setOffer] = useState('');
@@ -83,6 +135,7 @@ function AiWriter({
         offer: offer.trim(),
         audience: audience.trim(),
         step,
+        language,
       }),
     {
       onSuccess: (draft) => {
@@ -122,6 +175,7 @@ function AiWriter({
             onChange={(event) => setAudience(event.target.value)}
           />
         </Field>
+        <LanguageSelect languages={languages} value={language} onChange={onLanguage} />
       </div>
     </Modal>
   );
@@ -145,7 +199,7 @@ function StartingPoint({
         title: 'Write with AI',
         text: aiEnabled
           ? 'Get a draft with variables, then edit it.'
-          : 'Off. Set ANTHROPIC_API_KEY on the server to use it.',
+          : 'Off. Add an Anthropic key in Settings › Integrations to use it.',
         Icon: WandSparkles,
         onClick: onAi,
         disabled: !aiEnabled,
@@ -222,6 +276,8 @@ function StartingPoint({
 function StepCard({
   step,
   index,
+  label,
+  first,
   selected,
   variant,
   stats,
@@ -229,9 +285,15 @@ function StepCard({
   onSelect,
   onChange,
   onRemove,
+  onMove,
+  onCopy,
 }: {
   step: DraftStep;
+  /** Place inside its own path, for drag and drop. */
   index: number;
+  label: string;
+  /** The very first email of the sequence: no wait and no condition. */
+  first: boolean;
   selected: boolean;
   variant: number;
   stats: VariantStats[];
@@ -239,11 +301,15 @@ function StepCard({
   onSelect: (variant: number) => void;
   onChange: (step: DraftStep) => void;
   onRemove?: () => void;
+  onMove?: () => void;
+  onCopy: () => void;
 }) {
   const { ref, handleRef, isDragging } = useSortable({ id: step.key, index, disabled: locked });
+  const inB = branchOf(step) === 'B';
+  const other = inB ? 'the main path' : 'branch B';
   return (
     <li ref={ref} className={cn('relative', isDragging && 'z-10 opacity-70')}>
-      {index > 0 && (
+      {!first && (
         <div className="flex flex-wrap items-center gap-2 py-2 pl-5 text-xs text-neutral-600">
           <span className="h-8 w-px bg-line" aria-hidden />
           Wait
@@ -251,7 +317,7 @@ function StepCard({
             type="number"
             min={0}
             max={90}
-            aria-label={`Days to wait before step ${index + 1}`}
+            aria-label={`Days to wait before ${label}`}
             className="h-8 w-16"
             disabled={locked}
             value={step.waitDays}
@@ -259,9 +325,9 @@ function StepCard({
               onChange({ ...step, waitDays: Math.min(90, Math.max(0, Number(target.value) || 0)) })
             }
           />
-          days, then
+          {inB && index === 0 ? 'days after the last email, then' : 'days, then'}
           <NativeSelect
-            aria-label={`Condition of step ${index + 1}`}
+            aria-label={`Condition of ${label}`}
             className="h-8 basis-full text-xs"
             disabled={locked}
             value={step.condition ?? 'ALWAYS'}
@@ -282,16 +348,26 @@ function StepCard({
           <button
             ref={handleRef}
             type="button"
-            aria-label={`Move step ${index + 1}`}
+            aria-label={`Move ${label}`}
             disabled={locked}
             className="cursor-grab p-1 text-neutral-500 active:cursor-grabbing disabled:opacity-30"
           >
             <GripVertical size={14} />
           </button>
           <Mail size={14} aria-hidden />
-          <b className="flex-1 font-semibold">Step {index + 1}</b>
+          <b className="flex-1 font-semibold">{label}</b>
+          {!locked && (
+            <IconButton label={`Copy ${label} to ${other}`} className="size-7" onClick={onCopy}>
+              <Copy size={13} />
+            </IconButton>
+          )}
+          {onMove && !locked && (
+            <IconButton label={`Move ${label} to ${other}`} className="size-7" onClick={onMove}>
+              <ArrowRightLeft size={13} />
+            </IconButton>
+          )}
           {onRemove && !locked && (
-            <IconButton label={`Delete step ${index + 1}`} className="size-7" onClick={onRemove}>
+            <IconButton label={`Delete ${label}`} className="size-7" onClick={onRemove}>
               <Trash2 size={13} />
             </IconButton>
           )}
@@ -316,7 +392,7 @@ function StepCard({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
-                      {item.subject || (index ? 'Same subject as step 1' : 'No subject yet')}
+                      {item.subject || (first ? 'No subject yet' : 'Same subject as before')}
                     </span>
                     {result && result.sent > 0 && (
                       <span className="block text-xs text-neutral-500">
@@ -342,6 +418,26 @@ function StepCard({
             <Plus size={13} aria-hidden /> Add New Variant
           </button>
         )}
+        {!inB && (
+          <label className="mt-2 flex items-center gap-2 border-t border-line/50 pt-2 text-xs text-neutral-600">
+            <GitBranch size={13} aria-hidden />
+            <span className="sr-only">Branch rule after {label}</span>
+            <NativeSelect
+              className="h-8 flex-1 text-xs"
+              disabled={locked}
+              value={step.branchOn ?? ''}
+              onChange={({ target }) =>
+                onChange({ ...step, branchOn: (target.value || null) as BranchRule | null })
+              }
+            >
+              {RULES.map(({ value, label: text }) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
       </Card>
     </li>
   );
@@ -350,12 +446,12 @@ function StepCard({
 /** CC and BCC for one step, on top of the campaign's own lists in Options. */
 function StepCopies({
   step,
-  index,
+  label,
   locked,
   onChange,
 }: {
   step: DraftStep;
-  index: number;
+  label: string;
   locked: boolean;
   onChange: (step: DraftStep) => void;
 }) {
@@ -365,7 +461,7 @@ function StepCopies({
   return (
     <details className="mt-3 rounded-lg bg-panel px-3 py-2 text-sm" open={count > 0}>
       <summary className="cursor-pointer font-semibold">
-        CC and BCC for step {index + 1}
+        CC and BCC for {label.toLowerCase()}
         {count > 0 && <span className="ml-1 font-normal text-neutral-600">({count})</span>}
       </summary>
       <p className="mt-1 text-xs text-neutral-600">
@@ -380,14 +476,14 @@ function StepCopies({
       ) : (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <TagInput
-            label={`CC for step ${index + 1}`}
+            label={`CC for ${label}`}
             email
             max={10}
             value={cc}
             onChange={(next) => onChange({ ...step, cc: next })}
           />
           <TagInput
-            label={`BCC for step ${index + 1}`}
+            label={`BCC for ${label}`}
             email
             max={10}
             value={bcc}
@@ -413,18 +509,27 @@ function ContentScore({ subject, body }: { subject: string; body: string }) {
       }
     >
       <p className="mb-3 text-xs text-neutral-600">
-        Six writing rules. The score does not predict delivery.
+        100 minus the points of each writing rule that fails. It does not predict delivery.
       </p>
       <ul className="space-y-2 text-sm">
-        {checks.map((check) => (
-          <li key={check.label}>
-            <span className={check.ok ? 'text-success-600' : 'text-warning-600'}>
-              {check.ok ? '✓' : '!'}
-            </span>{' '}
-            {check.label}
-            {!check.ok && <span className="block pl-4 text-xs text-neutral-600">{check.tip}</span>}
-          </li>
-        ))}
+        {[...checks]
+          .sort((a, b) => Number(a.ok) - Number(b.ok))
+          .map((check) => (
+            <li key={check.label} className="flex gap-2">
+              <span
+                className={cn(
+                  'w-8 shrink-0 text-right tabular-nums',
+                  check.ok ? 'text-success-600' : 'text-warning-600',
+                )}
+              >
+                {check.ok ? '✓' : `−${check.points}`}
+              </span>
+              <span>
+                {check.label}
+                {!check.ok && <span className="block text-xs text-neutral-600">{check.tip}</span>}
+              </span>
+            </li>
+          ))}
       </ul>
     </Popover>
   );
@@ -495,6 +600,42 @@ function Preview({
   );
 }
 
+/** A second wording of the selected variant, written by AI and added as a new variant. */
+function AiVariantButton({
+  step,
+  variant,
+  number,
+  language,
+  onVariant,
+}: {
+  step: DraftStep;
+  variant: Variant;
+  number: number;
+  language: string;
+  onVariant: (variant: Variant) => void;
+}) {
+  const write = useAction(
+    () =>
+      send<{ subject: string; body: string }>('POST', '/ai/variant', {
+        subject: variant.subject,
+        body: variant.body,
+        step: number,
+        language,
+      }),
+    { onSuccess: (draft) => onVariant({ ...draft, enabled: true }), success: 'AI variant added.' },
+  );
+  return (
+    <IconButton
+      label="Add an AI variant"
+      className="size-8"
+      disabled={step.variants.length >= MAX_VARIANTS || !plainText(variant.body) || write.isPending}
+      onClick={() => write.mutate()}
+    >
+      <WandSparkles size={15} />
+    </IconButton>
+  );
+}
+
 export function SequenceStep({
   campaignId,
   steps,
@@ -508,7 +649,10 @@ export function SequenceStep({
   stats: VariantStats[];
   locked: boolean;
 }) {
-  const aiEnabled = useApi<{ enabled: boolean }>('/ai').data?.enabled ?? false;
+  const ai = useApi<AiState>('/ai').data;
+  const aiEnabled = ai?.enabled ?? false;
+  const languages = ai?.languages ?? ['English'];
+  const [language, setLanguage] = useState('English');
   const [at, setAt] = useState({ key: steps[0]?.key ?? '', variant: 0 });
   const [writing, setWriting] = useState(false);
   const [shown, setShown] = useState<Variant | null>(null);
@@ -517,6 +661,12 @@ export function SequenceStep({
   const step = steps[stepIndex];
   const variantIndex = Math.min(at.variant, (step?.variants.length ?? 1) - 1);
   const variant = step?.variants[variantIndex];
+  const main = steps.filter((item) => branchOf(item) === 'A');
+  const branch = steps.filter((item) => branchOf(item) === 'B');
+  const labelOf = (item: DraftStep) =>
+    branchOf(item) === 'B'
+      ? `Branch B step ${branch.indexOf(item) + 1}`
+      : `Step ${main.indexOf(item) + 1}`;
 
   const start = (next: DraftStep[]) => {
     onChange(next);
@@ -532,21 +682,23 @@ export function SequenceStep({
         index === variantIndex ? { ...item, ...change } : item,
       ),
     });
-  const move = (from: number, to: number) => {
-    const moved = steps[from];
-    if (!moved || from === to) return;
-    const rest = steps.filter((_, index) => index !== from);
-    onChange([...rest.slice(0, to), moved, ...rest.slice(to)]);
-  };
   const takeDraft = (draft: { subject: string; body: string }) => {
     if (variant) edit(draft);
     else start([{ ...blankStep(0), variants: [{ ...draft, enabled: true }] }]);
+  };
+  const addStep = (path: 'A' | 'B') => {
+    const next = blankStep(3, path);
+    onChange(path === 'A' ? [...main, next, ...branch] : [...steps, next]);
+    setAt({ key: next.key, variant: 0 });
   };
   const writer = (
     <AiWriter
       open={writing}
       onClose={() => setWriting(false)}
       step={stepIndex + 1}
+      languages={languages}
+      language={language}
+      onLanguage={setLanguage}
       onDraft={takeDraft}
     />
   );
@@ -559,48 +711,91 @@ export function SequenceStep({
       </>
     );
   }
+  const card = (item: DraftStep, index: number) => {
+    const inB = branchOf(item) === 'B';
+    return (
+      <StepCard
+        key={item.key}
+        step={item}
+        index={index}
+        label={labelOf(item)}
+        first={item === main[0]}
+        selected={item === step}
+        variant={variantIndex}
+        stats={stats}
+        locked={locked}
+        onSelect={(position) => setAt({ key: item.key, variant: position })}
+        onChange={replace}
+        onRemove={
+          steps.length > 1 && !(item === main[0] && main.length === 1)
+            ? () => onChange(steps.filter((other) => other.key !== item.key))
+            : undefined
+        }
+        // The main path keeps at least one step, so the sequence always has a first email.
+        onMove={
+          inB || main.length > 1
+            ? () => onChange(moveStep(steps, item.key, inB ? 'A' : 'B'))
+            : undefined
+        }
+        onCopy={() => onChange(copyStep(steps, item.key, inB ? 'A' : 'B'))}
+      />
+    );
+  };
+  const ruleStep = main.find((item) => item.branchOn);
   return (
     <div className="grid gap-5 lg:grid-cols-[17rem_1fr]">
       <div>
         <DragDropProvider
           onDragEnd={({ operation, canceled }) => {
             const { source } = operation;
-            if (!canceled && isSortable(source)) move(source.initialIndex, source.index);
+            if (!canceled && isSortable(source)) {
+              onChange(moveWithin(steps, 'A', source.initialIndex, source.index));
+            }
           }}
         >
-          <ol>
-            {steps.map((item, index) => (
-              <StepCard
-                key={item.key}
-                step={item}
-                index={index}
-                selected={index === stepIndex}
-                variant={variantIndex}
-                stats={stats}
-                locked={locked}
-                onSelect={(position) => setAt({ key: item.key, variant: position })}
-                onChange={replace}
-                onRemove={
-                  steps.length > 1
-                    ? () => onChange(steps.filter((other) => other.key !== item.key))
-                    : undefined
-                }
-              />
-            ))}
-          </ol>
+          <ol>{main.map(card)}</ol>
         </DragDropProvider>
         {!locked && steps.length < MAX_STEPS && (
-          <Button
-            variant="panel"
-            className="mt-4 w-full"
-            onClick={() => {
-              const next = blankStep(3);
-              onChange([...steps, next]);
-              setAt({ key: next.key, variant: 0 });
-            }}
-          >
+          <Button variant="panel" className="mt-4 w-full" onClick={() => addStep('A')}>
             <Plus size={15} aria-hidden /> Add Step
           </Button>
+        )}
+        {(branch.length > 0 || ruleStep) && (
+          <section className="mt-6 rounded-2xl border border-dashed border-primary-500/60 p-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <GitBranch size={14} aria-hidden /> Branch B
+            </h3>
+            <p className="mb-2 mt-1 text-xs text-neutral-600">
+              {ruleStep
+                ? 'Leads who meet a rule on the main path get these steps instead of the rest of it.'
+                : 'Set a rule on a main-path step, or these steps never go out.'}
+            </p>
+            <DragDropProvider
+              onDragEnd={({ operation, canceled }) => {
+                const { source } = operation;
+                if (!canceled && isSortable(source)) {
+                  onChange(moveWithin(steps, 'B', source.initialIndex, source.index));
+                }
+              }}
+            >
+              <ol>{branch.map(card)}</ol>
+            </DragDropProvider>
+            {!locked && steps.length < MAX_STEPS && (
+              <div className="mt-3 grid gap-2">
+                <Button variant="panel" onClick={() => addStep('B')}>
+                  <Plus size={15} aria-hidden /> Add Branch Step
+                </Button>
+                {ruleStep && branch.length === 0 && main.at(-1) !== ruleStep && (
+                  <Button
+                    variant="soft"
+                    onClick={() => onChange(copyRestToBranch(steps, ruleStep.key))}
+                  >
+                    <Copy size={14} aria-hidden /> Copy the Main Steps After {labelOf(ruleStep)}
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
         )}
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -670,14 +865,37 @@ export function SequenceStep({
                 />
               }
               toolbarStart={
-                aiEnabled && (
-                  <IconButton
-                    label="Write with AI"
-                    className="size-8"
-                    onClick={() => setWriting(true)}
-                  >
-                    <Sparkles size={15} />
-                  </IconButton>
+                aiEnabled &&
+                !locked && (
+                  <>
+                    <IconButton
+                      label="Write with AI"
+                      className="size-8"
+                      onClick={() => setWriting(true)}
+                    >
+                      <Sparkles size={15} />
+                    </IconButton>
+                    <AiVariantButton
+                      step={step}
+                      variant={variant}
+                      number={stepIndex + 1}
+                      language={language}
+                      onVariant={(added) => {
+                        replace({ ...step, variants: [...step.variants, added] });
+                        setAt({ key: step.key, variant: step.variants.length });
+                      }}
+                    />
+                    <NativeSelect
+                      aria-label="AI language"
+                      className="h-8 w-32 text-xs"
+                      value={language}
+                      onChange={(event) => setLanguage(event.target.value)}
+                    >
+                      {languages.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </NativeSelect>
+                  </>
                 )
               }
             />
@@ -686,10 +904,11 @@ export function SequenceStep({
               locked={locked}
               onChange={(attachments) => edit({ attachments })}
             />
-            <StepCopies step={step} index={stepIndex} locked={locked} onChange={replace} />
+            <StepCopies step={step} label={labelOf(step)} locked={locked} onChange={replace} />
             <p className="mt-2 text-xs text-neutral-500">
               Fallback for an empty value: <code>{'{{firstName|there}}'}</code>. Different wordings:{' '}
-              <code>{'{Hi|Hello}'}</code>
+              <code>{'{Hi|Hello}'}</code>. Only when a value is there:{' '}
+              <code>{'{% if company %}…{% else %}…{% endif %}'}</code>
               {/\[[^\]]+\]/.test(`${variant.subject} ${plainText(variant.body)}`) && (
                 <span className="ml-2 text-warning-600">
                   Replace the words in [brackets] before you launch.

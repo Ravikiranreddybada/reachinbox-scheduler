@@ -12,6 +12,7 @@ import { Button, SearchInput } from '../ui/primitives';
 import { LeadForm } from './LeadForm';
 import { LeadImport } from './LeadImport';
 import { LeadTable } from './LeadTable';
+import { SheetLinks } from './SheetLinks';
 
 export function ListScreen({ id }: { id: string }) {
   const [page, setPage] = useState(1);
@@ -49,6 +50,7 @@ export function ListScreen({ id }: { id: string }) {
         <Button variant="panel" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus size={15} aria-hidden /> Add Manually
         </Button>
+        <SheetLinks listId={id} />
         <Button onClick={() => setImporting(true)}>
           <Upload size={15} aria-hidden /> Import CSV
         </Button>

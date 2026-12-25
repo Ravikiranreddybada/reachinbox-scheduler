@@ -6,7 +6,7 @@ Dependency direction: `routes` → `services` → `domain`. `domain` imports not
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `domain/`        | Pure rules: schedule plan, rate windows, job states, claim (CAS)                                                      | Easy to unit test.             |
 | `services/`      | Delivery gate (Redis Lua), recovery/reconciler, search, Slack alerts, SMTP transports, suppressions, attachment cache | Talks to infra.                |
-| `workers/`       | BullMQ processors: email delivery, search sync                                                                        | One file per queue.            |
+| `workers/`       | BullMQ processors: email delivery, search sync, tasks (research, AI columns, Google Sheets refresh)                   | One file per queue.            |
 | `queues/`        | Queue definitions and job publishing                                                                                  | Job ID = email ID.             |
 | `routes/`        | `auth`, `emails`, `campaigns`, `senders`, `suppressions`, `unsubscribe`                                               | Tenant filter on every query.  |
 | `http/`          | Middleware: async handler, errors, rate limit, CSRF/security                                                          |                                |

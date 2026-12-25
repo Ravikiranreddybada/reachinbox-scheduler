@@ -21,7 +21,7 @@ import { logger } from '../lib/logger.js';
 import { enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
 import { publishEvent } from '../events/publisher.js';
 import { accountSettings } from './accountSettings.js';
-import { aiEnabled, sortReply } from './ai.js';
+import { aiEnabledFor, sortReply } from './ai.js';
 import { storeReplyDraft } from './replyDraft.js';
 import { emitWebhook, inBackground, notify } from './activity.js';
 import { applyBounceProtection, cleanUpStopped, stopLeads, stopLeadsIn } from './sequence.js';
@@ -196,7 +196,7 @@ export async function ingestMessage(
   const text = message.text || htmlToText(message.html);
   const sorted =
     original && !automatic && settings.autoTag && settings.aiTag
-      ? await sortReply(newText(text))
+      ? await sortReply(userId, newText(text))
       : undefined;
   const byRules = original && !automatic && settings.autoTag ? suggestTag(text) : null;
   const tag = sorted === undefined ? byRules : sorted;
@@ -327,9 +327,9 @@ export async function ingestMessage(
     'reply.event',
   );
   const wantsDraft =
-    aiEnabled &&
     original.campaign.kind === 'SEQUENCE' &&
-    readOptions(original.campaign.options).aiReplyDrafts;
+    readOptions(original.campaign.options).aiReplyDrafts &&
+    (await aiEnabledFor(userId));
   // Nobody needs a prepared answer for a clear "no".
   if (wantsDraft && tag !== 'Not Interested') {
     inBackground(storeReplyDraft(userId, thread.id), 'ai.reply_draft');

@@ -53,6 +53,12 @@ model User {
   apiKeys           ApiKey[]
   auditLogs         AuditLog[]         @relation("AuditWorkspace")
   auditActions      AuditLog[]         @relation("AuditActor")
+  /// The workspace's own Anthropic key, encrypted with DATA_ENCRYPTION_KEY. Never sent to the browser.
+  aiKey             String?
+  aiKeySetAt        DateTime?
+  aiColumns         AiColumn[]
+  leadSheets        LeadSheet[]
+  leadExports       LeadExport[]
 
   @@index([ownerId])
 }
@@ -116,6 +122,27 @@ enum CampaignLeadStatus {
 }
 
 /// Sends a follow-up only when the lead did, or did not do, this in the campaign.
+enum BranchRule {
+  OPENED
+  CLICKED
+  REPLIED
+}
+
+enum TaskStatus {
+  PENDING
+  OK
+  FAILED
+}
+
+/// DRAFT waits for a person. Only APPROVED is copied into the lead.
+enum AiValueStatus {
+  PENDING
+  DRAFT
+  APPROVED
+  REJECTED
+  FAILED
+}
+
 enum StepCondition {
   ALWAYS
   OPENED
@@ -219,6 +246,10 @@ model SequenceStep {
   /// Days to wait after the previous step was sent. Ignored for the first step.
   waitDays   Int           @default(2)
   condition  StepCondition @default(ALWAYS)
+  /// "A" is the main path. "B" steps go to leads who met a branch rule.
+  branch     String        @default("A")
+  /// On a main-path step: a lead who meets this rule before the next email moves to branch B.
+  branchOn   BranchRule?
   /// Copies for this step only, added to the campaign's own CC and BCC lists.
   cc         String[]      @default([])
   bcc        String[]      @default([])
@@ -265,6 +296,8 @@ model Lead {
   lists          LeadListMember[]
   campaigns      CampaignLead[]
   visits         Visit[]
+  research       LeadResearch?
+  aiValues       LeadAiValue[]
 
   @@unique([userId, email])
   @@index([userId, createdAt])
@@ -278,6 +311,7 @@ model LeadList {
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   members   LeadListMember[]
+  sheets    LeadSheet[]
 
   @@unique([userId, name])
 }
@@ -312,6 +346,8 @@ model CampaignLead {
   stopReason      String?
   /// From an out-of-office reply: no step goes out before this moment.
   resumeAt        DateTime?
+  /// "A" until the lead meets a branch rule, then "B".
+  branch          String             @default("A")
   createdAt       DateTime           @default(now())
   emails          Email[]
   threads         Thread[]
@@ -773,4 +809,91 @@ model EmailEvent {
   lastAt     DateTime     @default(now())
 
   @@index([emailId, at])
+}
+
+/// A short summary of the lead's website, fetched through safeHttp.
+model LeadResearch {
+  id        String     @id @default(cuid())
+  leadId    String     @unique
+  lead      Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  url       String
+  title     String     @default("")
+  summary   String     @default("")
+  /// "ai" when Claude wrote the summary, "page" when it is the page's own description.
+  method    String     @default("page")
+  status    TaskStatus @default(PENDING)
+  error     String     @default("")
+  updatedAt DateTime   @updatedAt
+}
+
+/// A column that Claude fills per lead from a prompt. Its name is the {{variable}}.
+model AiColumn {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  prompt      String
+  /// Give Claude the website summary as well as the lead's fields.
+  useResearch Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  values      LeadAiValue[]
+
+  @@unique([userId, name])
+}
+
+model LeadAiValue {
+  id        String        @id @default(cuid())
+  columnId  String
+  column    AiColumn      @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  leadId    String
+  lead      Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  value     String        @default("")
+  /// The page the value is based on, when there is one.
+  source    String        @default("")
+  status    AiValueStatus @default(PENDING)
+  error     String        @default("")
+  updatedAt DateTime      @updatedAt
+
+  @@unique([columnId, leadId])
+  @@index([columnId, status])
+  @@index([leadId])
+}
+
+/// A shared Google Sheet that feeds a lead list. A refresh adds and updates, never deletes.
+model LeadSheet {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listId        String?
+  list          LeadList? @relation(fields: [listId], references: [id], onDelete: SetNull)
+  url           String
+  sheetId       String
+  gid           String    @default("0")
+  /// Null: refresh by hand only.
+  refreshHours  Int?
+  nextRefreshAt DateTime?
+  lastRunAt     DateTime?
+  /// "", "running", "ok" or "failed".
+  lastStatus    String    @default("")
+  lastAdded     Int       @default(0)
+  lastUpdated   Int       @default(0)
+  lastSkipped   Int       @default(0)
+  lastError     String    @default("")
+  createdAt     DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// One row per lead export, so an export can be seen and run again.
+model LeadExport {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String?
+  /// The filters used, as sent to GET /api/leads/export.
+  filters   Json     @default("{}")
+  rows      Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

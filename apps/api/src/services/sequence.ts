@@ -7,7 +7,14 @@ import {
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { type CampaignOptions, readOptions, readSchedule } from '../domain/campaignConfig.js';
-import { renderSubject } from '../domain/personalize.js';
+import {
+  branchOf,
+  branchProblems,
+  type BranchRule,
+  firstBranchStep,
+  nextStepOf,
+} from '../domain/branches.js';
+import { renderSubject, templateProblems } from '../domain/personalize.js';
 import { leadSchedule, nextSendTime } from '../domain/sendWindow.js';
 import { chooseVariant, type VariantStats } from '../domain/variants.js';
 import { HttpError } from '../http/errors.js';
@@ -239,6 +246,8 @@ export type LaunchInput = {
   steps: Array<{
     position: number;
     condition: StepCondition;
+    branch: string;
+    branchOn: BranchRule | null;
     variants: Array<{ subject: string; body: string }>;
   }>;
   senders: unknown[];
@@ -254,20 +263,40 @@ export function launchProblems(campaign: LaunchInput): string[] {
     condition === 'ALWAYS' ||
     (options.textOnly !== 'all' &&
       (condition.endsWith('OPENED') ? options.openTracking : options.linkTracking));
+  const main = campaign.steps.filter((step) => branchOf(step) === 'A');
+  const label = (position: number) => {
+    const index = main.findIndex((step) => step.position === position);
+    if (index >= 0) return `Step ${index + 1}`;
+    const inB = campaign.steps.filter((step) => branchOf(step) === 'B');
+    return `Branch B step ${inB.findIndex((step) => step.position === position) + 1}`;
+  };
   const problems = [
     !campaign.leads && 'Add at least one lead.',
     !campaign.senders.length && 'Choose at least one email account.',
     !campaign.steps.length && 'Add at least one email step.',
     ...campaign.steps.flatMap((step) => [
-      !step.variants.length && `Step ${step.position + 1} has no active variant.`,
+      !step.variants.length && `${label(step.position)} has no active variant.`,
       step.position === 0 &&
         step.variants.some((variant) => !variant.subject.trim()) &&
         'Step 1 needs a subject.',
       step.variants.some((variant) => !htmlToText(variant.body)) &&
-        `Step ${step.position + 1} has an empty message.`,
+        `${label(step.position)} has an empty message.`,
       !seen(step.condition) &&
-        `Step ${step.position + 1} has a condition that needs open or link tracking.`,
+        `${label(step.position)} has a condition that needs open or link tracking.`,
+      ...[
+        ...new Set(
+          step.variants.flatMap((variant) => [
+            ...templateProblems(variant.subject),
+            ...templateProblems(variant.body),
+          ]),
+        ),
+      ].map((problem) => `${label(step.position)}: ${problem}`),
     ]),
+    ...branchProblems(campaign.steps, {
+      stopOnReply: options.stopOnReply,
+      openTracking: options.textOnly !== 'all' && options.openTracking,
+      linkTracking: options.textOnly !== 'all' && options.linkTracking,
+    }),
   ].filter((value): value is string => Boolean(value));
   return problems;
 }
@@ -421,9 +450,14 @@ export async function advanceSequence(
   const position = email.stepPosition;
   const row = await tx.campaignLead.update({
     where: { id: email.campaignLeadId },
-    data: { stepsSent: position + 1, lastContactedAt: sentAt },
+    // The caller marks the email SENT once, so the count goes up once per email.
+    data: { stepsSent: { increment: 1 }, lastContactedAt: sentAt },
     include: nextStepInclude,
   });
+  const sent = row.campaign.steps.find((step) => step.position === position);
+  if (sent && branchOf(sent) === 'B' && row.branch !== 'B') {
+    await tx.campaignLead.update({ where: { id: row.id }, data: { branch: 'B' } });
+  }
   await createNextStep(tx, row, position, { subject: email.subject, messageId }, sentAt);
 }
 
@@ -433,18 +467,31 @@ const nextStepInclude = {
   campaign: { include: stepsInclude },
 } satisfies Prisma.CampaignLeadInclude;
 
-/** Stores the email after `position`, or ends the sequence when there is none. */
+type NextStepRow = Prisma.CampaignLeadGetPayload<{ include: typeof nextStepInclude }>;
+type CampaignStep = NextStepRow['campaign']['steps'][number];
+
+/** Stores the email after `position` on the lead's path, or ends the sequence when there is none. */
 async function createNextStep(
   tx: Prisma.TransactionClient,
-  row: Prisma.CampaignLeadGetPayload<{ include: typeof nextStepInclude }>,
+  row: NextStepRow,
   position: number,
+  previous: { subject: string; messageId: string | null },
+  from: Date,
+): Promise<void> {
+  await createStepEmail(tx, row, nextStepOf(row.campaign.steps, position), previous, from);
+}
+
+/** Stores the email of `step`, due `waitDays` after `from`, or ends the sequence without a step. */
+async function createStepEmail(
+  tx: Prisma.TransactionClient,
+  row: NextStepRow,
+  step: CampaignStep | undefined,
   previous: { subject: string; messageId: string | null },
   from: Date,
 ): Promise<void> {
   const options = readOptions(row.campaign.options);
   if (row.status !== 'ACTIVE' && !(row.status === 'REPLIED' && !options.stopOnReply)) return;
 
-  const step = row.campaign.steps.find((item) => item.position === position + 1);
   const waited = from.getTime() + (step?.waitDays ?? 0) * DAY_MS;
   // An out-of-office reply holds the next step until the lead is back.
   const dueAt = new Date(Math.max(waited, row.resumeAt?.getTime() ?? 0));
@@ -529,17 +576,51 @@ export async function skipStep(
   });
 }
 
+/**
+ * A lead met the branch rule before this main-path email went out: the email
+ * is left out and the first step of branch B is planned instead, waiting its
+ * days from the lead's last email. One transaction, like skipStep.
+ */
+export async function switchBranch(
+  email: Pick<Email, 'id' | 'campaignLeadId' | 'stepPosition'>,
+  reason: string,
+  now = new Date(),
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const cancelled = await tx.email.updateMany({
+      where: { id: email.id, status: 'SCHEDULED' },
+      data: { status: 'CANCELLED', errorMessage: reason },
+    });
+    if (!cancelled.count || !email.campaignLeadId) return false;
+    const row = await tx.campaignLead.update({
+      where: { id: email.campaignLeadId },
+      data: { branch: 'B' },
+      include: nextStepInclude,
+    });
+    const last = await tx.email.findFirst({
+      where: { campaignLeadId: row.id, status: 'SENT' },
+      orderBy: { stepPosition: 'desc' },
+    });
+    const previous = { subject: last?.subject ?? '', messageId: last?.providerMessageId ?? null };
+    const from = row.lastContactedAt ?? now;
+    await createStepEmail(tx, row, firstBranchStep(row.campaign.steps), previous, from);
+    return true;
+  });
+}
+
 /** Queues the follow-up that advanceSequence stored, after its transaction commits. */
 export async function publishNextStep(
   email: Pick<Email, 'campaignLeadId' | 'stepPosition'>,
 ): Promise<void> {
   if (!email.campaignLeadId || email.stepPosition === null) return;
+  // On a branch the next position is not always one more.
   const next = await prisma.email.findFirst({
     where: {
       campaignLeadId: email.campaignLeadId,
-      stepPosition: email.stepPosition + 1,
+      stepPosition: { gt: email.stepPosition },
       status: 'SCHEDULED',
     },
+    orderBy: { stepPosition: 'asc' },
     select: { id: true, scheduledAt: true },
   });
   if (!next) return;

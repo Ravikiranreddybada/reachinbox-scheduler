@@ -33,7 +33,27 @@ export const leadFilters = z.object({
   domain: z.string().trim().max(200).optional(),
   hasLinkedin: z.enum(['true', 'false']).optional(),
   contacted: z.enum(['true', 'false']).optional(),
+  /** What the lead did with an email: in one campaign when campaignId is set. */
+  engagement: z.enum(['opened', 'clicked', 'replied', 'bounced']).optional(),
+  campaignId: z.string().cuid().optional(),
+  /** Words for PostgreSQL full-text search over the lead, its custom columns and its website summary. */
+  text: z.string().trim().max(200).optional(),
 });
+export type LeadFilters = z.infer<typeof leadFilters>;
+
+/** Up to this length a word is matched whole, so "cto" does not find "Director". */
+const SHORT_WORD = 4;
+
+/** Whole-word match without regular expressions: alone, first, last or in the middle. */
+const wholeWord = (field: 'title' | 'company' | 'location', word: string) =>
+  [
+    { equals: word },
+    { startsWith: `${word} ` },
+    { endsWith: ` ${word}` },
+    { contains: ` ${word} ` },
+    { startsWith: `${word},` },
+    { contains: ` ${word},` },
+  ].map((match) => ({ [field]: { ...match, mode: 'insensitive' as const } }));
 
 /** Comma-separated words in one filter mean "any of these". */
 const anyOf = (field: 'title' | 'company' | 'location', value?: string) =>
@@ -44,20 +64,54 @@ const anyOf = (field: 'title' | 'company' | 'location', value?: string) =>
             .split(',')
             .map((part) => part.trim())
             .filter(Boolean)
-            .map((part) => ({ [field]: { contains: part, mode: 'insensitive' as const } })),
+            .flatMap((part) =>
+              part.length <= SHORT_WORD
+                ? wholeWord(field, part)
+                : [{ [field]: { contains: part, mode: 'insensitive' as const } }],
+            ),
         },
       ]
     : [];
 
-export function leadWhere(
+const ENGAGED = {
+  opened: { emails: { some: { openedAt: { not: null } } } },
+  clicked: { emails: { some: { clickedAt: { not: null } } } },
+  replied: { repliedAt: { not: null } },
+  bounced: { emails: { some: { bouncedAt: { not: null } } } },
+} satisfies Record<string, Prisma.CampaignLeadWhereInput>;
+
+/** The most leads a full-text search returns, so one search stays a bounded query. */
+const MAX_TEXT_MATCHES = 10_000;
+
+/** Lead IDs whose words match, with PostgreSQL full-text search ('simple' keeps every language). */
+async function textMatches(userId: string, text: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT l.id FROM "Lead" l
+    LEFT JOIN "LeadResearch" r ON r."leadId" = l.id AND r.status = 'OK'
+    WHERE l."userId" = ${userId}
+      AND to_tsvector('simple', concat_ws(' ', l.email, l."firstName", l."lastName", l.company,
+            l.title, l.location, l.website, l.custom::text, r.title, r.summary))
+          @@ websearch_to_tsquery('simple', ${text})
+    LIMIT ${MAX_TEXT_MATCHES}`;
+  return rows.map((row) => row.id);
+}
+
+export async function leadWhere(
   userId: string,
-  filters: z.infer<typeof leadFilters>,
-): Prisma.LeadWhereInput {
+  filters: LeadFilters,
+): Promise<Prisma.LeadWhereInput> {
   const like = (value: string) => ({ contains: value, mode: 'insensitive' as const });
+  const inCampaign = filters.campaignId ? { campaignId: filters.campaignId } : {};
   return {
     userId,
     ...(filters.listId ? { lists: { some: { listId: filters.listId } } } : {}),
     AND: [
+      ...(filters.text ? [{ id: { in: await textMatches(userId, filters.text) } }] : []),
+      ...(filters.engagement
+        ? [{ campaigns: { some: { ...inCampaign, ...ENGAGED[filters.engagement] } } }]
+        : filters.campaignId
+          ? [{ campaigns: { some: inCampaign } }]
+          : []),
       ...(filters.q ?? '')
         .split(/\s+/)
         .filter(Boolean)

@@ -5,9 +5,11 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { FaSlack } from 'react-icons/fa6';
 import { toast } from 'sonner';
 import { API, request } from '@/lib/api';
-import { useAction, useApi } from '@/lib/query';
+import { send, useAction, useApi } from '@/lib/query';
 import { useApp } from '../AppProvider';
-import { Badge, Button, buttonClass, Card, PillTabs } from '../ui/primitives';
+import type { AiState } from '../campaign/SequenceStep';
+import { Modal } from '../ui/overlay';
+import { Badge, Button, buttonClass, Card, Field, Input, PillTabs } from '../ui/primitives';
 import { ApiKeys } from './ApiKeys';
 import { Webhooks } from './Webhooks';
 
@@ -68,9 +70,80 @@ function SlackApp() {
   );
 }
 
+/** The workspace's own Anthropic key. It goes to the server once and never comes back. */
+function ClaudeApp() {
+  const state = useApi<AiState>('/ai');
+  const ai = state.data;
+  const [open, setOpen] = useState(false);
+  const [apiKey, setApiKey] = useState('');
+  const save = useAction(() => send('PUT', '/ai/key', { apiKey: apiKey.trim() }), {
+    success: 'Key saved. AI uses it from now on.',
+    onSuccess: () => {
+      setApiKey('');
+      setOpen(false);
+      void state.refetch();
+    },
+  });
+  const remove = useAction(() => send('DELETE', '/ai/key'), {
+    success: 'Key removed.',
+    onSuccess: () => void state.refetch(),
+  });
+  const text = !ai
+    ? 'Writes drafts, variants, website summaries and AI columns. You review each one.'
+    : ai.source === 'workspace'
+      ? `Uses this workspace's own Anthropic key, added ${new Date(ai.keySetAt!).toLocaleDateString()}. The key is stored encrypted and is never shown again.`
+      : ai.source === 'server'
+        ? 'Uses the server key. Add your own key to use your own Anthropic account.'
+        : 'Off. Add an Anthropic key to write drafts, variants, website summaries and AI columns. Every screen works without it.';
+  return (
+    <App
+      icon={<Sparkles size={20} aria-hidden />}
+      title="Claude"
+      text={text}
+      state={
+        ai && <Badge tone={ai.enabled ? 'success' : 'neutral'}>{ai.enabled ? 'On' : 'Off'}</Badge>
+      }
+    >
+      <div className="flex gap-2">
+        {ai?.source === 'workspace' && (
+          <Button variant="soft" busy={remove.isPending} onClick={() => remove.mutate()}>
+            Remove Key
+          </Button>
+        )}
+        <Button variant="soft" onClick={() => setOpen(true)}>
+          {ai?.source === 'workspace' ? 'Replace Key' : 'Add Your Key'}
+        </Button>
+      </div>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Your Anthropic key"
+        description="SupMail checks the key with Anthropic, then stores it encrypted for this workspace. Admins and owners can change it."
+        footer={
+          <Button
+            busy={save.isPending}
+            disabled={apiKey.trim().length < 20}
+            onClick={() => save.mutate()}
+          >
+            Check and Save
+          </Button>
+        }
+      >
+        <Field label="API key" hint="From console.anthropic.com › API keys">
+          <Input
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            onChange={(event) => setApiKey(event.target.value)}
+          />
+        </Field>
+      </Modal>
+    </App>
+  );
+}
+
 export function Integrations() {
   const [tab, setTab] = useState<'apps' | 'webhooks' | 'keys'>('apps');
-  const ai = useApi<{ enabled: boolean }>('/ai').data?.enabled;
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
@@ -117,16 +190,7 @@ export function Integrations() {
                 Add Webhook
               </Button>
             </App>
-            <App
-              icon={<Sparkles size={20} aria-hidden />}
-              title="Claude"
-              text="Writes drafts for sequences and replies. You review each draft. The server needs an API key in ANTHROPIC_API_KEY."
-              state={
-                ai !== undefined && (
-                  <Badge tone={ai ? 'success' : 'neutral'}>{ai ? 'On' : 'Off'}</Badge>
-                )
-              }
-            />
+            <ClaudeApp />
           </div>
         </>
       )}

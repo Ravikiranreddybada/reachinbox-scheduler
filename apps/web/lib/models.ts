@@ -34,10 +34,15 @@ export interface Variant {
   attachments?: AttachmentInfo[];
 }
 export type StepCondition = 'ALWAYS' | 'OPENED' | 'NOT_OPENED' | 'CLICKED' | 'NOT_CLICKED';
+export type BranchRule = 'OPENED' | 'CLICKED' | 'REPLIED';
 export interface Step {
   id?: string;
   waitDays: number;
   condition?: StepCondition;
+  /** "A" is the main path, "B" the branch. */
+  branch?: 'A' | 'B';
+  /** On a main-path step: leads who meet this before the next email move to branch B. */
+  branchOn?: BranchRule | null;
   /** Copies for this step only, on top of the campaign's CC and BCC. */
   cc?: string[];
   bcc?: string[];
@@ -121,6 +126,22 @@ export interface Lead {
   emailCheckNote: string;
   lists: Array<{ id: string; name: string }>;
   campaigns: number;
+  /** A short summary of the lead's website, when research ran. */
+  research?: {
+    status: 'PENDING' | 'OK' | 'FAILED';
+    url: string;
+    summary: string;
+    method: 'ai' | 'page';
+    error: string;
+  } | null;
+}
+export interface AiColumn {
+  id: string;
+  name: string;
+  prompt: string;
+  useResearch: boolean;
+  createdAt: string;
+  counts: Partial<Record<'PENDING' | 'DRAFT' | 'APPROVED' | 'REJECTED' | 'FAILED', number>>;
 }
 export interface CampaignLead {
   id: string;

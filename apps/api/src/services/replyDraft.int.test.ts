@@ -9,7 +9,7 @@ import { activateCampaign } from './sequence.js';
 
 /** No test calls the real AI service. */
 const ai = vi.hoisted(() => ({ writeDraft: vi.fn(), sortReply: vi.fn() }));
-vi.mock('./ai.js', () => ({ aiEnabled: true, ...ai }));
+vi.mock('./ai.js', () => ({ aiEnabledFor: async () => true, ...ai }));
 
 beforeEach(async () => {
   await redis.flushdb();

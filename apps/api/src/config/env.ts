@@ -145,6 +145,16 @@ const schema = z
     QUARANTINE_BOUNCE_PERCENT: z.coerce.number().min(1).max(100).default(10),
     /** An out-of-office return date further away than this is not trusted. */
     OUT_OF_OFFICE_MAX_DAYS: z.coerce.number().int().min(1).max(365).default(60),
+    /** Website research and AI columns: jobs that run at once in the worker. */
+    ENRICH_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+    /** The most bytes read from one web page or shared sheet. */
+    FETCH_MAX_BYTES: z.coerce.number().int().min(10_000).max(20_000_000).default(2_000_000),
+    /** The most leads one AI column or research run takes at a time. */
+    AI_COLUMN_MAX_LEADS: z.coerce.number().int().min(1).max(10_000).default(500),
+    /** The shortest time between two automatic refreshes of a Google Sheet. */
+    SHEET_REFRESH_MIN_HOURS: z.coerce.number().int().min(1).max(720).default(6),
+    /** The most rows in one lead export. */
+    LEAD_EXPORT_MAX_ROWS: z.coerce.number().int().min(100).max(1_000_000).default(50_000),
     /** From address of account mail, such as a password reset. Default: ETHEREAL_USER. */
     SYSTEM_MAIL_FROM: optionalString,
     SLACK_CLIENT_ID: optionalString,

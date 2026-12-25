@@ -1,37 +1,34 @@
-import Papa from 'papaparse';
-import { download } from '@/lib/leadCsv';
-import type { Lead, Paged } from '@/lib/models';
-import { type Params, send, withParams } from '@/lib/query';
+import { API, ApiError } from '@/lib/api';
+import { type Params, withParams } from '@/lib/query';
 
-const COLUMNS = [
-  'email',
-  'firstName',
-  'lastName',
-  'company',
-  'title',
-  'location',
-  'phone',
-  'website',
-  'linkedin',
-] as const;
-const PAGE = 100;
-
-/** Reads all pages of matching leads and saves them as one CSV file. */
+/**
+ * Downloads the leads that match the filters as one CSV file. The server
+ * builds the file (with custom columns, formula cells made harmless) and
+ * keeps the export in the history. Returns the number of leads.
+ */
 export async function exportLeads(filters: Params, name: string): Promise<number> {
-  const rows: Lead[] = [];
-  for (let page = 1; ; page += 1) {
-    const result = await send<Paged<Lead>>(
-      'GET',
-      withParams('/leads', { ...filters, page, limit: PAGE }),
-    );
-    rows.push(...result.items);
-    if (!result.items.length || rows.length >= result.total) break;
+  const { page: _page, limit: _limit, ...rest } = filters;
+  const response = await fetch(`${API}${withParams('/api/leads/export', rest)}`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(error.error || `Export failed (${response.status})`, response.status);
   }
-  const csv = Papa.unparse(
-    rows.map((lead) => COLUMNS.map((column) => lead[column])),
-    // A cell that starts like a formula could run in a spreadsheet, so it is made harmless.
-    { escapeFormulae: true },
-  );
-  download(`${name.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`, `${COLUMNS.join(',')}\n${csv}`);
-  return rows.length;
+  const text = await response.text();
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  const link = Object.assign(document.createElement('a'), {
+    href: url,
+    download: `${name.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`,
+  });
+  link.click();
+  URL.revokeObjectURL(url);
+  // Quoted cells can hold line breaks, so rows are counted outside quotes.
+  let rows = 0;
+  let quoted = false;
+  for (const char of text) {
+    if (char === '"') quoted = !quoted;
+    else if (char === '\n' && !quoted) rows += 1;
+  }
+  return Math.max(0, rows - 1);
 }

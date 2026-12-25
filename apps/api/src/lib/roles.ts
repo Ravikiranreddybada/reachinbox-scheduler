@@ -17,7 +17,7 @@ export const atLeast = (role: Role, needed: Role) => RANK[role] >= RANK[needed];
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Writes that need more than MEMBER, by path prefix. */
-const ADMIN_PREFIXES = ['/api/api-keys', '/api/webhooks'];
+const ADMIN_PREFIXES = ['/api/api-keys', '/api/webhooks', '/api/ai/key'];
 
 /**
  * Routes that check the role themselves, because they act on a workspace named

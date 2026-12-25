@@ -43,6 +43,15 @@ async function rotate() {
     await prisma.webhook.update({ where: { id: row.id }, data: { secret } });
     rotated += 1;
   }
+  for (const row of await prisma.user.findMany({
+    where: { aiKey: { not: null } },
+    select: { id: true, aiKey: true },
+  })) {
+    const aiKey = reencrypt(row.aiKey);
+    if (!aiKey) continue;
+    await prisma.user.update({ where: { id: row.id }, data: { aiKey } });
+    rotated += 1;
+  }
   logger.info({ event: 'secrets.rotated', rotated });
 }
 

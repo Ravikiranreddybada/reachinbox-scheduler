@@ -72,6 +72,8 @@ SMTP send with a stable `Message-ID: <emailId@supmail.local>` (IDs on the old `@
 Campaign rules run before the slot reservation, on every attempt:
 
 - **Conditions.** A follow-up can depend on an open or a click of an earlier email. If the condition is not met, one transaction cancels that email and creates the next step, so a crash cannot end the sequence early.
+- **Branches.** A main-path step can carry a rule (opened, clicked, replied). Before the next main-path email goes out, the gate checks the rule; when it is met, one transaction (`switchBranch`) cancels that email, sets `CampaignLead.branch = 'B'` and creates the first B step, due its wait days after the lead's last email. After the last main step, the first B step goes out only when the rule is met, else the lead completes. Main steps have the lower positions, so a lead's emails always go up in position and `stepKey` still makes each step once.
+- **Template blocks.** `{% if name %}…{% else %}…{% endif %}` is applied after `{a|b}` and before variables, so a left-out block cannot leave an empty variable.
 - **New leads first.** With this option a follow-up moves to the next sending day while first emails still need the places of today.
 - **Slow start.** The daily limit of an account can begin low and grow each UTC day up to its normal limit.
 - **Wording.** `{a|b}` picks one text per lead and step from a hash, so an edit or a retry gives the same text. It runs before lead values are filled in.
@@ -98,6 +100,8 @@ At API and worker startup and every `RECONCILE_INTERVAL_MS` in both the API and 
 1. `PROCESSING` rows with an expired lease → `SCHEDULED`.
 2. Every `SCHEDULED` row due within the queue horizon must own a live job (waiting, delayed, active, prioritized). A missing, completed, or failed job is recreated with the same ID. States are fetched in batches of 50. Rows beyond the horizon are not read; they are queued when they come into range.
 3. Search-sync work parked in the outbox is published and removed.
+
+The worker's `tasks` queue (website research, AI column values, Google Sheets refreshes) follows the same rule. Each task is a row first (`LeadResearch` or `LeadAiValue` with status `PENDING`, `LeadSheet.nextRefreshAt`), and the job ID names that row and its version. At worker start `recoverTasks` queues every pending row again and every timed sheet refresh; a sheet job whose due time no longer matches `nextRefreshAt` does nothing.
 
 ## Failure matrix
 
@@ -141,7 +145,9 @@ Writes are state-based: the sync job loads the current row and indexes it with `
 - Preflight and launch share `services/leadChecks.ts` (who is skipped and why) and `planFirstSends` (when each first email goes out), so preflight shows exactly what launch does.
 - Outlook sign-in uses PKCE and a signed state that is bound to the signed-in user.
 - Writes: Origin must equal the dashboard; cross-site Fetch-Metadata is rejected.
-- Slack webhook URL and token, webhook secrets, SMTP and IMAP passwords, and Google and Microsoft mailbox refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
+- Outside fetches for research and Google Sheets use `safeHttp.fetchPage`: only public addresses (checked on the socket's real address), at most 3 redirects with each new address checked again, at most `FETCH_MAX_BYTES`, and only the content types asked for. A sheet link must be on `docs.google.com`. Page text goes to Claude inside `<data>` tags with an instruction never to follow it.
+- A workspace's own Anthropic key is checked with the Models API before it is stored, stored with AES-256-GCM in `User.aiKey`, and never returned by any route. Only admins and owners can set or remove it.
+- Slack webhook URL and token, webhook secrets, the workspace AI key, SMTP and IMAP passwords, and Google and Microsoft mailbox refresh tokens are encrypted with AES-256-GCM (`enc:v1:` prefix, random IV, authenticated). `DATA_ENCRYPTION_KEY` is required (no derived fallback). Rotate by moving the old key to `DATA_ENCRYPTION_KEY_PREVIOUS` and running `pnpm rotate-secrets`.
 - Elasticsearch runs with security on in docker-compose; the API signs in as `elastic`. Disconnect revokes the token at Slack and always removes the local record.
 - Bull Board is restricted to operator emails; `/metrics` can require a bearer token.
 - Logs redact cookies, authorization headers, webhook URLs, and tokens.

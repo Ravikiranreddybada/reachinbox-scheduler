@@ -1,6 +1,7 @@
 import type { IconType } from 'react-icons';
 import {
   MdAssignmentTurnedIn,
+  MdAutoAwesome,
   MdBarChart,
   MdHourglassTop,
   MdInbox,
@@ -37,6 +38,7 @@ export const MAIN_NAV: NavItem[] = [
   },
   { href: '/queue', label: 'Send Queue', Icon: MdHourglassTop },
   { href: '/lead-list', label: 'Lead Lists', Icon: MdViewList },
+  { href: '/ai-columns', label: 'AI Columns', Icon: MdAutoAwesome },
   { href: '/onebox', label: 'Onebox', Icon: MdInbox, tabBar: true },
   { href: '/analytics', label: 'Analytics', Icon: MdBarChart, tabBar: true },
   { href: '/website-visitor', label: 'Website Visitors', Icon: MdLanguage },
