@@ -6,8 +6,8 @@ Next.js dashboard for the outreach app. Cookie session; live status changes over
 
 | Route                                            | Screen                                                                                    |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `/signin`, `/signup`                             | Google OAuth and email + password                                                         |
-| `/forgot-password`, `/reset-password`            | Password reset by email                                                                   |
+| `/signin`, `/signup`                             | Google OAuth and email + password; a new password account confirms its address first      |
+| `/forgot-password`, `/reset-password`            | Password reset by email, offered when the server can deliver account mail                 |
 | `/home`                                          | Setup steps                                                                               |
 | `/campaigns`, `/campaign/[id]`                   | Campaign table and builder                                                                |
 | `/lead-finder`, `/lead-list`, `/lead-list/[id]`  | Search over own leads, and lists                                                          |

@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { API, request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { EMAIL_RE } from '@/lib/format';
@@ -153,6 +153,13 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const [error, setError] = useState(redirectError(params.get('auth_error')));
   const [busy, setBusy] = useState(false);
   const canReset = usePasswordReset();
+  const [checkMail, setCheckMail] = useState(false);
+  // From the confirmation email. After "#", so no server log sees it.
+  const verify = useSyncExternalStore(
+    () => () => undefined,
+    () => new URLSearchParams(window.location.hash.slice(1)).get('verify') ?? '',
+    () => '',
+  );
 
   // Already signed in? Skip the form.
   useEffect(() => {
@@ -175,14 +182,15 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
     setError('');
     setBusy(true);
     try {
-      await request(signup ? '/auth/signup' : '/auth/login', {
+      const answer = (await request(signup ? '/auth/signup' : '/auth/login', {
         method: 'POST',
         body: JSON.stringify({
           email,
           password: form.password,
-          ...(signup ? { name: form.name.trim() } : {}),
+          ...(signup ? { name: form.name.trim() } : verify ? { confirm: verify } : {}),
         }),
-      });
+      })) as { verify?: boolean };
+      if (answer.verify) return setCheckMail(true);
       router.replace('/home');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not sign in.');
@@ -205,6 +213,13 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
         <span className="h-px flex-1 bg-[#262626]" /> or
         <span className="h-px flex-1 bg-[#262626]" />
       </div>
+      {(checkMail || (verify && !signup)) && (
+        <p role="status" className="text-center text-sm text-neutral-600">
+          {checkMail
+            ? `Check ${form.email.trim()} for a link. Open it, then log in there.`
+            : 'Log in with your password to confirm your email.'}
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded-lg bg-error-100 px-3 py-2 text-sm text-error-700">
           {error}

@@ -22,7 +22,13 @@ import { z } from 'zod';
 import { logger } from '../lib/logger.js';
 import { claimAccount } from '../services/accountClaim.js';
 import { inBackground } from '../services/activity.js';
-import { requestReset, resetPassword, systemMailEnabled } from '../services/passwordReset.js';
+import {
+  isEmailCheckToken,
+  requestEmailCheck,
+  requestReset,
+  resetPassword,
+  systemMailEnabled,
+} from '../services/passwordReset.js';
 
 const router = Router();
 const key = new TextEncoder().encode(env.SESSION_SECRET);
@@ -146,6 +152,8 @@ const signup = credentials.extend({
   name: z.string().trim().min(1, 'Enter your name.').max(120),
 });
 
+const login = credentials.extend({ confirm: z.string().max(2000).optional() });
+
 const attemptLimit = redisRateLimit({
   bucket: 'login',
   limit: 10,
@@ -164,7 +172,7 @@ router.post(
   '/login',
   attemptLimit,
   asyncHandler(async (req, res) => {
-    const { email, password } = readForm(credentials, req.body);
+    const { email, password, confirm } = readForm(login, req.body);
     // Taken before the password is read. If sessions end during the slow check, this one ends too.
     const startedAt = Date.now();
     const user = await prisma.user.findUnique({ where: { email } });
@@ -173,6 +181,18 @@ router.post(
     }
     if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
       throw new HttpError(401, 'Incorrect email or password.');
+    }
+    // Without account mail nobody could get the link, so nobody is asked for it.
+    if (user.awaitingEmailCheck && systemMailEnabled) {
+      if (!confirm || !(await isEmailCheckToken(confirm, user.id))) {
+        await requestEmailCheck(user);
+        throw new HttpError(
+          403,
+          'Confirm your email first. Open the link we sent you, then log in there.',
+          'EMAIL_NOT_VERIFIED',
+        );
+      }
+      await prisma.user.update({ where: { id: user.id }, data: { awaitingEmailCheck: false } });
     }
     logger.info({ event: 'auth.login', userId: user.id });
     res
@@ -187,7 +207,14 @@ router.post(
   asyncHandler(async (req, res) => {
     const { name, email, password } = readForm(signup, req.body);
     const user = await prisma.user
-      .create({ data: { name, email, passwordHash: await hashPassword(password) } })
+      .create({
+        data: {
+          name,
+          email,
+          passwordHash: await hashPassword(password),
+          awaitingEmailCheck: systemMailEnabled,
+        },
+      })
       .catch((error) => {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
           throw new HttpError(409, 'An account with this email exists. Log in instead.');
@@ -195,6 +222,10 @@ router.post(
         throw error;
       });
     logger.info({ event: 'auth.signup', userId: user.id });
+    if (user.awaitingEmailCheck) {
+      await requestEmailCheck(user);
+      return void res.status(202).json({ verify: true });
+    }
     res
       .cookie('session', await issueSession(user.id), sessionCookieOptions)
       .status(201)

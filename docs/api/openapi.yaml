@@ -660,7 +660,7 @@ paths:
         '200': { description: Prometheus text exposition }
   /auth/signup:
     post:
-      summary: 'Create an account with name, email and password'
+      summary: 'Create an account with name, email and password. 201 signs in; 202 {verify: true} when the server can deliver account mail, and a confirmation link is sent'
       security: []
       responses:
         '2XX': { description: OK }
@@ -671,7 +671,7 @@ paths:
           }
   /auth/login:
     post:
-      summary: 'Log in with email and password'
+      summary: 'Log in with email and password (confirm: the token from the confirmation email). 403 EMAIL_NOT_VERIFIED when a new address is not confirmed yet'
       security: []
       responses:
         '2XX': { description: OK }

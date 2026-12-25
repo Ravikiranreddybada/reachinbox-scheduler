@@ -20,6 +20,8 @@ model User {
   googleId          String?            @unique
   passwordHash      String?
   email             String             @unique
+  /// A new password account that has not yet opened the link sent to its address.
+  awaitingEmailCheck Boolean           @default(false)
   name              String
   avatarUrl         String?
   createdAt         DateTime           @default(now())

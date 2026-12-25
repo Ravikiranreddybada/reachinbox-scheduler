@@ -5,7 +5,7 @@ import { env } from '../config/env.js';
 import { systemMailRoute } from '../domain/systemMail.js';
 import { HttpError } from '../http/errors.js';
 import { endSessions } from '../lib/auth.js';
-import { prisma } from '../lib/infra.js';
+import { prisma, redis } from '../lib/infra.js';
 import { hashPassword } from '../lib/password.js';
 import { enqueueDeliveries } from '../queues/emailQueue.js';
 
@@ -22,6 +22,11 @@ export const systemMailEnabled = Boolean(systemFrom);
 const BODY = `<p>Someone asked to reset the password of this account.</p>
 <p><a href="${PLACEHOLDER}">Choose a new password</a></p>
 <p>The link works for one hour and one time. If you did not ask for it, ignore this email.</p>`;
+
+const CHECK_PLACEHOLDER = '{{verifyLink}}';
+const CHECK_BODY = `<p>Someone made a SupMail account with this address.</p>
+<p><a href="${CHECK_PLACEHOLDER}">Confirm it and log in</a></p>
+<p>The link works for one day and asks for the password of the account. If you did not sign up, ignore this email.</p>`;
 
 /** Changes with the password, so a used link stops working. */
 const fingerprint = (passwordHash: string | null) =>
@@ -45,7 +50,50 @@ export async function requestReset(address: string): Promise<void> {
     where: { email: address, ownerId: null, id: { not: SYSTEM_USER } },
     select: { id: true },
   });
-  if (!user || !systemFrom) return;
+  if (!user) return;
+  await queueAccountMail(address, {
+    key: 'system:password-reset',
+    name: 'Password reset',
+    subject: 'Reset your password',
+    body: BODY,
+  });
+}
+
+/** One link each few minutes, however often the sign-in form is sent. */
+export async function requestEmailCheck(user: { id: string; email: string }): Promise<void> {
+  const first = await redis.set(`email-check:${user.id}`, '1', 'EX', 300, 'NX');
+  if (!first) return;
+  await queueAccountMail(user.email, {
+    key: 'system:email-check',
+    name: 'Email check',
+    subject: 'Confirm your email address',
+    body: CHECK_BODY,
+  });
+}
+
+/**
+ * The link alone is not enough: the sign-in form also asks for the password, so
+ * a person who opens a link they did not ask for confirms nothing.
+ */
+export const emailCheckToken = (userId: string) =>
+  new SignJWT({ use: 'email-check' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setExpirationTime('24h')
+    .sign(key);
+
+export async function isEmailCheckToken(token: string, userId: string): Promise<boolean> {
+  return jwtVerify(token, key, { algorithms: ['HS256'], subject: userId })
+    .then(({ payload }) => payload.use === 'email-check')
+    .catch(() => false);
+}
+
+async function queueAccountMail(
+  address: string,
+  mail: { key: string; name: string; subject: string; body: string },
+): Promise<void> {
+  if (!systemFrom) return;
   await prisma.sender.createMany({
     data: [{ userId: SYSTEM_USER, email: systemFrom, displayName: env.ETHEREAL_FROM_NAME }],
     skipDuplicates: true,
@@ -54,11 +102,11 @@ export async function requestReset(address: string): Promise<void> {
     data: [
       {
         userId: SYSTEM_USER,
-        idempotencyKey: 'system:password-reset',
+        idempotencyKey: mail.key,
         payloadHash: 'system',
         kind: 'SYSTEM',
-        name: 'Password reset',
-        body: BODY,
+        name: mail.name,
+        body: mail.body,
       },
     ],
     skipDuplicates: true,
@@ -68,9 +116,7 @@ export async function requestReset(address: string): Promise<void> {
       where: { userId_email: { userId: SYSTEM_USER, email: systemFrom } },
     }),
     prisma.campaign.findUniqueOrThrow({
-      where: {
-        userId_idempotencyKey: { userId: SYSTEM_USER, idempotencyKey: 'system:password-reset' },
-      },
+      where: { userId_idempotencyKey: { userId: SYSTEM_USER, idempotencyKey: mail.key } },
     }),
   ]);
   const email = await prisma.email.create({
@@ -79,7 +125,7 @@ export async function requestReset(address: string): Promise<void> {
       senderId: sender.id,
       campaignId: campaign.id,
       recipient: address,
-      subject: 'Reset your password',
+      subject: mail.subject,
       scheduledAt: new Date(),
       idempotencyKey: randomUUID(),
     },
@@ -92,11 +138,14 @@ export async function fillSystemBody(
   email: Pick<Email, 'recipient'>,
   body: string,
 ): Promise<string> {
-  if (!body.includes(PLACEHOLDER)) return body;
+  const check = body.includes(CHECK_PLACEHOLDER);
+  if (!check && !body.includes(PLACEHOLDER)) return body;
   const user = await prisma.user.findUniqueOrThrow({ where: { email: email.recipient } });
   // After "#", so the token never reaches a web server log.
-  const link = `${env.WEB_ORIGIN}/reset-password#${await resetToken(user)}`;
-  return body.replaceAll(PLACEHOLDER, link);
+  const link = check
+    ? `${env.WEB_ORIGIN}/signin#verify=${await emailCheckToken(user.id)}`
+    : `${env.WEB_ORIGIN}/reset-password#${await resetToken(user)}`;
+  return body.replaceAll(check ? CHECK_PLACEHOLDER : PLACEHOLDER, link);
 }
 
 export async function resetPassword(token: string, password: string): Promise<void> {
@@ -114,7 +163,8 @@ export async function resetPassword(token: string, password: string): Promise<vo
   await prisma.$transaction(async (tx) => {
     const changed = await tx.user.updateMany({
       where: { id: user.id, passwordHash: user.passwordHash },
-      data: { passwordHash },
+      // The link reached this address, so the address is proved as well.
+      data: { passwordHash, awaitingEmailCheck: false },
     });
     if (!changed.count) throw invalid();
     // Keys do not depend on the password, so they would outlive the reset.
