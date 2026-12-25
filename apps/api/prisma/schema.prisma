@@ -841,8 +841,10 @@ model EmailEvent {
   count      Int          @default(1)
   at         DateTime     @default(now())
   lastAt     DateTime     @default(now())
+  /// The order of writing, from the database. "at" comes from two clocks.
+  seq        Int          @default(autoincrement())
 
-  @@index([emailId, at])
+  @@index([emailId, seq])
 }
 
 /// A short summary of the lead's website, fetched through safeHttp.

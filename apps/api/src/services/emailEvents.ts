@@ -23,7 +23,7 @@ export async function recordEmailEvent(
   try {
     const last = await prisma.emailEvent.findFirst({
       where: { emailId },
-      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      orderBy: { seq: 'desc' },
       select: { id: true, kind: true, message: true },
     });
     if (last && last.kind === kind && last.message === message && kind !== 'server_reply') {
@@ -42,7 +42,7 @@ export async function recordEmailEvent(
 export async function emailTimeline(emailId: string) {
   return prisma.emailEvent.findMany({
     where: { emailId },
-    orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    orderBy: { seq: 'asc' },
     select: {
       id: true,
       kind: true,
