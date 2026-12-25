@@ -297,7 +297,7 @@ Useful URLs: dashboard `http://localhost:3000`, readiness `http://localhost:4000
 ## 🧪 Verification
 
 ```bash
-pnpm verify             # format, unit tests, strict type-check (src + tests), production builds
+pnpm verify             # format, lint, unit tests, strict type-check (API and web), production builds
 pnpm test:integration   # needs `docker compose up -d`; uses a throwaway schema and Redis DB 15
 pnpm loadtest           # throughput and invariants with several competing worker replicas
 ```

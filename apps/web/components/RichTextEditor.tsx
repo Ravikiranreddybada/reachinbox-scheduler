@@ -73,7 +73,7 @@ export function RichTextEditor({
     const node = area.current;
     if (!node) return;
     normalizeIndents(node);
-    const text = node.innerText.replace(/​/g, '').trim();
+    const text = node.innerText.replace(/\u200B/g, '').trim();
     setEmpty(!text && !node.querySelector('img,ul,ol,hr'));
     onChange(text ? node.innerHTML : '', text);
   }, [onChange]);

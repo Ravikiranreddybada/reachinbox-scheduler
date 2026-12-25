@@ -12,9 +12,9 @@ export function Avatar({
   green?: boolean;
 }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.4) };
-  // eslint-disable-next-line @next/next/no-img-element
   if (src)
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         className="avatar shrink-0 rounded-full object-cover"
         src={src}
