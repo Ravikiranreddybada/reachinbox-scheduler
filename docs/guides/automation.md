@@ -51,7 +51,7 @@ and two headers:
 - `X-Webhook-Event`: the event name.
 - `X-Webhook-Signature`: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the webhook secret>`.
 
-Check the signature and that `t` is recent before you trust a call. Answer with any 2xx. SupMail retries a failed call up to 6 times with growing gaps; an answer of `410 Gone` stops the retries. The delivery log (⋯ › Last deliveries) shows each call and its answer. **Replay** sends one delivery again, and **Replay Failed (24 h)** sends every failed delivery of the last day again. A replay is a new delivery with its own `id` and a `replayOf` field that names the original, so your tool can skip what it already handled.
+Check the signature and that `t` is recent before you trust a call. Answer with any 2xx. SupMail retries a failed call up to 6 times with growing gaps; an answer of `410 Gone` stops the retries. The delivery log (⋯ › Last deliveries) shows each call and its answer. **Replay** sends one delivery again, and **Replay Failed (24 h)** sends every failed delivery of the last day again. A replay is a new delivery with its own `id` and a `replayOf` field that names the original, so your tool can skip what it already handled. If SupMail still has tries left for a delivery, the replay does the next try at once and makes no second delivery, so one event does not arrive twice.
 
 ## 3. Tool by tool
 

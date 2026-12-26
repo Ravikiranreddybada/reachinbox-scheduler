@@ -2,13 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../http/asyncHandler.js';
+import { env } from '../config/env.js';
 import { HttpError } from '../http/errors.js';
 import { idParam } from '../http/pagination.js';
+import { redisRateLimit } from '../http/rateLimit.js';
 import { roleIn, sessionCookieOptions, WORKSPACE_COOKIE } from '../lib/auth.js';
 import { prisma } from '../lib/infra.js';
 import { atLeast, ROLE_DENIED } from '../lib/roles.js';
 import { accountSettings } from '../services/accountSettings.js';
+import { inBackground, notify } from '../services/activity.js';
 import { recordAudit } from '../services/audit.js';
+import { deleteWorkspace } from '../services/workspaceDelete.js';
+import { inviteToWorkspace, joinByToken } from '../services/workspaceInvites.js';
 
 const nameSchema = z.object({ name: z.string().trim().min(1).max(80) });
 const memberRole = z.enum(['ADMIN', 'MEMBER', 'VIEWER']);
@@ -34,20 +39,30 @@ workspaceRoutes.get(
           orderBy: { createdAt: 'asc' },
           include: { user: { select: { id: true, name: true, email: true } } },
         },
+        invites: {
+          where: { expiresAt: { gt: new Date() } },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, email: true, role: true, expiresAt: true },
+        },
       },
     });
     res.json({
       activeId: req.userId,
       items: rows.map((row) => {
         const owned = row.id === me || row.ownerId === me;
+        const role = owned
+          ? 'OWNER'
+          : (row.members.find((member) => member.userId === me)?.role ?? 'VIEWER');
         return {
           id: row.id,
           name: row.ownerId ? row.name : `${row.name}'s workspace`,
           personal: !row.ownerId,
           owned,
-          role: owned ? 'OWNER' : (row.members.find((m) => m.userId === me)?.role ?? 'VIEWER'),
+          role,
           createdAt: row.createdAt,
           members: row.members.map((member) => ({ ...member.user, role: member.role })),
+          // Only the people who manage members see who is invited.
+          invites: atLeast(role, 'ADMIN') ? row.invites : [],
         };
       }),
     });
@@ -99,30 +114,108 @@ workspaceRoutes.patch(
   }),
 );
 
+/** Everything in the workspace goes with it, for every member. */
+workspaceRoutes.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const id = await ownedWorkspace(req);
+    const { name } = await prisma.user.findUniqueOrThrow({ where: { id }, select: { name: true } });
+    const { emails } = await deleteWorkspace(id);
+    // Its own log is gone, so the entry goes to the personal workspace of the owner.
+    await recordAudit(req, 'workspace.deleted', { name, emails }, req.accountId!, id);
+    if (req.cookies?.[WORKSPACE_COOKIE] === id) {
+      res.clearCookie(WORKSPACE_COOKIE, { ...sessionCookieOptions, maxAge: undefined });
+    }
+    res.status(204).end();
+  }),
+);
+
+/** Joins the workspace of an invite link and opens it. */
+workspaceRoutes.post(
+  '/invites/accept',
+  asyncHandler(async (req, res) => {
+    const { token } = z.object({ token: z.string().min(20).max(2000) }).parse(req.body);
+    const id = await joinByToken(req.accountId!, token);
+    res.cookie(WORKSPACE_COOKIE, id, sessionCookieOptions).json({ activeId: id });
+  }),
+);
+
+workspaceRoutes.delete(
+  '/:id/invites/:inviteId',
+  asyncHandler(async (req, res) => {
+    const id = await managedWorkspace(req);
+    const inviteId = String(req.params.inviteId);
+    const invite = await prisma.workspaceInvite.findFirst({
+      where: { id: inviteId, workspaceId: id },
+    });
+    if (invite) {
+      await prisma.workspaceInvite.deleteMany({ where: { id: invite.id } });
+      await recordAudit(req, 'member.invite_cancelled', { email: invite.email }, id, invite.id);
+    }
+    res.status(204).end();
+  }),
+);
+
+/** Every invite can send an email to a stranger, so one person cannot send many. */
+const inviteLimit = redisRateLimit({
+  bucket: 'workspace-invite',
+  limit: env.INVITE_HOURLY_LIMIT,
+  windowMs: 60 * 60_000,
+  subject: (req) => req.accountId!,
+});
+
+/** Adds a person who has an account. Anyone else gets an invite by email. */
 workspaceRoutes.post(
   '/:id/members',
+  inviteLimit,
   asyncHandler(async (req, res) => {
     const id = await managedWorkspace(req);
     const { email, role } = z
       .object({
-        email: z.string().trim().toLowerCase().email(),
+        email: z.string().trim().toLowerCase().email().max(254),
         role: memberRole.default('MEMBER'),
       })
       .parse(req.body);
     const member = await prisma.user.findFirst({ where: { email, ownerId: null } });
-    if (!member) throw new HttpError(404, 'This person must sign up first.');
+    if (!member) {
+      const { invite, sentFrom, link } = await inviteToWorkspace(id, req.accountId!, email, role);
+      const details = { email, role, emailed: Boolean(sentFrom) };
+      await recordAudit(req, 'member.invited', details, id, invite.id);
+      return void res.status(202).json({ invite, sentFrom, link });
+    }
     if (await prisma.user.count({ where: { id, ownerId: member.id } })) {
       throw new HttpError(409, 'This person owns the workspace already.');
     }
+    const known = await prisma.workspaceMember.count({
+      where: { workspaceId: id, userId: member.id },
+    });
     await prisma.workspaceMember.upsert({
       where: { workspaceId_userId: { workspaceId: id, userId: member.id } },
       create: { workspaceId: id, userId: member.id, role },
       update: { role },
     });
+    await prisma.workspaceInvite.deleteMany({ where: { workspaceId: id, email } });
+    if (!known) inBackground(tellAdded(member.id, id), 'member.added_notice');
     await recordAudit(req, 'member.added', { memberId: member.id, email, role }, id);
     res.status(201).json({ id: member.id, name: member.name, email, role });
   }),
 );
+
+/** An admin who lost that role must not come back through an invite of their own. */
+const endInvitesBy = (workspaceId: string, invitedById: string) =>
+  prisma.workspaceInvite.deleteMany({ where: { workspaceId, invitedById } });
+
+async function tellAdded(memberId: string, workspaceId: string): Promise<void> {
+  const { name } = await prisma.user.findUniqueOrThrow({
+    where: { id: workspaceId },
+    select: { name: true },
+  });
+  await notify(memberId, {
+    type: 'workspace.added',
+    title: `You were added to ${name}`,
+    body: 'Open it from the workspace menu at the top.',
+  });
+}
 
 workspaceRoutes.patch(
   '/:id/members/:userId',
@@ -135,6 +228,7 @@ workspaceRoutes.patch(
       data: { role },
     });
     if (!result.count) throw new HttpError(404, 'Member not found');
+    if (role !== 'ADMIN') await endInvitesBy(id, userId);
     await recordAudit(req, 'member.role_changed', { memberId: userId, role }, id);
     res.json({ id: userId, role });
   }),
@@ -150,6 +244,7 @@ workspaceRoutes.delete(
     const result = await prisma.workspaceMember.deleteMany({
       where: { workspaceId: id, userId },
     });
+    await endInvitesBy(id, userId);
     if (result.count) await recordAudit(req, 'member.removed', { memberId: userId }, id);
     res.status(204).end();
   }),

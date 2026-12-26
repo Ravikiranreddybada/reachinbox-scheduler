@@ -7,6 +7,7 @@ import { prisma, redis } from '../lib/infra.js';
 import { emailQueue, searchSyncQueue } from '../queues/emailQueue.js';
 import { taskQueue } from '../queues/taskQueue.js';
 import { webhookQueue } from './activity.js';
+import { replayDeliveries } from './webhookReplay.js';
 import { HUBSPOT_API, recoverHubspot, runHubspotSync } from './hubspot.js';
 
 let server: Server;
@@ -302,6 +303,73 @@ describe('webhook replay (#54)', () => {
     expect(
       (await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: failed.id } })).status,
     ).toBe('FAILED');
+  });
+
+  it('sends a delivery that still waits for its next try now, without a second one', async () => {
+    const { user, hook, failed } = await hookWithLog();
+    const api = await signedIn(origin, user.id);
+    const job = await webhookQueue.add(
+      'post',
+      { deliveryId: failed.id },
+      { jobId: failed.id, delay: 600_000 },
+    );
+    const before = await prisma.webhookDelivery.count({ where: { webhookId: hook.id } });
+
+    expect(await api('POST', `/webhooks/${hook.id}/replay`, {})).toMatchObject({
+      status: 202,
+      body: { replayed: 1 },
+    });
+    expect(await job.getState()).toBe('waiting');
+    // A second press finds it on its way.
+    expect(await api('POST', `/webhooks/${hook.id}/replay`, {})).toMatchObject({
+      body: { replayed: 0, underway: 1 },
+    });
+    const single = await api('POST', `/webhooks/${hook.id}/deliveries/${failed.id}/replay`);
+    expect(single).toMatchObject({ status: 202, body: { deliveryId: failed.id } });
+    expect(await prisma.webhookDelivery.count({ where: { webhookId: hook.id } })).toBe(before);
+  });
+
+  it('makes one copy however often or how fast a replay is pressed', async () => {
+    const { user, hook, failed } = await hookWithLog();
+    const api = await signedIn(origin, user.id);
+    const one = `/webhooks/${hook.id}/deliveries/${failed.id}/replay`;
+    const answers = await Promise.all([
+      api('POST', `/webhooks/${hook.id}/replay`, {}),
+      api('POST', `/webhooks/${hook.id}/replay`, {}),
+      api('POST', one),
+      api('POST', one),
+    ]);
+    expect(answers.map((answer) => answer.status)).toEqual([202, 202, 202, 202]);
+    const copies = await prisma.webhookDelivery.findMany({ where: { replayOfId: failed.id } });
+    expect(copies).toHaveLength(1);
+
+    // The copy failed for good too: the event goes once, not once per row.
+    await prisma.webhookDelivery.update({
+      where: { id: copies[0]!.id },
+      data: { status: 'FAILED' },
+    });
+    await (await webhookQueue.getJob(copies[0]!.id))!.remove();
+    expect(await api('POST', `/webhooks/${hook.id}/replay`, {})).toMatchObject({
+      body: { replayed: 1 },
+    });
+    const all = await prisma.webhookDelivery.findMany({ where: { replayOfId: failed.id } });
+    expect(all.map((row) => row.status).sort()).toEqual(['FAILED', 'PENDING']);
+  });
+
+  it('makes no copy when a waiting try arrives while the replay runs', async () => {
+    const { hook, failed } = await hookWithLog();
+    // The job ends between the read of the log and the look at the queue.
+    const look = vi.spyOn(webhookQueue, 'getJob').mockImplementation(async () => {
+      await prisma.webhookDelivery.update({
+        where: { id: failed.id },
+        data: { status: 'DELIVERED', deliveredAt: new Date() },
+      });
+      return undefined;
+    });
+    const result = await replayDeliveries(hook.id, [failed], { skipArrived: true });
+    look.mockRestore();
+    expect(result).toEqual({ sent: [], underway: [failed.id] });
+    expect(await prisma.webhookDelivery.count({ where: { replayOfId: failed.id } })).toBe(0);
   });
 
   it('replays failed deliveries since a time, but not one already replayed and delivered', async () => {

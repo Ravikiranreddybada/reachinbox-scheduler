@@ -200,8 +200,8 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | E05–E10 | n8n, Zapier, Make, Pabbly, Activepieces | ✅     | P1  | Webhooks and API keys; steps per tool in [the automation guide](../guides/automation.md). S11 |
 | E11     | HubSpot                                 | ✅     | P1  | Own private app token, encrypted; interested leads become contacts through PENDING rows. S11  |
 | E12–E13 | GoHighLevel, Clay                       | 🟡     | P2  | Through webhooks                                                                              |
-| E14     | Many workspaces                         | ✅     | P0  |                                                                                               |
-| E15     | Team invites                            | ✅     | P0  | Add a member by email                                                                         |
+| E14     | Many workspaces                         | ✅     | P0  | The owner can delete an extra one. `services/workspaceDelete.ts`                              |
+| E15     | Team invites                            | ✅     | P0  | Add a member, or invite a new person by email. `services/workspaceInvites.ts`                 |
 | E16     | Roles and permissions                   | ✅     | P0  | Owner, Admin, Member, Viewer. `lib/roles.ts`; audit log in Settings                           |
 | E17     | White label                             | ⛔     | P2  | Not needed for a free personal product                                                        |
 | E18     | Move campaign to workspace              | ✅     | P1  | `POST /api/campaigns/:id/move`. S3                                                            |

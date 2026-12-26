@@ -8,6 +8,7 @@ import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
 import { assertPublicHost } from '../lib/safeHttp.js';
 import { WEBHOOK_EVENTS, webhookQueue } from '../services/activity.js';
+import { replayDeliveries } from '../services/webhookReplay.js';
 
 const router = Router();
 const MAX_WEBHOOKS = 20;
@@ -101,29 +102,6 @@ router.get(
 
 const MAX_REPLAY = 500;
 
-/** #54: sends stored deliveries again as new deliveries, so the original log stays as it was. */
-async function replay(
-  webhookId: string,
-  deliveries: Array<{ id: string; event: string; payload: unknown }>,
-) {
-  const created = [];
-  for (const delivery of deliveries) {
-    const payload = delivery.payload as Record<string, unknown>;
-    const row = await prisma.webhookDelivery.create({
-      data: {
-        webhookId,
-        event: delivery.event,
-        replayOfId: delivery.id,
-        payload: { ...payload, replayOf: delivery.id } as object,
-      },
-      select: { id: true },
-    });
-    await webhookQueue.add('post', { deliveryId: row.id }, { jobId: row.id });
-    created.push(row.id);
-  }
-  return created;
-}
-
 router.post(
   '/:id/deliveries/:deliveryId/replay',
   asyncHandler(async (req, res) => {
@@ -132,11 +110,11 @@ router.post(
       .parse(req.params);
     const delivery = await prisma.webhookDelivery.findFirst({
       where: { id: deliveryId, webhookId: id, webhook: { userId: req.userId!, active: true } },
-      select: { id: true, event: true, payload: true },
+      select: { id: true, replayOfId: true },
     });
     if (!delivery) throw new HttpError(404, 'Delivery not found');
-    const [replayId] = await replay(id, [delivery]);
-    res.status(202).json({ deliveryId: replayId });
+    const { sent, underway } = await replayDeliveries(id, [delivery], { skipArrived: false });
+    res.status(202).json({ deliveryId: sent[0] ?? underway[0] });
   }),
 );
 
@@ -155,25 +133,13 @@ router.post(
       where: { webhookId: id, status: 'FAILED', createdAt: { gte: since } },
       orderBy: { createdAt: 'asc' },
       take: MAX_REPLAY + 1,
-      select: { id: true, event: true, payload: true },
+      select: { id: true, replayOfId: true },
     });
     if (failed.length > MAX_REPLAY) {
       throw new HttpError(413, `More than ${MAX_REPLAY} failed deliveries. Choose a later start.`);
     }
-    // A failed delivery already replayed and delivered is not sent a third time.
-    const done = new Set(
-      (
-        await prisma.webhookDelivery.findMany({
-          where: { replayOfId: { in: failed.map((row) => row.id) }, status: 'DELIVERED' },
-          select: { replayOfId: true },
-        })
-      ).map((row) => row.replayOfId),
-    );
-    const ids = await replay(
-      id,
-      failed.filter((row) => !done.has(row.id)),
-    );
-    res.status(202).json({ replayed: ids.length });
+    const { sent, underway } = await replayDeliveries(id, failed, { skipArrived: true });
+    res.status(202).json({ replayed: sent.length, underway: underway.length });
   }),
 );
 

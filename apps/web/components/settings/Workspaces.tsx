@@ -1,11 +1,14 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Plus, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { ago } from '@/lib/dates';
-import type { MemberRole, Workspace, WorkspaceRole } from '@/lib/models';
+import type { MemberRole, Workspace, WorkspaceInvite, WorkspaceRole } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
+import { useApp } from '../AppProvider';
 import { Load } from '../ui/feedback';
-import { Menu, Modal } from '../ui/overlay';
+import { Confirm, Menu, Modal } from '../ui/overlay';
 import {
   Badge,
   Button,
@@ -95,14 +98,90 @@ function NameForm({ workspace, onClose }: { workspace?: Workspace; onClose: () =
   );
 }
 
+/** `invite` is set when the person has no account yet. */
+interface AddAnswer {
+  invite?: WorkspaceInvite;
+  /** The address the email left from. Null: nothing here can send it. */
+  sentFrom?: string | null;
+  link?: string | null;
+}
+
+function ShareLink({ email, link }: { email: string; link: string }) {
+  const copy = useAction(() => navigator.clipboard.writeText(link), { success: 'Link copied.' });
+  return (
+    <div role="status" className="mb-4 rounded-lg bg-neutral-100 p-3 text-sm">
+      <p>
+        No connected mailbox can send this invite, so no email was sent. Give this link to {email}{' '}
+        yourself.
+      </p>
+      <div className="mt-2 flex gap-2">
+        <Input readOnly aria-label="Invite link" value={link} onFocus={(e) => e.target.select()} />
+        <Button variant="soft" size="lg" onClick={() => copy.mutate()}>
+          Copy
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DeleteWorkspace({
+  workspace,
+  active,
+  onClose,
+}: {
+  workspace: Workspace;
+  active: boolean;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const router = useRouter();
+  const { reloadUser, refresh } = useApp();
+  const remove = useAction(() => send('DELETE', `/workspaces/${workspace.id}`), {
+    success: 'Workspace deleted.',
+    onSuccess: () => {
+      onClose();
+      if (!active) return;
+      // The server is back in the personal workspace, so nothing from the old one may stay.
+      client.removeQueries();
+      void reloadUser();
+      refresh();
+      router.push('/home');
+    },
+  });
+  return (
+    <Confirm
+      open
+      onClose={onClose}
+      onConfirm={() => remove.mutate()}
+      busy={remove.isPending}
+      title={`Delete ${workspace.name}?`}
+      message="This deletes its mailboxes, leads, campaigns, replies, keys and webhooks for every member. Emails that wait are not sent. You cannot undo this."
+      action="Delete Workspace"
+    />
+  );
+}
+
 function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => void }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<MemberRole>('MEMBER');
   const path = `/workspaces/${workspace.id}/members`;
-  const add = useAction(() => send('POST', path, { email: email.trim(), role }), {
-    success: 'Member added.',
-    onSuccess: () => setEmail(''),
+  const [unsent, setUnsent] = useState<{ email: string; link: string } | null>(null);
+  const add = useAction(() => send<AddAnswer>('POST', path, { email: email.trim(), role }), {
+    success: ({ invite, sentFrom }) => {
+      if (!invite) return 'Member added.';
+      return sentFrom
+        ? `Invite is on its way to ${invite.email} from ${sentFrom}.`
+        : 'Invite made. No email was sent.';
+    },
+    onSuccess: ({ invite, link }) => {
+      setEmail('');
+      setUnsent(invite && link ? { email: invite.email, link } : null);
+    },
   });
+  const cancel = useAction(
+    (id: string) => send('DELETE', `/workspaces/${workspace.id}/invites/${id}`),
+    { success: 'Invite cancelled.', onSuccess: () => setUnsent(null) },
+  );
   const change = useAction(
     ({ id, role }: { id: string; role: MemberRole }) => send('PATCH', `${path}/${id}`, { role }),
     { success: 'Role changed.' },
@@ -125,7 +204,7 @@ function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => 
         <Input
           type="email"
           aria-label="Email of the member"
-          placeholder="Their SupMail email"
+          placeholder="Their email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
@@ -134,6 +213,7 @@ function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => 
           Add
         </Button>
       </form>
+      {unsent && <ShareLink {...unsent} />}
       <ul className="divide-y divide-line/40">
         {workspace.members.map((member) => (
           <li key={member.id} className="flex items-center justify-between py-2.5 text-sm">
@@ -153,7 +233,27 @@ function Members({ workspace, onClose }: { workspace: Workspace; onClose: () => 
             </span>
           </li>
         ))}
-        {!workspace.members.length && (
+        {workspace.invites.map((invite) => (
+          <li key={invite.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+            <span className="min-w-0">
+              <b className="block truncate font-semibold">{invite.email}</b>
+              <span className="block truncate text-xs text-neutral-600">
+                Has not joined yet. The invite ends on{' '}
+                {new Date(invite.expiresAt).toLocaleDateString()}.
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <Badge>{ROLE_LABELS[invite.role]}</Badge>
+              <IconButton
+                label={`Cancel the invite of ${invite.email}`}
+                onClick={() => cancel.mutate(invite.id)}
+              >
+                <X size={15} />
+              </IconButton>
+            </span>
+          </li>
+        ))}
+        {!workspace.members.length && !workspace.invites.length && (
           <li className="py-6 text-center text-sm text-neutral-600">
             Only you use this workspace.
           </li>
@@ -168,6 +268,7 @@ export function Workspaces() {
   const [search, setSearch] = useState('');
   const [naming, setNaming] = useState<{ workspace?: Workspace } | null>(null);
   const [managing, setManaging] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Workspace | null>(null);
   const leave = useAction(
     ({ workspace, me }: { workspace: string; me: string }) =>
       send('DELETE', `/workspaces/${workspace}/members/${me}`),
@@ -242,6 +343,15 @@ export function Workspaces() {
                                       },
                                     ]
                                   : []),
+                                ...(item.owned
+                                  ? [
+                                      {
+                                        label: 'Delete Workspace',
+                                        danger: true,
+                                        onSelect: () => setDeleting(item),
+                                      },
+                                    ]
+                                  : []),
                                 ...(!item.owned && account.data
                                   ? [
                                       {
@@ -268,6 +378,13 @@ export function Workspaces() {
               Your first workspace is personal. To work with other people, add a new one.
             </p>
             {naming && <NameForm {...naming} onClose={() => setNaming(null)} />}
+            {deleting && (
+              <DeleteWorkspace
+                workspace={deleting}
+                active={deleting.id === activeId}
+                onClose={() => setDeleting(null)}
+              />
+            )}
             {managed && <Members workspace={managed} onClose={() => setManaging(null)} />}
           </>
         );

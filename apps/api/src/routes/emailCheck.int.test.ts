@@ -16,6 +16,7 @@ import { createApp } from '../app.js';
 import { prisma, redis } from '../lib/infra.js';
 import { emailQueue, searchSyncQueue } from '../queues/emailQueue.js';
 import { webhookQueue } from '../services/activity.js';
+import { inviteToWorkspace } from '../services/workspaceInvites.js';
 import { emailCheckToken, fillSystemBody, resetToken } from '../services/passwordReset.js';
 
 let server: Server;
@@ -67,6 +68,38 @@ describe('checking the address of a new account', () => {
     expect(await mailsTo(form.email)).toBe(1);
     const html = await fillSystemBody({ recipient: form.email }, '<a href="{{verifyLink}}">x</a>');
     expect(html).toContain('/signin#verify=');
+  });
+
+  it('mails an invite from the server, and joins once the address is confirmed', async () => {
+    const owner = await prisma.user.create({ data: { email: 'boss@example.com', name: 'Boss' } });
+    const space = await prisma.user.create({
+      data: { email: 'workspace-1@supmail.local', name: 'Team', ownerId: owner.id },
+    });
+    const email = `new-${count + 1}@example.com`;
+    const sent = await inviteToWorkspace(space.id, owner.id, email, 'VIEWER');
+    expect(sent).toMatchObject({ sentFrom: 'no-reply@example.com', link: null });
+    const mail = await prisma.email.findFirstOrThrow({ where: { recipient: email } });
+    expect(mail).toMatchObject({ userId: 'system' });
+    expect(mail.body).toContain('Boss');
+
+    const { form, user } = await signUp();
+    const joined = () => prisma.workspaceMember.count({ where: { userId: user.id } });
+    expect(await joined()).toBe(0);
+    const confirm = await emailCheckToken(user.id);
+    expect((await post('/login', { ...form, confirm })).status).toBe(200);
+    expect(await joined()).toBe(1);
+  });
+
+  it('joins an invite after a password reset, because that link went to the address', async () => {
+    const owner = await prisma.user.create({ data: { email: 'boss2@example.com', name: 'Boss' } });
+    const space = await prisma.user.create({
+      data: { email: 'workspace-2@supmail.local', name: 'Team', ownerId: owner.id },
+    });
+    const { form, user } = await signUp();
+    await inviteToWorkspace(space.id, owner.id, form.email, 'MEMBER');
+    const token = await resetToken(user);
+    expect((await post('/reset', { token, password: 'second-password-2' })).status).toBe(200);
+    expect(await prisma.workspaceMember.count({ where: { userId: user.id } })).toBe(1);
   });
 
   it('lets the person in only with both the password and the link', async () => {

@@ -153,6 +153,9 @@ const schema = z
     SHEET_REFRESH_MIN_HOURS: z.coerce.number().int().min(1).max(720).default(6),
     /** The most rows in one lead export. */
     LEAD_EXPORT_MAX_ROWS: z.coerce.number().int().min(100).max(1_000_000).default(50_000),
+    /** How long a workspace invite can be accepted, and how many one person sends per hour. */
+    INVITE_DAYS: z.coerce.number().int().min(1).max(60).default(7),
+    INVITE_HOURLY_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     /** From address of account mail, such as a password reset. Default: the login that sends it. */
     SYSTEM_MAIL_FROM: optionalString,
     /** Real SMTP server for account mail only. Unset: the shared one, if it really delivers. */

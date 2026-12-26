@@ -41,6 +41,7 @@ import { releaseDaily } from '../services/dailyQuota.js';
 import { buildContent, stepCopies } from '../services/emailContent.js';
 import { checkBounceSpike, noteSendFailure, noteSendSuccess } from '../services/mailboxHealth.js';
 import { fillSystemBody } from '../services/passwordReset.js';
+import { fillInviteBody, isInviteMail } from '../services/workspaceInvites.js';
 import {
   advanceSequence,
   applyBounceProtection,
@@ -169,6 +170,14 @@ async function finalizeSent(
     previewUrl,
     duplicatePrevented,
   });
+}
+
+/** Puts the links into mail that SupMail writes itself. Mail of a customer never changes here. */
+async function fillLinks(email: DeliveryEmail, body: string): Promise<string> {
+  const { kind } = email.campaign;
+  if (kind !== 'SYSTEM' && kind !== 'INVITE') return body;
+  // Never both: an invite holds names that people typed, and a name could copy another placeholder.
+  return isInviteMail(email) ? fillInviteBody(email, body) : fillSystemBody(email, body);
 }
 
 export async function processDelivery(
@@ -394,11 +403,7 @@ export async function processDelivery(
   let handedOver = false;
   try {
     const attachments = await attachmentsForEmail(email);
-    const content = buildContent(
-      email,
-      email.campaign.kind === 'SYSTEM' ? await fillSystemBody(email, body) : body,
-      await stepCopies(email),
-    );
+    const content = buildContent(email, await fillLinks(email, body), await stepCopies(email));
     const transport =
       email.campaign.kind === 'SYSTEM' ? accountMailTransport() : await transportFor(email.sender);
     handedOver = true;

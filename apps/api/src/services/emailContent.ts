@@ -24,6 +24,9 @@ export interface StepCopies {
   bcc: string[];
 }
 
+/** One-to-one mail: no unsubscribe link, no tracking. */
+const NOT_BULK = new Set<string>(['REPLY', 'PLACEMENT', 'SYSTEM', 'TEST', 'INVITE']);
+
 const NO_COPIES: StepCopies = { cc: [], bcc: [] };
 
 /** The CC and BCC set on the step this email belongs to. */
@@ -54,8 +57,7 @@ export function buildContent(
     email.sender.replyTo && (kind === 'SEQUENCE' || kind === 'QUICK' || kind === 'REPLY')
       ? { replyTo: email.sender.replyTo }
       : {};
-  // One-to-one replies, placement tests, test sends to yourself and account mail are not bulk mail.
-  if (kind === 'REPLY' || kind === 'PLACEMENT' || kind === 'SYSTEM' || kind === 'TEST') {
+  if (NOT_BULK.has(kind)) {
     return {
       message: { html: safeBody, text: htmlToText(body), ...thread, ...replyTo },
       headers: {},

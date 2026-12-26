@@ -111,7 +111,7 @@ async function findOriginal(sender: Sender, message: ReceivedMessage) {
       status: 'SENT',
       // Mail from before the outreach is not a reply to it.
       sentAt: { lte: message.date },
-      campaign: { kind: { notIn: ['PLACEMENT', 'TEST'] } },
+      campaign: { kind: { notIn: ['PLACEMENT', 'TEST', 'INVITE'] } },
     },
     orderBy: { sentAt: 'desc' },
     include,
@@ -378,7 +378,10 @@ export async function ingestMessage(
 }
 
 /** One hidden campaign per user carries system mail through the normal delivery path. */
-export async function systemCampaign(userId: string, kind: 'REPLY' | 'PLACEMENT' | 'TEST') {
+export async function systemCampaign(
+  userId: string,
+  kind: 'REPLY' | 'PLACEMENT' | 'TEST' | 'INVITE',
+) {
   const idempotencyKey = `system:${kind.toLowerCase()}`;
   // createMany ignores a duplicate, but an upsert fails when two requests race.
   await prisma.campaign.createMany({

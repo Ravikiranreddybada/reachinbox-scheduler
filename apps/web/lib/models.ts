@@ -359,6 +359,14 @@ export interface Workspace {
   role: WorkspaceRole;
   createdAt: string;
   members: Array<{ id: string; name: string; email: string; role: MemberRole }>;
+  /** People who have no account yet. Empty unless you manage the members. */
+  invites: WorkspaceInvite[];
+}
+export interface WorkspaceInvite {
+  id: string;
+  email: string;
+  role: MemberRole;
+  expiresAt: string;
 }
 export interface AuditEntry {
   id: string;

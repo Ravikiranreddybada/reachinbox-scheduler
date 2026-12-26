@@ -89,11 +89,12 @@ export async function isEmailCheckToken(token: string, userId: string): Promise<
     .catch(() => false);
 }
 
-async function queueAccountMail(
+/** Queues one account email. Returns the address it leaves from, or null without a mail server. */
+export async function queueAccountMail(
   address: string,
-  mail: { key: string; name: string; subject: string; body: string },
-): Promise<void> {
-  if (!systemFrom) return;
+  mail: { key: string; name: string; subject: string; body: string; idempotencyKey?: string },
+): Promise<string | null> {
+  if (!systemFrom) return null;
   await prisma.sender.createMany({
     data: [{ userId: SYSTEM_USER, email: systemFrom, displayName: env.ETHEREAL_FROM_NAME }],
     skipDuplicates: true,
@@ -106,7 +107,7 @@ async function queueAccountMail(
         payloadHash: 'system',
         kind: 'SYSTEM',
         name: mail.name,
-        body: mail.body,
+        body: mail.idempotencyKey ? '' : mail.body,
       },
     ],
     skipDuplicates: true,
@@ -126,11 +127,14 @@ async function queueAccountMail(
       campaignId: campaign.id,
       recipient: address,
       subject: mail.subject,
+      // Mail with its own key is written for one person. The rest shares the campaign's text.
+      ...(mail.idempotencyKey ? { body: mail.body } : {}),
       scheduledAt: new Date(),
-      idempotencyKey: randomUUID(),
+      idempotencyKey: mail.idempotencyKey ?? randomUUID(),
     },
   });
   await enqueueDeliveries([email]);
+  return systemFrom;
 }
 
 /** The link is made at the moment of sending, so no usable token is ever stored. */
@@ -148,7 +152,11 @@ export async function fillSystemBody(
   return body.replaceAll(check ? CHECK_PLACEHOLDER : PLACEHOLDER, link);
 }
 
-export async function resetPassword(token: string, password: string): Promise<void> {
+/** Returns the account. The link went to its address, so the address is proven. */
+export async function resetPassword(
+  token: string,
+  password: string,
+): Promise<{ id: string; email: string }> {
   const invalid = () =>
     new HttpError(400, 'This link is not valid any more. Ask for a new one.', 'RESET_LINK_INVALID');
   const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] }).catch(() => {
@@ -171,4 +179,5 @@ export async function resetPassword(token: string, password: string): Promise<vo
     await tx.apiKey.deleteMany({ where: { createdById: user.id } });
   });
   await endSessions(user.id);
+  return { id: user.id, email: user.email };
 }

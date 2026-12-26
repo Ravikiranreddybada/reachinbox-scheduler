@@ -125,10 +125,12 @@ function Deliveries({ hook, onClose }: { hook: Hook; onClose: () => void }) {
     { success: 'Sent again.' },
   );
   const failed = useAction(
-    () => send<{ replayed: number }>('POST', `/webhooks/${hook.id}/replay`, {}),
+    () => send<{ replayed: number; underway: number }>('POST', `/webhooks/${hook.id}/replay`, {}),
     {
-      success: ({ replayed }) =>
-        replayed ? `${replayed} failed deliveries sent again.` : 'Nothing failed in the last day.',
+      success: ({ replayed, underway }) => {
+        if (replayed) return `${replayed} failed deliveries sent again.`;
+        return underway ? 'These are on their way already.' : 'Nothing is left to send again.';
+      },
     },
   );
   return (

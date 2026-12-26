@@ -40,6 +40,8 @@ model User {
   workspaces        User[]             @relation("WorkspaceOwner")
   memberships       WorkspaceMember[]  @relation("Member")
   members           WorkspaceMember[]  @relation("Workspace")
+  invites           WorkspaceInvite[]  @relation("InviteWorkspace")
+  invitesSent       WorkspaceInvite[]  @relation("InviteSender")
   leads             Lead[]
   leadLists         LeadList[]
   threads           Thread[]
@@ -88,6 +90,23 @@ model WorkspaceMember {
   @@index([userId])
 }
 
+/// A person who was invited before they had an account. The row goes when they join.
+model WorkspaceInvite {
+  id          String     @id @default(cuid())
+  workspaceId String
+  workspace   User       @relation("InviteWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// Lower case.
+  email       String
+  role        MemberRole @default(MEMBER)
+  invitedById String?
+  invitedBy   User?      @relation("InviteSender", fields: [invitedById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime
+  createdAt   DateTime   @default(now())
+
+  @@unique([workspaceId, email])
+  @@index([email])
+}
+
 /// What a member may do in a workspace. See lib/roles.ts for the rules.
 enum MemberRole {
   ADMIN
@@ -120,6 +139,8 @@ enum CampaignKind {
   SYSTEM
   /// Hidden. Carries test sends of a campaign step to the person themselves.
   TEST
+  /// Hidden. Carries workspace invitations sent from a connected mailbox.
+  INVITE
 }
 
 enum CampaignLeadStatus {

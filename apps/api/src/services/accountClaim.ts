@@ -16,6 +16,9 @@ async function removeAccess(tx: Prisma.TransactionClient, accountId: string, ids
     where: { OR: [inWorkspaces, { createdById: accountId }] },
   });
   const members = await tx.workspaceMember.deleteMany({ where: { workspaceId: { in: ids } } });
+  const invites = await tx.workspaceInvite.deleteMany({
+    where: { OR: [{ workspaceId: { in: ids } }, { invitedById: accountId }] },
+  });
   const webhooks = await tx.webhook.deleteMany({ where: inWorkspaces });
   const slack = await tx.slackConnection.deleteMany({ where: inWorkspaces });
   const hubspot = await tx.hubspotConnection.deleteMany({ where: inWorkspaces });
@@ -46,6 +49,7 @@ async function removeAccess(tx: Prisma.TransactionClient, accountId: string, ids
   return {
     keys: keys.count,
     members: members.count,
+    invites: invites.count,
     webhooks: webhooks.count,
     connections: slack.count + hubspot.count,
     push: push.count,

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { toast } from 'sonner';
 import { API, request } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { EMAIL_RE } from '@/lib/format';
@@ -144,6 +145,26 @@ export function AuthFrame({
   );
 }
 
+/** A token from an email link. It is after "#", so no server log sees it. */
+const useHashValue = (name: string) =>
+  useSyncExternalStore(
+    () => () => undefined,
+    () => new URLSearchParams(window.location.hash.slice(1)).get(name) ?? '',
+    () => '',
+  );
+
+/** Joins the workspace of an invite link. The person is signed in, so a refusal is only shown. */
+async function acceptInvite(token: string): Promise<void> {
+  try {
+    await request('/api/workspaces/invites/accept', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    });
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : 'Could not accept the invite.');
+  }
+}
+
 export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const signup = mode === 'signup';
   const router = useRouter();
@@ -154,17 +175,17 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
   const [busy, setBusy] = useState(false);
   const canReset = usePasswordReset();
   const [checkMail, setCheckMail] = useState(false);
-  // From the confirmation email. After "#", so no server log sees it.
-  const verify = useSyncExternalStore(
-    () => () => undefined,
-    () => new URLSearchParams(window.location.hash.slice(1)).get('verify') ?? '',
-    () => '',
-  );
+  const verify = useHashValue('verify');
+  const invite = useHashValue('invite');
 
   // Already signed in? Skip the form.
   useEffect(() => {
     request('/auth/me')
-      .then(() => router.replace('/home'))
+      .then(async () => {
+        const token = new URLSearchParams(window.location.hash.slice(1)).get('invite');
+        if (token) await acceptInvite(token);
+        router.replace('/home');
+      })
       .catch(() => undefined);
   }, [router]);
 
@@ -191,6 +212,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
         }),
       })) as { verify?: boolean };
       if (answer.verify) return setCheckMail(true);
+      if (invite) await acceptInvite(invite);
       router.replace('/home');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not sign in.');
@@ -218,6 +240,11 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
           {checkMail
             ? `Check ${form.email.trim()} for a link. Open it, then log in there.`
             : 'Log in with your password to confirm your email.'}
+        </p>
+      )}
+      {invite && !checkMail && (
+        <p role="status" className="text-center text-sm text-neutral-600">
+          You are invited to a workspace. Use the address that got the invite.
         </p>
       )}
       {error && (
@@ -274,7 +301,10 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
       </Button>
       <p className="text-center text-sm text-neutral-600">
         {signup ? 'Already have an account?' : "Don't have an account?"}{' '}
-        <Link href={signup ? '/signin' : '/signup'} className="font-bold text-ink">
+        <Link
+          href={`${signup ? '/signin' : '/signup'}${invite ? `#invite=${invite}` : ''}`}
+          className="font-bold text-ink"
+        >
           {signup ? 'Log In' : 'Sign Up'}
         </Link>
       </p>

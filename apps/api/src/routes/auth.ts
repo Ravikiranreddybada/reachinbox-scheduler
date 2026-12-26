@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { logger } from '../lib/logger.js';
 import { claimAccount } from '../services/accountClaim.js';
 import { inBackground } from '../services/activity.js';
+import { joinInvited } from '../services/workspaceInvites.js';
 import {
   isEmailCheckToken,
   requestEmailCheck,
@@ -129,6 +130,10 @@ router.get('/google/callback', async (req, res) => {
       : await prisma.user.create({
           data: { googleId: profile.sub, email, name, avatarUrl: profile.picture },
         });
+    // An invite stays open until the next sign-in, so a failure must not stop this one.
+    await joinInvited(user, email).catch((error) =>
+      logger.warn({ event: 'invite.join_failed', userId: user.id, err: error }),
+    );
     logger.info({ event: 'auth.login', userId: user.id });
     res
       .cookie(
@@ -192,6 +197,8 @@ router.post(
           'EMAIL_NOT_VERIFIED',
         );
       }
+      // The link proves the address only once, so the invites come first: a failure can be repeated.
+      await joinInvited(user, user.email);
       await prisma.user.update({ where: { id: user.id }, data: { awaitingEmailCheck: false } });
     }
     logger.info({ event: 'auth.login', userId: user.id });
@@ -270,7 +277,10 @@ router.post(
       .pick({ password: true })
       .extend({ token: z.string().min(20).max(2000) });
     const { token, password } = readForm(form, req.body);
-    await resetPassword(token, password);
+    const user = await resetPassword(token, password);
+    await joinInvited(user, user.email).catch((error) =>
+      logger.warn({ event: 'invite.join_failed', userId: user.id, err: error }),
+    );
     logger.info({ event: 'auth.password_reset' });
     res.json({ ok: true });
   }),

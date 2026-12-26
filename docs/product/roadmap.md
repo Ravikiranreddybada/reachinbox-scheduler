@@ -146,6 +146,12 @@ Known: `pnpm loadtest` can report "sender spacing" by a few milliseconds on a bu
 
 Done when: a plan runs once and only after its maker approves, a stranger's ids do nothing on any route, and a file moved in twice adds nothing the second time. Tested in `services/commandMoveIn.int.test.ts`, `routes/isolation.int.test.ts` and `domain/commandPlan.test.ts`.
 
+### After S12 (done 26 Dec 2026)
+
+- [x] **Invite emails** (E15): a person without an account gets an invite that ends after `INVITE_DAYS`. It leaves from the account mail server, or else from a connected mailbox of the workspace or the inviter. When neither can send, the screen says so and shows the link to share. The link gives the membership only, never proof of the address. Tested in `routes/workspaceInvites.int.test.ts`.
+- [x] **Delete a workspace** (E14): the owner only, never the personal one, and not while an email is being sent. Tested in `services/workspaceDelete.int.test.ts`.
+- [x] **Webhook replay** (#54) no longer sends an event twice when SupMail still has tries left for it. Tested in `services/developers.int.test.ts`.
+
 ## Not planned
 
 Each of these needs paid data, breaks provider rules, or does not fit a free personal product on a 1 GB server: contact database and email reveal, warm-up networks, LinkedIn bots, SMS and calling, done-for-you mailboxes, white label, plans and billing, spam-filter scoring services, our own mail servers, Kubernetes and microservices.
