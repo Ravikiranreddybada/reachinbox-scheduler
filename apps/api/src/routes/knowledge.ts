@@ -50,6 +50,25 @@ router.post(
   }),
 );
 
+/** Saves the facts a person kept from a website. A fact with the same title is replaced. */
+router.post(
+  '/bulk',
+  asyncHandler(async (req, res) => {
+    const { items } = z.object({ items: z.array(entry).min(1).max(50) }).parse(req.body);
+    const userId = req.userId!;
+    const titles = items.map((item) => item.title);
+    await prisma.$transaction(async (tx) => {
+      const kept = await tx.knowledgeEntry.count({ where: { userId, title: { notIn: titles } } });
+      if (kept + items.length > MAX_ENTRIES) {
+        throw new HttpError(409, `You can keep up to ${MAX_ENTRIES} entries.`);
+      }
+      await tx.knowledgeEntry.deleteMany({ where: { userId, title: { in: titles } } });
+      await tx.knowledgeEntry.createMany({ data: items.map((item) => ({ ...item, userId })) });
+    });
+    res.status(201).json({ saved: items.length });
+  }),
+);
+
 router.patch(
   '/:id',
   asyncHandler(async (req, res) => {

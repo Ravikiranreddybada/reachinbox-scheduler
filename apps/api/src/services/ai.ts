@@ -54,13 +54,32 @@ export async function aiFor(
 
 export const aiEnabledFor = async (userId: string) => Boolean(await aiFor(userId));
 
-/** The model name Google gives in its error, without any key. Null when the body is not JSON. */
-async function geminiError(response: Response): Promise<string | null> {
-  const body = (await response.json().catch(() => null)) as {
-    error?: { message?: string };
-  } | null;
-  return body?.error?.message?.slice(0, 300) ?? null;
+interface GeminiProblem {
+  message: string | null;
+  /** True when Google refuses the key itself, not the request. */
+  badKey: boolean;
+  /** True when the quota that ran out is a daily one. */
+  daily: boolean;
 }
+
+/** What Google says went wrong. Google sends 400 for a wrong key and for a wrong request. */
+async function geminiProblem(response: Response): Promise<GeminiProblem> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: string; details?: unknown };
+  } | null;
+  const message = body?.error?.message?.slice(0, 300) ?? null;
+  const details = JSON.stringify(body?.error?.details ?? '');
+  return {
+    message,
+    badKey:
+      [401, 403].includes(response.status) ||
+      (response.status === 400 && /API_KEY_INVALID|api key/i.test(`${details} ${message}`)),
+    daily: /PerDay/i.test(details),
+  };
+}
+
+/** `limited`: Google knows the key, but its quota is used up now. */
+export type KeyCheck = 'ok' | 'limited' | 'rejected' | 'no_model' | 'unavailable';
 
 /**
  * Checks a key with one very small real request before it is stored. Reading the
@@ -68,7 +87,7 @@ async function geminiError(response: Response): Promise<string | null> {
  * longer runs. Tests replace `verify`, so no test calls Gemini.
  */
 export const keyCheck = {
-  async verify(apiKey: string): Promise<'ok' | 'rejected' | 'no_model' | 'unavailable'> {
+  async verify(apiKey: string): Promise<KeyCheck> {
     try {
       const response = await generate(
         apiKey,
@@ -79,13 +98,13 @@ export const keyCheck = {
         KEY_CHECK_TIMEOUT_MS,
         0,
       );
-      // 429: Google knows the key, and it is only over its rate limit now.
-      if (response.ok || response.status === 429) return 'ok';
+      if (response.ok) return 'ok';
+      if (response.status === 429) return 'limited';
       const { status } = response;
-      const reason = await geminiError(response);
+      const { message: reason, badKey } = await geminiProblem(response);
       logger.warn({ event: 'ai.key_check_failed', status, model: env.GEMINI_MODEL, reason });
       if (status === 404) return 'no_model';
-      if ([400, 401, 403].includes(status)) return 'rejected';
+      if (badKey) return 'rejected';
       return 'unavailable';
     } catch (error) {
       logger.warn({ event: 'ai.key_check_failed', err: error });
@@ -97,6 +116,10 @@ export const keyCheck = {
 export const NO_MODEL =
   'Google no longer offers the AI model this server uses. The server owner must set a new GEMINI_MODEL.';
 const OFF = 'AI is off. Add a Gemini key in Settings › Integrations, or set GEMINI_API_KEY.';
+
+const BUSY = 'Google allows no more AI requests for this key right now. Try again in a minute.';
+const DAILY_LIMIT =
+  'This Gemini key used its daily limit at Google. It works again tomorrow, or after you turn on billing in Google AI Studio.';
 
 type GeminiReply = {
   candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
@@ -167,9 +190,17 @@ export async function askAi<T extends z.ZodType>(
       request.timeoutMs ?? TIMEOUT_MS,
       request.timeoutMs ? 0 : 1,
     );
-    if (response.status === 429) throw new HttpError(429, 'AI is busy. Try again in a minute.');
-    if ([400, 401, 403].includes(response.status)) {
-      logger.warn({ event: 'ai.request_rejected', source: ai.source, status: response.status });
+    const problem = response.ok ? null : await geminiProblem(response);
+    if (response.status === 429) {
+      throw new HttpError(429, problem?.daily ? DAILY_LIMIT : BUSY, 'AI_LIMIT');
+    }
+    if (problem?.badKey) {
+      logger.warn({
+        event: 'ai.request_rejected',
+        source: ai.source,
+        status: response.status,
+        reason: problem.message,
+      });
       throw new HttpError(
         503,
         ai.source === 'workspace'
@@ -179,13 +210,17 @@ export async function askAi<T extends z.ZodType>(
       );
     }
     if (response.status === 404) {
-      const reason = await geminiError(response);
-      logger.error({ event: 'ai.model_missing', model: env.GEMINI_MODEL, reason });
+      logger.error({
+        event: 'ai.model_missing',
+        model: env.GEMINI_MODEL,
+        reason: problem?.message,
+      });
       throw new HttpError(503, NO_MODEL, 'AI_MODEL_MISSING');
     }
-    if (!response.ok) {
-      const reason = await geminiError(response);
-      throw new Error(`Gemini answered ${response.status}: ${reason ?? 'no reason given'}`);
+    if (problem) {
+      throw new Error(
+        `Gemini answered ${response.status}: ${problem.message ?? 'no reason given'}`,
+      );
     }
     const reply = (await response.json()) as GeminiReply;
     const candidate = reply.candidates?.[0];

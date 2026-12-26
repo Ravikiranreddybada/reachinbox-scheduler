@@ -82,6 +82,42 @@ export async function runColumn(
   return { queued: jobs.length };
 }
 
+/**
+ * Fills the column for leads that have no value yet, or whose value failed.
+ * Drafts and decisions of a person are never written over. Takes a chosen set,
+ * one list or every lead, up to AI_COLUMN_MAX_LEADS at a time.
+ */
+export async function fillColumn(
+  userId: string,
+  columnId: string,
+  from: { listId?: string; leadIds?: string[] } = {},
+): Promise<{ queued: number; left: number }> {
+  if (from.listId && !(await prisma.leadList.count({ where: { id: from.listId, userId } }))) {
+    throw new HttpError(404, 'Lead list not found');
+  }
+  const where = {
+    userId,
+    ...(from.listId ? { lists: { some: { listId: from.listId } } } : {}),
+    ...(from.leadIds ? { id: { in: from.leadIds } } : {}),
+    aiValues: { none: { columnId, status: { not: 'FAILED' as const } } },
+  };
+  const [leads, total] = await Promise.all([
+    prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: env.AI_COLUMN_MAX_LEADS,
+      select: { id: true },
+    }),
+    prisma.lead.count({ where }),
+  ]);
+  const { queued } = await runColumn(
+    userId,
+    columnId,
+    leads.map((lead) => lead.id),
+  );
+  return { queued, left: total - leads.length };
+}
+
 const Answer = z.object({
   value: z
     .string()

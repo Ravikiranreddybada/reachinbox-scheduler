@@ -29,6 +29,7 @@ import { Badge, Button, Card, IconButton, SearchInput } from '../ui/primitives';
 import { Composer, TimePopover } from './Composer';
 import { DraftCard } from './DraftCard';
 import { useTagColor, useTags } from './Rail';
+import { ThreadSummary } from './ThreadSummary';
 import type { ThreadChange } from './ThreadList';
 
 const STATUS: Record<string, { label: string; tone: 'primary' | 'warning' | 'error' } | undefined> =
@@ -330,6 +331,7 @@ function Conversation({
       </header>
       <div className="flex gap-4 py-4">
         <div className="min-w-0 flex-1 space-y-4">
+          <ThreadSummary key={thread.id} threadId={thread.id} />
           {thread.timeline.map((item) => (
             <Message key={item.id} item={item} threadId={thread.id} />
           ))}

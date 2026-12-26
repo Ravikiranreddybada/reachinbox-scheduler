@@ -1,9 +1,10 @@
 'use client';
-import { BookOpen, CircleHelp, Plus } from 'lucide-react';
+import { BookOpen, CircleHelp, Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import type { KnowledgeEntry, List } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
+import { LearnBusiness } from '../ai/LearnBusiness';
 import { Empty, Load } from '../ui/feedback';
 import { Confirm } from '../ui/overlay';
 import {
@@ -96,6 +97,21 @@ function EntryForm({ entry, onDone }: { entry?: KnowledgeEntry; onDone: () => vo
   );
 }
 
+/** Fills the knowledge base from the website. Only with AI on. */
+function ReadWebsite() {
+  const enabled = useApi<{ enabled: boolean }>('/ai').data?.enabled;
+  const [open, setOpen] = useState(false);
+  if (!enabled) return null;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <Sparkles size={15} aria-hidden /> Read My Website
+      </Button>
+      <LearnBusiness open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** The facts AI answers may use (I20), and the FAQ snippets of the reply editor (I22). */
 export function KnowledgeBase() {
   const [search, setSearch] = useState('');
@@ -111,9 +127,12 @@ export function KnowledgeBase() {
               title="No Facts Yet"
               text="Add FAQs and short pages about your business. AI answers use only these facts and quote them, and a question they do not cover goes to you."
             >
-              <Button onClick={() => setOpen('new')}>
-                <Plus size={15} aria-hidden /> Add a Fact
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <ReadWebsite />
+                <Button variant="soft" onClick={() => setOpen('new')}>
+                  <Plus size={15} aria-hidden /> Add a Fact
+                </Button>
+              </div>
             </Empty>
           );
         }
@@ -126,6 +145,7 @@ export function KnowledgeBase() {
                 placeholder="Search facts"
                 className="max-w-sm flex-1"
               />
+              <ReadWebsite />
               <Button onClick={() => setOpen('new')}>
                 <Plus size={15} aria-hidden /> Add a Fact
               </Button>

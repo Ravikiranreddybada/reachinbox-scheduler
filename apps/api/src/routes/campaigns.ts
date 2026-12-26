@@ -21,7 +21,6 @@ import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { increment } from '../observability/metrics.js';
 import { emailQueue, enqueueDeliveries, enqueueSearchSync } from '../queues/emailQueue.js';
-import { campaignDefaults } from '../services/accountSettings.js';
 import { campaignStats, variantStatsFor } from '../services/analytics.js';
 import {
   CAMPAIGN_ACTIONS,
@@ -35,6 +34,7 @@ import { releaseQuota } from '../services/deliveryGate.js';
 import { systemCampaign } from '../services/inbox.js';
 import { importLeads, MAX_IMPORT } from '../services/leads.js';
 import { recordAudit } from '../services/audit.js';
+import { newSequenceData } from '../services/newCampaign.js';
 import { preflight } from '../services/preflight.js';
 import {
   activateCampaign,
@@ -223,24 +223,8 @@ router.post(
       })
       .parse(req.body);
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! } });
-    const defaults = campaignDefaults.parse(user.settings);
     const campaign = await prisma.campaign.create({
-      data: {
-        userId: req.userId!,
-        name,
-        kind: 'SEQUENCE',
-        status: 'DRAFT',
-        idempotencyKey: randomUUID(),
-        payloadHash: 'sequence',
-        schedule: scheduleSchema.parse({
-          timezone: defaults.timezone === 'UTC' ? (timezone ?? 'UTC') : defaults.timezone,
-        }),
-        options: optionsSchema.parse({
-          cc: defaults.cc,
-          bcc: defaults.bcc,
-          prospectValue: defaults.opportunityValue,
-        }),
-      },
+      data: newSequenceData(user, { name, timezone }),
       select: summarySelect,
     });
     res.status(201).location(`/api/campaigns/${campaign.id}`).json(campaign);

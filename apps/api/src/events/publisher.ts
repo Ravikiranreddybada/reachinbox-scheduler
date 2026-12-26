@@ -15,7 +15,8 @@ export type CampaignEvent = {
   count: number;
 };
 export type ThreadEvent = { type: 'thread.updated'; threadId: string };
-export type DashboardEvent = EmailStatusEvent | CampaignEvent | ThreadEvent;
+export type AgentEvent = { type: 'agent.updated'; runId: string };
+export type DashboardEvent = EmailStatusEvent | CampaignEvent | ThreadEvent | AgentEvent;
 
 /** Not an event: tells every API replica to close the open streams of a workspace. */
 export const CLOSE_STREAMS = 'close';

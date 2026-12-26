@@ -152,6 +152,8 @@ Done when: a plan runs once and only after its maker approves, a stranger's ids 
 - [x] **Delete a workspace** (E14): the owner only, never the personal one, and not while an email is being sent. Tested in `services/workspaceDelete.int.test.ts`.
 - [x] **Webhook replay** (#54) no longer sends an event twice when SupMail still has tries left for it. Tested in `services/developers.int.test.ts`.
 
+- [x] **AI Assistant** (A18–A20): the page `/ai` opens after a key is saved. A person writes one goal; seven steps then work one after another in the `tasks` worker: Researcher, Strategist, Lead scout, Writer, Reviewer (sends bad emails back at most `AI_AGENT_MAX_REVISIONS` times), Personaliser and Builder. The result is a draft campaign; nothing is sent until a person launches it. State is one `AgentRun` row, so a restart or a busy Gemini costs one step at most (ADR 0009). The page also reads the website into facts, and turns reply sorting and prepared answers on. AI Columns have a Fill button, the editor writes a whole sequence, the Onebox can summarise a conversation, and the launch check warns about text in [brackets]. Tested in `services/campaignAgent/campaignAgent.int.test.ts` and `domain/draftCheck.test.ts`.
+
 ## Not planned
 
 Each of these needs paid data, breaks provider rules, or does not fit a free personal product on a 1 GB server: contact database and email reveal, warm-up networks, LinkedIn bots, SMS and calling, done-for-you mailboxes, white label, plans and billing, spam-filter scoring services, our own mail servers, Kubernetes and microservices.

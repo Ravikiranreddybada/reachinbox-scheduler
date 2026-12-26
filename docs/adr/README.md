@@ -12,5 +12,6 @@ Short records. Each has Context, Decision, Consequences. Accepted records are no
 | 0006 | [Suppression list, unsubscribe and hard bounces](0006-suppression-and-bounces.md)    | accepted |
 | 0007 | [Search outbox](0007-search-outbox.md)                                               | accepted |
 | 0008 | [SupMail name and product scope](0008-supmail-name-and-scope.md)                     | accepted |
+| 0009 | [Campaign agents on the queue](0009-campaign-agents-on-the-queue.md)                 | accepted |
 
 Full context: [../architecture/overview.md](../architecture/overview.md).

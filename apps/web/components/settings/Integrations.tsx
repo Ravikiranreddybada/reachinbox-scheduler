@@ -1,6 +1,7 @@
 'use client';
 import { Sparkles, Webhook } from 'lucide-react';
 import { FaHubspot } from 'react-icons/fa6';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FaSlack } from 'react-icons/fa6';
@@ -78,14 +79,22 @@ function GeminiApp() {
   const ai = state.data;
   const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState('');
-  const save = useAction(() => send('PUT', '/ai/key', { apiKey: apiKey.trim() }), {
-    success: 'Key saved. AI uses it from now on.',
-    onSuccess: () => {
-      setApiKey('');
-      setOpen(false);
-      void state.refetch();
+  const router = useRouter();
+  const save = useAction(
+    () => send<{ limited: boolean }>('PUT', '/ai/key', { apiKey: apiKey.trim() }),
+    {
+      success: ({ limited }) =>
+        limited
+          ? 'The key is correct and saved, but its limit at Google is used up now. AI works when Google allows more.'
+          : 'Key saved. AI is on.',
+      onSuccess: () => {
+        setApiKey('');
+        setOpen(false);
+        // The person wants to use AI now, so show what it can do.
+        router.push('/ai');
+      },
     },
-  });
+  );
   const remove = useAction(() => send('DELETE', '/ai/key'), {
     success: 'Key removed.',
     onSuccess: () => void state.refetch(),
@@ -96,7 +105,7 @@ function GeminiApp() {
       ? `Uses this workspace's own Gemini key, added ${new Date(ai.keySetAt!).toLocaleDateString()}. The key is stored encrypted and is never shown again.`
       : ai.source === 'server'
         ? 'Uses the server key. Add your own key to use your own Gemini account.'
-        : 'Off. Add a Gemini key to write drafts, variants, website summaries and AI columns. Every screen works without it.';
+        : 'Off in this workspace. Add a Gemini key to turn on the AI agents, drafts, answers and AI columns. Each workspace has its own key.';
   return (
     <App
       icon={<Sparkles size={20} aria-hidden />}
@@ -107,6 +116,11 @@ function GeminiApp() {
       }
     >
       <div className="flex gap-2">
+        {ai?.enabled && (
+          <Link href="/ai" className={buttonClass()}>
+            Use AI
+          </Link>
+        )}
         {ai?.source === 'workspace' && (
           <Button variant="soft" busy={remove.isPending} onClick={() => remove.mutate()}>
             Remove Key

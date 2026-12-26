@@ -5,7 +5,13 @@ import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idParam, pageQuery, skipTake } from '../http/pagination.js';
 import { prisma } from '../lib/infra.js';
-import { columnName, FIRST_LINE, reviewValues, runColumn } from '../services/aiColumns.js';
+import {
+  columnName,
+  fillColumn,
+  FIRST_LINE,
+  reviewValues,
+  runColumn,
+} from '../services/aiColumns.js';
 
 const router = Router();
 const columnBody = z.object({
@@ -85,6 +91,16 @@ router.post(
       .object({ leadIds: z.array(z.string().cuid()).min(1).max(5000) })
       .parse(req.body);
     res.status(202).json(await runColumn(req.userId!, id, leadIds));
+  }),
+);
+
+/** Fills the column for every lead, or for one list, that has no value yet. */
+router.post(
+  '/:id/fill',
+  asyncHandler(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { listId } = z.object({ listId: z.string().cuid().optional() }).parse(req.body ?? {});
+    res.status(202).json(await fillColumn(req.userId!, id, { listId }));
   }),
 );
 

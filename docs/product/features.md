@@ -82,8 +82,8 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 
 | ID  | Capability                  | Status | Pri | Notes                                                                 |
 | --- | --------------------------- | ------ | --- | --------------------------------------------------------------------- |
-| A01 | AI email writing            | ✅     | P0  | Needs `GEMINI_API_KEY`                                                |
-| A02 | AI sequence writing         | ✅     | P1  | `POST /api/ai/sequence`                                               |
+| A01 | AI email writing            | ✅     | P0  | Needs a Gemini key, per workspace or on the server                    |
+| A02 | AI sequence writing         | ✅     | P1  | Whole sequence: `POST /api/ai/steps`. One email: `/api/ai/sequence`   |
 | A03 | Email templates             | ✅     | P0  |                                                                       |
 | A04 | Sequence templates          | ✅     | P1  | Starters in `lib/starters.ts`                                         |
 | A05 | Variables                   | ✅     | P0  | `{{firstName}}` and custom columns                                    |
@@ -99,6 +99,9 @@ SupMail is free. By project rule, every pricing, plan, credit and invoice item i
 | A15 | Per-lead AI first line      | ✅     | P1  | `{{first_line}}` with `{{first_line_source}}`. S7                     |
 | A16 | Many languages              | ✅     | P1  | Any text works; AI drafts in 21 languages. S6                         |
 | A17 | Rich text and images        | ✅     | P2  | Tiptap editor                                                         |
+| A18 | Campaign agents             | ✅     | P1  | One goal in, a checked draft campaign out. `AgentRun`, page `/ai`     |
+| A19 | Learn my business           | ✅     | P1  | Website to facts, saved by a person. `POST /api/ai/business`          |
+| A20 | Conversation summary        | ✅     | P1  | `POST /api/ai/summary`, on request, not stored                        |
 
 ## 4. Leads
 

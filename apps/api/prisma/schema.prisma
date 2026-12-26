@@ -61,6 +61,7 @@ model User {
   aiKey             String?
   aiKeySetAt        DateTime?
   aiColumns         AiColumn[]
+  agentRuns         AgentRun[]
   leadSheets        LeadSheet[]
   leadExports       LeadExport[]
   knowledge         KnowledgeEntry[]
@@ -254,6 +255,7 @@ model Campaign {
   steps          SequenceStep[]
   leads          CampaignLead[]
   senders        CampaignSender[]
+  agentRun       AgentRun?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -886,6 +888,39 @@ model LeadResearch {
 }
 
 /// A column that Claude fills per lead from a prompt. Its name is the {{variable}}.
+enum AgentRunStatus {
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+/// One run of the campaign agents. `node` is the next agent and `state` is what
+/// the agents know so far, so a restart goes on from the last finished agent.
+/// A migration adds one more index: at most one RUNNING row per workspace.
+model AgentRun {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// What the person asked for.
+  brief      Json
+  status     AgentRunStatus @default(RUNNING)
+  node       String
+  state      Json           @default("{}")
+  /// What each agent did, in plain words: [{ agent, text, at }].
+  log        Json           @default("[]")
+  error      String         @default("")
+  /// Goes up with each retry, so every try has its own job.
+  attempt    Int            @default(0)
+  /// The draft campaign the agents made.
+  campaignId String?        @unique
+  campaign   Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([userId, createdAt])
+}
+
 model AiColumn {
   id          String        @id @default(cuid())
   userId      String

@@ -32,18 +32,9 @@ import { send, useAction, useApi } from '@/lib/query';
 import { CATEGORIES, STARTERS } from '@/lib/starters';
 import { MailEditor } from '../editor/MailEditor';
 import { Modal, Popover } from '../ui/overlay';
-import {
-  Button,
-  Card,
-  Field,
-  IconButton,
-  Input,
-  NativeSelect,
-  PillTabs,
-  Switch,
-  Textarea,
-} from '../ui/primitives';
+import { Button, Card, IconButton, Input, NativeSelect, PillTabs, Switch } from '../ui/primitives';
 import { percent } from './status';
+import { AiWriter } from './AiWriter';
 import { StepFiles } from './StepFiles';
 import { TagInput } from '../ui/TagInput';
 
@@ -51,6 +42,7 @@ import { TagInput } from '../ui/TagInput';
 export type DraftStep = Step & { key: string };
 const MAX_STEPS = 20;
 const MAX_VARIANTS = 26;
+const EARLIER_CHARS = 15_000;
 export const draftSteps = (steps: Step[]): DraftStep[] =>
   steps.map((step) => ({ ...step, key: step.id ?? crypto.randomUUID() }));
 const blankVariant = (): Variant => ({ subject: '', body: '', enabled: true });
@@ -90,97 +82,6 @@ const SAMPLE = {
   location: 'Stockholm',
 };
 
-function LanguageSelect({
-  languages,
-  value,
-  onChange,
-}: {
-  languages: string[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field label="Language">
-      <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
-        {languages.map((name) => (
-          <option key={name}>{name}</option>
-        ))}
-      </NativeSelect>
-    </Field>
-  );
-}
-
-function AiWriter({
-  open,
-  onClose,
-  step,
-  languages,
-  language,
-  onLanguage,
-  onDraft,
-}: {
-  open: boolean;
-  onClose: () => void;
-  step: number;
-  languages: string[];
-  language: string;
-  onLanguage: (value: string) => void;
-  onDraft: (draft: { subject: string; body: string }) => void;
-}) {
-  const [offer, setOffer] = useState('');
-  const [audience, setAudience] = useState('');
-  const write = useAction(
-    () =>
-      send<{ subject: string; body: string }>('POST', '/ai/sequence', {
-        offer: offer.trim(),
-        audience: audience.trim(),
-        step,
-        language,
-      }),
-    {
-      onSuccess: (draft) => {
-        onDraft(draft);
-        onClose();
-      },
-    },
-  );
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Write with AI"
-      description="You get a draft. Read it and change it before you launch."
-      footer={
-        <Button
-          busy={write.isPending}
-          disabled={offer.trim().length < 10}
-          onClick={() => write.mutate()}
-        >
-          <Sparkles size={14} aria-hidden /> Write Draft
-        </Button>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="What do you offer?" hint="10 characters or more">
-          <Textarea
-            value={offer}
-            maxLength={2000}
-            onChange={(event) => setOffer(event.target.value)}
-          />
-        </Field>
-        <Field label="Who gets the email?">
-          <Input
-            value={audience}
-            maxLength={500}
-            onChange={(event) => setAudience(event.target.value)}
-          />
-        </Field>
-        <LanguageSelect languages={languages} value={language} onChange={onLanguage} />
-      </div>
-    </Modal>
-  );
-}
-
 /** First screen of an empty sequence: choose a way, then a starting text. */
 function StartingPoint({
   aiEnabled,
@@ -198,7 +99,7 @@ function StartingPoint({
       {
         title: 'Write with AI',
         text: aiEnabled
-          ? 'Get a draft with variables, then edit it.'
+          ? 'Get the first email and the follow-ups at once, then edit them.'
           : 'Off. Add a Gemini key in Settings › Integrations to use it.',
         Icon: WandSparkles,
         onClick: onAi,
@@ -682,6 +583,15 @@ export function SequenceStep({
         index === variantIndex ? { ...item, ...change } : item,
       ),
     });
+  /** The emails before the open one, so AI does not repeat them in a follow-up. */
+  const earlier = steps
+    .slice(0, stepIndex)
+    .map((item, index) => {
+      const [first] = item.variants;
+      return first ? `Email ${index + 1}: ${first.subject}\n${plainText(first.body)}` : '';
+    })
+    .join('\n\n')
+    .slice(0, EARLIER_CHARS);
   const takeDraft = (draft: { subject: string; body: string }) => {
     if (variant) edit(draft);
     else start([{ ...blankStep(0), variants: [{ ...draft, enabled: true }] }]);
@@ -696,10 +606,20 @@ export function SequenceStep({
       open={writing}
       onClose={() => setWriting(false)}
       step={stepIndex + 1}
+      whole={!step}
+      earlier={earlier}
       languages={languages}
       language={language}
       onLanguage={setLanguage}
       onDraft={takeDraft}
+      onSequence={(written) =>
+        start(
+          written.map(({ subject, body, waitDays }) => ({
+            ...blankStep(waitDays),
+            variants: [{ subject, body, enabled: true }],
+          })),
+        )
+      }
     />
   );
 

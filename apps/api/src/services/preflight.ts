@@ -1,6 +1,8 @@
 import { readOptions, readSchedule } from '../domain/campaignConfig.js';
+import { placeholdersIn } from '../domain/draftCheck.js';
 import { leadZone } from '../domain/leadZone.js';
 import { nextSendTime } from '../domain/sendWindow.js';
+import { htmlToText } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { checkLeads, type SkippedLead, type SkipReason } from './leadChecks.js';
 import { domainOf } from './mailDomains.js';
@@ -93,6 +95,17 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
   }
   if (waitingLeads.length && !eligible.length) {
     warnings.push('Every waiting lead would be skipped, so nothing would be sent.');
+  }
+
+  const placeholders = placeholdersIn(
+    campaign.steps
+      .flatMap((step) => step.variants.map((item) => `${item.subject}\n${htmlToText(item.body)}`))
+      .join('\n'),
+  );
+  if (placeholders.length) {
+    warnings.push(
+      `Your emails still have text in square brackets: ${placeholders.slice(0, 5).join(', ')}. Leads would see it as it is.`,
+    );
   }
 
   const schedule = readSchedule(campaign.schedule);

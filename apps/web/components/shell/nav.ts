@@ -13,6 +13,7 @@ import {
   MdRocketLaunch,
   MdSend,
   MdSettings,
+  MdSmartToy,
   MdTerminal,
   MdViewList,
   MdViewKanban,
@@ -29,6 +30,7 @@ export interface NavItem {
 
 export const MAIN_NAV: NavItem[] = [
   { href: '/home', label: 'Home', Icon: MdRocketLaunch },
+  { href: '/ai', label: 'AI Assistant', Icon: MdSmartToy },
   { href: '/lead-finder', label: 'Lead Finder', Icon: MdPersonSearch },
   { href: '/email-accounts', label: 'Email Accounts', Icon: MdMail, tabBar: true },
   { href: '/campaigns', label: 'Campaigns', Icon: MdSend, also: ['/campaign/'], tabBar: true },

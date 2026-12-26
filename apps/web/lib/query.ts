@@ -21,12 +21,18 @@ export const send = <T = unknown>(method: string, path: string, body?: unknown):
   });
 
 /** Reads one API path. The path and its parameters are the cache key. */
-export function useApi<T>(path: string | null, params?: Params) {
+export function useApi<T>(
+  path: string | null,
+  params?: Params,
+  /** Milliseconds until the next read, or false. For work that runs in the background. */
+  every?: (data: T | undefined) => number | false,
+) {
   return useQuery<T>({
     queryKey: [path, params ?? {}],
     queryFn: () => request(withParams(`/api${path}`, params)),
     enabled: path !== null,
     placeholderData: keepPreviousData,
+    refetchInterval: every ? (query) => every(query.state.data) : false,
   });
 }
 

@@ -233,6 +233,13 @@ const STEPS: HomeStep[] = [
 
 const BANNERS = [
   {
+    title: 'Let AI agents make your campaign',
+    points: ['Reads your website', 'Chooses leads', 'Writes every email'],
+    cta: 'Open AI Assistant',
+    href: '/ai',
+    tone: 'from-[#0f766e] to-[#1f4fc4]',
+  },
+  {
     title: 'Everything is free',
     points: ['No plans', 'No credits', 'No locked features'],
     cta: 'See analytics',

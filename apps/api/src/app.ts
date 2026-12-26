@@ -53,6 +53,7 @@ import auditRoutes from './routes/audit.js';
 import commandRoutes from './routes/commands.js';
 import dealRoutes from './routes/deals.js';
 import moveInRoutes from './routes/moveIn.js';
+import aiRunRoutes from './routes/aiRuns.js';
 import knowledgeRoutes from './routes/knowledge.js';
 import replyDraftRoutes from './routes/replyDrafts.js';
 import queueRoutes from './routes/queue.js';
@@ -287,6 +288,7 @@ export function createApp() {
     ['workspaces', workspaceRoutes],
     ['account', accountRoutes],
     ['ai', aiRoutes],
+    ['ai-runs', aiRunRoutes],
     ['ai-columns', aiColumnRoutes],
     ['lead-sheets', leadSheetRoutes],
     ['audit-log', auditRoutes],

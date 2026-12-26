@@ -149,6 +149,10 @@ const schema = z
     FETCH_MAX_BYTES: z.coerce.number().int().min(10_000).max(20_000_000).default(2_000_000),
     /** The most leads one AI column or research run takes at a time. */
     AI_COLUMN_MAX_LEADS: z.coerce.number().int().min(1).max(10_000).default(500),
+    /** The most leads the campaign agents read and choose from in one run. */
+    AI_AGENT_MAX_LEADS: z.coerce.number().int().min(1).max(1_000).default(200),
+    /** How many times the reviewer agent may send the emails back to the writer. */
+    AI_AGENT_MAX_REVISIONS: z.coerce.number().int().min(0).max(5).default(2),
     /** The shortest time between two automatic refreshes of a Google Sheet. */
     SHEET_REFRESH_MIN_HOURS: z.coerce.number().int().min(1).max(720).default(6),
     /** The most rows in one lead export. */

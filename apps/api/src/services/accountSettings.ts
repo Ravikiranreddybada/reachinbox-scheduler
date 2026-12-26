@@ -23,6 +23,8 @@ export const accountSettings = z.object({
   autoTag: z.boolean().default(true),
   /** Lets AI sort the replies. The word rules stay as the fallback. */
   aiTag: z.boolean().default(false),
+  /** New campaigns prepare an AI answer to each reply. A person approves each one. */
+  aiReplyDrafts: z.boolean().default(false),
   excludeAutomatic: z.boolean().default(true),
   cc: addresses,
   bcc: addresses,

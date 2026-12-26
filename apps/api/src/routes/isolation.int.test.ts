@@ -88,6 +88,7 @@ const TABLE: Record<string, string> = {
   'schedule-templates': 'scheduleTemplate',
   'api-keys': 'apiKey',
   'ai-columns': 'aiColumn',
+  'ai-runs': 'agentRun',
   'lead-sheets': 'leadSheet',
   knowledge: 'knowledgeEntry',
   'reply-drafts': 'replyDraft',
@@ -172,6 +173,9 @@ async function seed() {
   });
   await prisma.leadSheet.create({
     data: { userId, url: 'https://docs.google.com/spreadsheets/d/a/edit', sheetId: 'a' },
+  });
+  await prisma.agentRun.create({
+    data: { userId, brief: { goal: 'Sell to agencies' }, node: 'plan', status: 'FAILED' },
   });
   await prisma.commandPlan.create({
     data: {

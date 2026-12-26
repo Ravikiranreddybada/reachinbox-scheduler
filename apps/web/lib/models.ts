@@ -135,6 +135,40 @@ export interface Lead {
     error: string;
   } | null;
 }
+export interface BusinessFact {
+  title: string;
+  text: string;
+}
+/** What GET /ai/overview returns. */
+export interface AiOverview {
+  enabled: boolean;
+  facts: number;
+  leads: number;
+  senders: number;
+  valuesToReview: number;
+  repliesToReview: number;
+  sortReplies: boolean;
+  replyDrafts: boolean;
+}
+export type AgentName =
+  'research' | 'plan' | 'leads' | 'write' | 'review' | 'personalise' | 'build';
+export interface AgentRun {
+  id: string;
+  status: 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
+  /** The agent that works now. */
+  node: AgentName;
+  log: Array<{ agent: AgentName; text: string; at: string }>;
+  error: string;
+  campaignId: string | null;
+  goal: string;
+  newFacts: BusinessFact[];
+  leftOut: Array<{ email: string; reason: string }>;
+  problems: string[];
+  createdAt: string;
+}
+export interface AgentRuns {
+  items: AgentRun[];
+}
 export interface AiColumn {
   id: string;
   name: string;
