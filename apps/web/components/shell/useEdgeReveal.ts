@@ -5,7 +5,7 @@ const OPEN_DELAY_MS = 100;
 /** Long enough to come back after sliding off the sidebar by mistake. */
 const CLOSE_DELAY_MS = 400;
 
-/** Hover intent for a sidebar that hides off the left edge. Esc closes it at once. */
+/** Hover intent for a sidebar that opens wide from its icon rail. Esc closes it at once. */
 export function useEdgeReveal() {
   const [open, setOpen] = useState(false);
   const timer = useRef<number>(undefined);

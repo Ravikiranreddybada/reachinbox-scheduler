@@ -3,6 +3,17 @@
 @import './legacy.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* The sidebar and what is in it, while the mouse, keyboard focus or its menu holds it open. */
+@custom-variant rail-open {
+  @media (width >= 48rem) and (pointer: fine) {
+    &:is(
+      [data-sidebar]:is([data-open='true'], :has(:focus-visible), :has([data-state='open'])),
+      [data-sidebar]:is([data-open='true'], :has(:focus-visible), :has([data-state='open'])) *
+    ) {
+      @slot;
+    }
+  }
+}
 
 /* Light theme. The scales are the dark scales in reverse order. */
 :root {
