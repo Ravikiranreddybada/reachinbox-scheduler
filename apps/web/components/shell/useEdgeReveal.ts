@@ -41,6 +41,10 @@ export function useEdgeReveal() {
       onPointerLeave: (event: PointerEvent) => {
         // Going past the left side of the window is overshooting, not leaving.
         if (event.pointerType === 'touch' || event.clientX <= 0) return;
+        // A clicked link keeps the focus, and the next key press would show it and hold the
+        // sidebar open. A mouse that leaves has finished with the menu, so the focus goes too.
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && event.currentTarget.contains(focused)) focused.blur();
         settle(false, CLOSE_DELAY_MS);
       },
     },
