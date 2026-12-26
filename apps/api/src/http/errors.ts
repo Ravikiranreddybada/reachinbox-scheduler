@@ -19,7 +19,11 @@ export function notFound(_req: Request, res: Response) {
 
 export function errorHandler(error: unknown, req: Request, res: Response, _next: NextFunction) {
   if (error instanceof ZodError) {
-    return res.status(400).json({ error: 'Validation failed', details: error.issues });
+    // Our own rules carry a sentence for the user. The library's messages do not.
+    const rule = error.issues.find((issue) => issue.code === 'custom');
+    return res
+      .status(400)
+      .json({ error: rule?.message ?? 'Validation failed', details: error.issues });
   }
   if (error instanceof HttpError) {
     return res.status(error.status).json({ error: error.message, code: error.code });

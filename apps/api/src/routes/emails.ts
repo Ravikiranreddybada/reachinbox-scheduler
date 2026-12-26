@@ -5,6 +5,7 @@ import { buildSchedulePlan } from '../domain/schedulePlan.js';
 import { publishEvent } from '../events/publisher.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { idParam } from '../http/pagination.js';
 import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
@@ -54,15 +55,13 @@ const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-const idParam = z.object({ id: z.string().cuid() });
-
 const listSelect = {
   id: true,
   campaignId: true,
   recipient: true,
   subject: true,
-  // Legacy rows only; new rows keep the body on the campaign, so this is NULL
-  // (and free to read). The preview normally comes from Campaign.preview.
+  // Sequence emails keep the finished text here, with the lead's own values.
+  // It is NULL for a quick send: its one body and preview are on the campaign.
   body: true,
   campaign: { select: { preview: true } },
   status: true,
@@ -87,7 +86,7 @@ function toListItem({
   campaign,
   ...email
 }: Prisma.EmailGetPayload<{ select: typeof listSelect }>) {
-  return { ...email, preview: campaign.preview || (body ? makePreview(body) : '') };
+  return { ...email, preview: body ? makePreview(body) : campaign.preview };
 }
 
 router.post(

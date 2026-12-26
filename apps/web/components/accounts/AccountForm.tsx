@@ -17,8 +17,9 @@ const HOSTS: Record<Provider, { smtp: string; imap: string }> = {
 const TIPS: Record<Provider, string[]> = {
   google: [
     'Turn on 2-Step Verification in your Google account.',
-    'Create an App Password there. Do not use your normal password.',
-    'Paste the App Password below.',
+    'Google makes a 16-letter App Password for you at myaccount.google.com/apppasswords.',
+    'Paste it below. Your normal Google password does not work here.',
+    'School and work accounts often block this. Then use a personal Gmail.',
   ],
   outlook: [
     'Many Microsoft accounts do not allow password login for mail apps.',
@@ -109,6 +110,11 @@ export function AccountForm({
   const [touched, setTouched] = useState(false);
   const validEmail = EMAIL_RE.test(email.trim());
 
+  // Google shows an App Password in four groups. The spaces are not part of it.
+  const appPassword = smtp.password.replace(/\s+/g, '');
+  const wrongAppPassword =
+    provider === 'google' && appPassword !== '' && !/^[a-z]{16}$/i.test(appPassword);
+
   /** A server counts only with a password, because the API checks each login before it saves. */
   const server = (draft: ServerDraft): ServerInput | undefined =>
     draft.host.trim() && draft.password
@@ -119,26 +125,34 @@ export function AccountForm({
           password: draft.password,
         }
       : undefined;
+  const login = provider === 'google' ? { ...smtp, password: appPassword } : smtp;
   const save = useAction(
     () => {
       const body: AccountInput = {
         email: email.trim(),
         displayName: displayName.trim(),
-        smtp: server(smtp),
+        smtp: server(login),
         // Google and Microsoft use one password for both servers.
-        imap: server(provider === 'custom' ? imap : { ...imap, password: smtp.password }),
+        imap: server(provider === 'custom' ? imap : { ...imap, password: login.password }),
       };
       const { email: _email, ...change } = body;
       return sender
         ? send('PATCH', `/senders/${sender.id}`, change)
         : send('POST', '/senders', body);
     },
-    { success: sender ? 'Account saved.' : 'Account connected.', onSuccess: onClose },
+    {
+      success: sender
+        ? 'Account saved.'
+        : server(smtp)
+          ? 'Account connected.'
+          : 'Account added in test mode. It is not connected yet.',
+      onSuccess: onClose,
+    },
   );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (validEmail) save.mutate();
+    if (validEmail && !wrongAppPassword) save.mutate();
   };
   return (
     <Modal
@@ -185,7 +199,15 @@ export function AccountForm({
             <ServerFields kind="IMAP" value={imap} onChange={setImap} />
           </>
         ) : (
-          <Field label="App Password" className="sm:col-span-2">
+          <Field
+            label="App Password"
+            className="sm:col-span-2"
+            error={
+              touched && wrongAppPassword
+                ? 'This is not an App Password. It has 16 letters, and Google makes it for you.'
+                : undefined
+            }
+          >
             <PasswordInput
               value={smtp.password}
               onChange={(event) => setSmtp((value) => ({ ...value, password: event.target.value }))}

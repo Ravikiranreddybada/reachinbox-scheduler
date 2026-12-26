@@ -7,6 +7,7 @@ import { returnDate } from '../domain/outOfOffice.js';
 import { leadSchedule, nextSendTime } from '../domain/sendWindow.js';
 import { recordEmailEvent } from './emailEvents.js';
 import {
+  asksToStop,
   isAutomatic,
   isBounce,
   isComplaint,
@@ -47,6 +48,7 @@ export interface ReceivedMessage {
 }
 
 const MAX_BODY = 200_000;
+const OPT_OUT_NOTE = 'Asked in a reply to stop';
 
 export type IngestResult = 'duplicate' | 'complaint' | 'bounce' | 'automatic' | 'reply' | 'other';
 
@@ -196,12 +198,17 @@ export async function ingestMessage(
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const settings = accountSettings.parse(user.settings);
   const text = message.text || htmlToText(message.html);
+  // Judged on what they wrote, never on our own quoted footer.
+  const optOut = Boolean(original) && !automatic && asksToStop(text);
+  const optOutEmails =
+    original && optOut ? [...new Set([contact, original.recipient.toLowerCase()])] : [];
   const sorted =
-    original && !automatic && settings.autoTag && settings.aiTag
+    original && !automatic && !optOut && settings.autoTag && settings.aiTag
       ? await sortReply(userId, newText(text))
       : undefined;
-  const byRules = original && !automatic && settings.autoTag ? suggestTag(text) : null;
-  const tag = sorted === undefined ? byRules : sorted;
+  const byRules = original && !automatic && !optOut && settings.autoTag ? suggestTag(text) : null;
+  const guessed = sorted === undefined ? byRules : sorted;
+  const tag = optOut && settings.autoTag ? 'Not Interested' : guessed;
   // The lead this conversation is about: from the campaign, else by the contact's address.
   const leadId =
     original?.campaignLead?.leadId ??
@@ -280,6 +287,16 @@ export async function ingestMessage(
         },
       });
       if (!original || automatic) return { thread: row, stopped: null };
+      // With the message: after a crash the message is a duplicate, so the block must be saved too.
+      await tx.suppression.createMany({
+        data: optOutEmails.map((email) => ({
+          userId,
+          email,
+          reason: 'UNSUBSCRIBE' as const,
+          note: OPT_OUT_NOTE,
+        })),
+        skipDuplicates: true,
+      });
       // In the same transaction as the message: after a crash the message would count as a
       // duplicate, and the follow-up would still go out.
       await tx.email.updateMany({
@@ -311,6 +328,10 @@ export async function ingestMessage(
   if (!stored) return 'duplicate';
   const { thread, stopped } = stored;
   if (stopped) await cleanUpStopped(stopped);
+  // Stops the person in every campaign and cancels what still waits.
+  for (const email of optOutEmails) {
+    await suppressRecipient(userId, email, 'UNSUBSCRIBE', OPT_OUT_NOTE);
+  }
 
   publishEvent(userId, { type: 'thread.updated', threadId: thread.id });
   if (automatic) {
@@ -349,7 +370,7 @@ export async function ingestMessage(
     readOptions(original.campaign.options).aiReplyDrafts &&
     (await aiEnabledFor(userId));
   // Nobody needs a prepared answer for a clear "no".
-  if (wantsDraft && tag !== 'Not Interested') {
+  if (wantsDraft && !optOut && tag !== 'Not Interested') {
     inBackground(storeReplyDraft(userId, thread.id), 'ai.reply_draft');
   }
   logger.info({ event: 'reply.received', threadId: thread.id, tag });

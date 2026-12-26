@@ -45,6 +45,8 @@ export type EmailEvent = {
 export type EmailDetail = Omit<Email, 'preview'> & {
   body: string;
   campaignId: string;
+  /** Set when the email is one step of a campaign. */
+  campaignLeadId: string | null;
   sender: { email: string; displayName?: string | null };
   /** True when this email went, or would go, only to the test server. */
   reachesNobody: boolean;

@@ -14,6 +14,8 @@ const optionalString = z
   .optional()
   .transform((value) => (value?.trim() ? value.trim() : undefined));
 
+const optionalUrl = optionalString.pipe(z.string().url().optional());
+
 const boolFlag = (fallback: boolean) =>
   z
     .enum(['true', 'false'])
@@ -121,22 +123,18 @@ const schema = z
     ALLOW_PRIVATE_HOSTS: boolFlag(false),
     /** Optional. AI writing and reply drafts are off without it. */
     GEMINI_API_KEY: optionalString,
-    GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
     /** Optional. Outlook mailboxes need this app registration to connect. */
     MICROSOFT_CLIENT_ID: optionalString,
     MICROSOFT_CLIENT_SECRET: optionalString,
-    MICROSOFT_REDIRECT_URI: z
-      .string()
-      .url()
-      .default('http://localhost:4000/auth/microsoft/callback'),
+    /** Unset: made from API_PUBLIC_URL. */
+    MICROSOFT_REDIRECT_URI: optionalUrl,
     /**
      * Gmail and Workspace mailboxes by Google sign-in. Uses the same OAuth client as
      * "Log In with Google" (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET), with its own callback.
+     * Unset: made from API_PUBLIC_URL. Google must list the same address.
      */
-    GOOGLE_MAILBOX_REDIRECT_URI: z
-      .string()
-      .url()
-      .default('http://localhost:4000/auth/google-mailbox/callback'),
+    GOOGLE_MAILBOX_REDIRECT_URI: optionalUrl,
     /** A mailbox pauses itself after this many failed send attempts in a row. */
     QUARANTINE_FAILURES: z.coerce.number().int().min(2).max(100).default(5),
     /** ...or when, within 24 hours, at least this many of its emails bounced... */
@@ -190,5 +188,13 @@ const schema = z
     }
   });
 
-export const env = schema.parse(process.env);
+const parsed = schema.parse(process.env);
+const apiBase = parsed.API_PUBLIC_URL.replace(/\/+$/, '');
+/** Sign-in callbacks follow the public API address, so a deployed server never sends localhost. */
+export const env = {
+  ...parsed,
+  MICROSOFT_REDIRECT_URI: parsed.MICROSOFT_REDIRECT_URI ?? `${apiBase}/auth/microsoft/callback`,
+  GOOGLE_MAILBOX_REDIRECT_URI:
+    parsed.GOOGLE_MAILBOX_REDIRECT_URI ?? `${apiBase}/auth/google-mailbox/callback`,
+};
 export type Env = typeof env;

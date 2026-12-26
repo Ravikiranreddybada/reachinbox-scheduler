@@ -51,6 +51,10 @@ export function parseLeadFile(text: string) {
   return [...new Set(found.map((address) => address.toLowerCase()))];
 }
 
+/** "1 lead", "2 leads", "1,204 leads". */
+export const countOf = (count: number, one: string, many = `${one}s`): string =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Makes text safe to place inside HTML. */

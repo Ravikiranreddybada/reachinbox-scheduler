@@ -33,7 +33,7 @@ Many tools already offer AI writing and an inbox, so those alone do not set SupM
 - [x] **Test email** (C30): send step 1 to yourself with a sample lead's variables filled in. Done 24 Dec 2026.
 - [x] **Workspace roles** (E16): Owner, Admin, Member, Viewer. Viewers cannot send or change settings, and the API enforces it. Done 24 Dec 2026.
 - [x] **Audit log**: who changed campaigns, mailboxes, members, keys and settings, and when. Done 24 Dec 2026.
-- [x] Fix the default AI model ID in `config/env.ts`. Done 24 Dec 2026. Replaced on 25 Dec 2026: AI now runs on Google Gemini only (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-2.5-flash`), called over REST with no SDK.
+- [x] Fix the default AI model ID in `config/env.ts`. Done 24 Dec 2026. Replaced on 25 Dec 2026: AI now runs on Google Gemini only (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-3.5-flash-lite` since 26 Dec 2026, when Google had retired `gemini-2.5-flash`), called over REST with no SDK.
 
 Done when: no "ReachInbox" or "ONB" text is left in the UI, a Viewer gets `403` on every write route (tested), and the test email arrives with variables filled.
 

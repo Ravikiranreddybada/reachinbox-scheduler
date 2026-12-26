@@ -77,3 +77,7 @@ describe('dates in a time zone', () => {
     expect(dateInZone('2026-12-23T18:30:00.000Z', 'Asia/Kolkata')).toBe('2026-12-24');
   });
 });
+
+describe('an empty email', () => {
+  it('scores 0', () => expect(checkContent('', '<p><br></p>').score).toBe(0));
+});

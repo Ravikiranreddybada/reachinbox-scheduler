@@ -2,6 +2,7 @@
 import { ChevronLeft, Plus, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { countOf } from '@/lib/format';
 import type { Lead, LeadList, List, Paged } from '@/lib/models';
 import { send, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
@@ -45,7 +46,7 @@ export function ListScreen({ id }: { id: string }) {
           placeholder="Search leads"
         />
         {query.data && (
-          <span className="text-neutral-600">{query.data.total.toLocaleString()} leads</span>
+          <span className="text-neutral-600">{countOf(query.data.total, 'lead')}</span>
         )}
         <Button variant="panel" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus size={15} aria-hidden /> Add Manually

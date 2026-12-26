@@ -21,6 +21,7 @@ export default function EmailPage() {
   const [error, setError] = useState('');
   const [details, setDetails] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
   useDismiss(detailsRef, details, () => setDetails(false));
@@ -127,6 +128,22 @@ export default function EmailPage() {
     }
   }
 
+  async function cancelSend() {
+    if (!email) return;
+    setBusy(true);
+    try {
+      await request(`/api/emails/${email.id}/cancel`, { method: 'POST' });
+      setEmail({ ...email, status: 'CANCELLED', errorMessage: null });
+      refresh();
+      toast('Scheduled email cancelled.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not cancel this email.', 'error');
+    } finally {
+      setConfirmCancel(false);
+      setBusy(false);
+    }
+  }
+
   async function retry() {
     if (!email) return;
     setBusy(true);
@@ -146,7 +163,7 @@ export default function EmailPage() {
     <div className="page">
       <header className="page-head">
         <button className="icon-btn back" aria-label="Back" onClick={goBack}>
-          <ArrowLeft size={26} strokeWidth={1.5} color="#17181a" />
+          <ArrowLeft size={26} strokeWidth={1.5} />
         </button>
         <h1>{email ? email.subject : error ? 'Email unavailable' : 'Loading…'}</h1>
         {email && (
@@ -237,9 +254,22 @@ export default function EmailPage() {
           )}
           {(email.status === 'SCHEDULED' || email.status === 'PROCESSING') && (
             <div className="status-banner status-banner--scheduled" role="status">
-              {email.status === 'PROCESSING'
-                ? 'Sending now…'
-                : `Scheduled for ${fullDateTime(email.scheduledAt)}`}
+              <span>
+                {email.status === 'PROCESSING'
+                  ? 'Sending now…'
+                  : `Scheduled for ${fullDateTime(email.scheduledAt)}`}
+              </span>
+              {email.status === 'SCHEDULED' && (
+                <button className="btn" onClick={() => setConfirmCancel(true)} disabled={busy}>
+                  Cancel send
+                </button>
+              )}
+            </div>
+          )}
+          {email.status === 'CANCELLED' && (
+            <div className="status-banner" role="status">
+              Cancelled. This email was not sent.
+              {email.errorMessage ? ` ${email.errorMessage}` : ''}
             </div>
           )}
           {email.status === 'FAILED' && (
@@ -296,6 +326,22 @@ export default function EmailPage() {
         </article>
       )}
 
+      {confirmCancel && email && (
+        <ConfirmDialog
+          title="Cancel this email?"
+          message={
+            email.campaignLeadId
+              ? 'It will not be sent, and this lead gets no more emails from this campaign.'
+              : 'It will not be sent.'
+          }
+          confirmLabel="Cancel send"
+          cancelLabel="Keep it"
+          danger
+          busy={busy}
+          onConfirm={() => void cancelSend()}
+          onCancel={() => setConfirmCancel(false)}
+        />
+      )}
       {confirmDelete && email && (
         <ConfirmDialog
           title="Delete this email?"

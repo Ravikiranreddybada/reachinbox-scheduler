@@ -2,7 +2,9 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react';
 import { motion } from 'motion/react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { Button, IconButton } from './primitives';
 
@@ -19,13 +21,23 @@ export const SkeletonRows = ({ rows = 5 }: { rows?: number }) => (
 );
 
 export function ErrorState({ error, retry }: { error: Error; retry: () => void }) {
+  // A second try cannot bring back something that does not exist.
+  const missing = error instanceof ApiError && error.status === 404;
   return (
     <div role="alert" className="flex flex-col items-center gap-3 py-20 text-center">
-      <strong className="text-lg">This did not load</strong>
-      <p className="text-neutral-600">{error.message}</p>
-      <Button variant="soft" onClick={retry}>
-        Try again
-      </Button>
+      <strong className="text-lg">{missing ? 'Not found' : 'This did not load'}</strong>
+      <p className="text-neutral-600">
+        {missing ? 'It was deleted, or the link is wrong.' : error.message}
+      </p>
+      {missing ? (
+        <Link href="/home" className="font-semibold text-primary-600 underline">
+          Go to Home
+        </Link>
+      ) : (
+        <Button variant="soft" onClick={retry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

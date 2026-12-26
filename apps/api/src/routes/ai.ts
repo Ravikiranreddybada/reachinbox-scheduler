@@ -5,7 +5,15 @@ import { HttpError } from '../http/errors.js';
 import { redisRateLimit } from '../http/rateLimit.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
-import { aiFor, askAi, keyCheck, LANGUAGES, languageSchema, writeDraft } from '../services/ai.js';
+import {
+  aiFor,
+  askAi,
+  keyCheck,
+  LANGUAGES,
+  languageSchema,
+  NO_MODEL,
+  writeDraft,
+} from '../services/ai.js';
 import { recordAudit } from '../services/audit.js';
 import { draftHtml, writeReply } from '../services/replyDraft.js';
 import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
@@ -49,6 +57,7 @@ router.put(
     if (result === 'rejected') {
       throw new HttpError(422, 'Gemini did not accept this key.', 'AI_KEY_REJECTED');
     }
+    if (result === 'no_model') throw new HttpError(503, NO_MODEL, 'AI_MODEL_MISSING');
     if (result === 'unavailable') {
       throw new HttpError(502, 'Gemini could not be reached to check the key. Try again.');
     }

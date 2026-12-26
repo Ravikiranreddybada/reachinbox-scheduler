@@ -3,6 +3,7 @@ import { Upload } from 'lucide-react';
 import Papa from 'papaparse';
 import { type DragEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { countOf } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import {
   type ColumnMap,
@@ -77,7 +78,7 @@ export function LeadImport({
     },
     {
       success: ({ imported, skipped, merged }) =>
-        `${imported.toLocaleString()} leads imported${merged ? `, ${merged.toLocaleString()} repeated rows merged` : ''}${skipped ? `, ${skipped.toLocaleString()} rows skipped` : ''}.`,
+        `${countOf(imported, 'lead')} imported${merged ? `, ${countOf(merged, 'repeated row')} merged` : ''}${skipped ? `, ${skipped.toLocaleString()} rows skipped` : ''}.`,
       onSuccess: () => {
         setRows([]);
         onDone?.();
@@ -127,7 +128,7 @@ export function LeadImport({
       <Modal
         open={rows.length > 0}
         onClose={() => !run.isPending && setRows([])}
-        title={`Import ${rows.length.toLocaleString()} rows`}
+        title={`Import ${countOf(rows.length, 'row')}`}
         description="Check what each column means."
         className="max-w-xl"
         footer={

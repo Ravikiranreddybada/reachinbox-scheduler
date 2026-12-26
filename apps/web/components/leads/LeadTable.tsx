@@ -1,6 +1,7 @@
 'use client';
 import { Ellipsis, Link2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { countOf } from '@/lib/format';
 import type { AiColumn, Campaign, Lead, LeadList, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { Pager } from '../ui/feedback';
@@ -146,12 +147,15 @@ export function LeadTable({
   );
   const addToList = useAction(
     (id: string) => send<{ added: number }>('POST', `/lead-lists/${id}/leads`, { ids: selected }),
-    { success: ({ added }) => `${added} leads added to the list.`, onSuccess: clear },
+    { success: ({ added }) => `${countOf(added, 'lead')} added to the list.`, onSuccess: clear },
   );
   const addToCampaign = useAction(
     (id: string) =>
       send<{ added: number }>('POST', `/campaigns/${id}/leads`, { leadIds: selected }),
-    { success: ({ added }) => `${added} leads added to the campaign.`, onSuccess: clear },
+    {
+      success: ({ added }) => `${countOf(added, 'lead')} added to the campaign.`,
+      onSuccess: clear,
+    },
   );
   const check = useAction(
     () =>
@@ -167,7 +171,7 @@ export function LeadTable({
   const removeFromList = useAction(
     () =>
       send<{ removed: number }>('POST', `/lead-lists/${listId}/leads/remove`, { ids: selected }),
-    { success: ({ removed }) => `${removed} leads removed.`, onSuccess: clear },
+    { success: ({ removed }) => `${countOf(removed, 'lead')} removed.`, onSuccess: clear },
   );
   const remove = useAction(() => send('POST', '/leads/delete', { ids: deleting }), {
     success: 'Leads deleted.',

@@ -9,6 +9,7 @@ import { Button, Field, Input } from '../ui/primitives';
 
 const FIELDS = LEAD_FIELDS.filter((item) => item.value !== 'custom' && item.value !== 'skip');
 type Values = Record<string, string>;
+export type LeadChange = Record<string, string | Record<string, string>>;
 
 /** Adds one lead, or edits the given one. */
 export function LeadForm({
@@ -20,23 +21,28 @@ export function LeadForm({
   open: boolean;
   onClose: () => void;
   lead?: Lead;
-  save: (values: Values) => Promise<unknown>;
+  save: (values: LeadChange) => Promise<unknown>;
 }) {
   const [values, setValues] = useState<Values>(() =>
     Object.fromEntries(
       FIELDS.map(({ value }) => [value, String(lead?.[value as keyof Lead] ?? '')]),
     ),
   );
+  const [custom, setCustom] = useState<Values>(() => ({ ...lead?.custom }));
   const [touched, setTouched] = useState(false);
   const valid = EMAIL_RE.test((values.email ?? '').trim());
-  const run = useAction(() => save(values), {
-    success: lead ? 'Lead saved.' : 'Lead added.',
-    onSuccess: () => {
-      if (!lead) setValues({});
-      setTouched(false);
-      onClose();
+  const run = useAction(
+    // The API replaces all custom fields at once, so the full set goes with an edit.
+    () => save(Object.keys(custom).length ? { ...values, custom } : values),
+    {
+      success: lead ? 'Lead saved.' : 'Lead added.',
+      onSuccess: () => {
+        if (!lead) setValues({});
+        setTouched(false);
+        onClose();
+      },
     },
-  });
+  );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
@@ -72,6 +78,17 @@ export function LeadForm({
               value={values[value] ?? ''}
               onChange={(event) =>
                 setValues((current) => ({ ...current, [value]: event.target.value }))
+              }
+            />
+          </Field>
+        ))}
+        {Object.keys(custom).map((name) => (
+          <Field key={`custom:${name}`} label={name}>
+            <Input
+              maxLength={1000}
+              value={custom[name] ?? ''}
+              onChange={(event) =>
+                setCustom((current) => ({ ...current, [name]: event.target.value }))
               }
             />
           </Field>

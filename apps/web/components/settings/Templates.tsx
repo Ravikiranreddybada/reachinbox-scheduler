@@ -2,6 +2,7 @@
 import { FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
+import { plainText } from '@/lib/content';
 import type { List, Template } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { MailEditor } from '../editor/MailEditor';
@@ -75,7 +76,11 @@ function TemplateForm({
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button busy={save.isPending} disabled={!values.name.trim()} onClick={() => save.mutate()}>
+        <Button
+          busy={save.isPending}
+          disabled={!values.name.trim() || !plainText(values.body)}
+          onClick={() => save.mutate()}
+        >
           Save Changes
         </Button>
       </div>

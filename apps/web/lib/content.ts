@@ -135,6 +135,8 @@ export function checkContent(
       tip: tags.join(' ') || 'Close every {% if %} with {% endif %}.',
     },
   ];
+  // An empty email has no writing to judge, so it earns nothing.
+  if (!words) return { score: 0, checks };
   const lost = checks.reduce((sum, check) => sum + (check.ok ? 0 : check.points), 0);
   return { score: Math.max(0, 100 - lost), checks };
 }

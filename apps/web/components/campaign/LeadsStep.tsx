@@ -2,7 +2,7 @@
 import { ArrowRightLeft, PencilLine, RotateCcw, Search, Trash2, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { shortDate } from '@/lib/format';
+import { countOf, shortDate } from '@/lib/format';
 import type { Campaign, CampaignLead, LeadList, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
 import { useDebounced } from '@/lib/useDebounced';
@@ -244,7 +244,7 @@ export function LeadsStep({ campaignId, count }: { campaignId: string; count: nu
     );
   const addList = useAction(() => add({ listId }), {
     success: ({ added, alreadyThere }) =>
-      `${added} leads added${alreadyThere ? `, ${alreadyThere} were already in this campaign` : ''}.`,
+      `${countOf(added, 'lead')} added${alreadyThere ? `, ${alreadyThere} were already in this campaign` : ''}.`,
     onSuccess: () => setListId(''),
   });
   return (

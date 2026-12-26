@@ -1,6 +1,7 @@
 'use client';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { countOf } from '@/lib/format';
 import { ago } from '@/lib/dates';
 import type { List } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
@@ -86,7 +87,9 @@ export function Blocklist() {
               <>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <SearchInput value={search} onChange={setSearch} placeholder="Search blocklist" />
-                  <span className="text-sm text-neutral-600">{shown.length} entries</span>
+                  <span className="text-sm text-neutral-600">
+                    {countOf(shown.length, 'entry', 'entries')}
+                  </span>
                   <Button className="ml-auto" onClick={() => setAdding(true)}>
                     <Plus size={15} aria-hidden /> Add New
                   </Button>

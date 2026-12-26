@@ -1,13 +1,12 @@
 import express, { Router } from 'express';
-import { z } from 'zod';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { idParam } from '../http/pagination.js';
 import { prisma } from '../lib/infra.js';
 
 const router = Router();
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const MAX_PENDING_PER_USER = 20;
-const idParam = z.object({ id: z.string().cuid() });
 /** Only these types render inline; everything else downloads, so uploads cannot run script. */
 const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 

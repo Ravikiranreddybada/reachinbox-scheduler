@@ -321,7 +321,7 @@ export default function ComposePage() {
     <div className="page">
       <header className="page-head">
         <button className="icon-btn back" aria-label="Back" onClick={leave}>
-          <ArrowLeft size={26} strokeWidth={1.5} color="#17181a" />
+          <ArrowLeft size={26} strokeWidth={1.5} />
         </button>
         <h1>Compose New Email</h1>
         <div className="actions">

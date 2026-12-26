@@ -162,3 +162,51 @@ it('reopens a finished campaign when a skipped lead is tried again', async () =>
   expect((await call('GET', path)).body.status).toBe('ACTIVE');
   expect(await prisma.email.count({ where: { campaignId: created.id } })).toBe(1);
 });
+
+it("starts a new campaign in the browser's time zone until the workspace chooses one", async () => {
+  const { user } = await createTenant('zone');
+  const call = await client(user.id);
+  const zoneOf = async (body: object) => {
+    const { body: created } = await call('POST', '/campaigns', { name: 'Zone', ...body });
+    const row = await prisma.campaign.findUniqueOrThrow({ where: { id: created.id } });
+    return (row.schedule as { timezone: string }).timezone;
+  };
+  expect(await zoneOf({ timezone: 'Asia/Kolkata' })).toBe('Asia/Kolkata');
+  expect(await zoneOf({})).toBe('UTC');
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { settings: { timezone: 'Europe/Paris' } },
+  });
+  expect(await zoneOf({ timezone: 'Asia/Kolkata' })).toBe('Europe/Paris');
+});
+
+it('answers 404 for an ID that cannot exist', async () => {
+  const { user } = await createTenant('bad-id');
+  const call = await client(user.id);
+  for (const path of ['/campaigns/nope', '/emails/nope']) {
+    expect((await call('GET', path)).status).toBe(404);
+  }
+});
+
+it("lists a campaign email with the lead's own words, not the template", async () => {
+  const { user, sender } = await createTenant('preview');
+  const call = await client(user.id);
+  const { body: created } = await call('POST', '/campaigns', { name: 'Preview' });
+  const path = `/campaigns/${created.id}`;
+  const steps = [
+    { waitDays: 0, variants: [{ subject: 'Hi', body: '<p>Hello {{firstName|there}}</p>' }] },
+  ];
+  await call('PUT', `${path}/steps`, { steps });
+  await call('PATCH', path, { senderIds: [sender.id] });
+  await call('POST', `${path}/leads`, { rows: [{ email: 'p@one.example', firstName: 'Pia' }] });
+  expect((await call('POST', `${path}/launch`)).status).toBe(200);
+  const { body } = await call('GET', '/emails?status=SCHEDULED');
+  expect(body.items[0].preview).toBe('Hello Pia');
+});
+
+it('refuses a template without text', async () => {
+  const { user } = await createTenant('template');
+  const call = await client(user.id);
+  expect((await call('POST', '/templates', { name: 'A', body: '<p><br></p>' })).status).toBe(400);
+  expect((await call('POST', '/templates', { name: 'A', body: '<p>Hi</p>' })).status).toBe(201);
+});

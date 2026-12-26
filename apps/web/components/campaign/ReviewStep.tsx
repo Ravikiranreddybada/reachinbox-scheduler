@@ -1,6 +1,7 @@
 'use client';
 import { ArrowRight, CircleAlert, CircleCheck, Pencil, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { countOf } from '@/lib/format';
 import { plainText } from '@/lib/content';
 import { DAYS } from '@/lib/dates';
 import type { Options, Preflight, Schedule } from '@/lib/models';
@@ -103,7 +104,7 @@ export function ReviewStep({
     ),
   );
   const rows: Array<{ step: StepId; title: string; lines: string[] }> = [
-    { step: 'leads', title: 'Leads', lines: [`${leads.toLocaleString()} leads`] },
+    { step: 'leads', title: 'Leads', lines: [countOf(leads, 'lead')] },
     {
       step: 'sequences',
       title: 'Sequence',
@@ -124,7 +125,7 @@ export function ReviewStep({
       step: 'options',
       title: 'Sending',
       lines: [
-        `${senders} email accounts, up to ${options.dailyLimit.toLocaleString()} emails per day`,
+        `${countOf(senders, 'email account')}, up to ${options.dailyLimit.toLocaleString()} emails per day`,
         on.length ? `On: ${on.join(', ')}` : 'No extra protection is on',
       ],
     },

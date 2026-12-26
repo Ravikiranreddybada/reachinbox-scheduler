@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
+import { idParam } from '../http/pagination.js';
 import { prisma } from '../lib/infra.js';
 import { suppressRecipient } from '../services/suppressions.js';
 
 /** The user's suppression list: unsubscribes, bounces, and complaints. */
 const router = Router();
-const idParam = z.object({ id: z.string().cuid() });
 const createSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   reason: z.enum(['UNSUBSCRIBE', 'BOUNCE', 'COMPLAINT']).default('COMPLAINT'),

@@ -16,7 +16,8 @@ export const percent = (part: number, whole: number) =>
 
 /** Share of planned emails that are finished, in percent. */
 export function progressOf({ progress, status }: Campaign): number {
-  if (status === 'COMPLETED') return 100;
+  // Replies cancel later steps, so a completed campaign that sent something is fully done.
+  if (status === 'COMPLETED' && progress.SENT + progress.FAILED > 0) return 100;
   const total = Object.values(progress).reduce((sum, count) => sum + count, 0);
   return total ? Math.round(((progress.SENT + progress.FAILED) / total) * 100) : 0;
 }

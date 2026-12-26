@@ -134,7 +134,7 @@ export function RichTextEditor({
       className="editor-box"
       onMouseDown={(e) => e.target === e.currentTarget && area.current?.focus()}
     >
-      {empty && <span className="editor-placeholder">Type Your Reply...</span>}
+      {empty && <span className="editor-placeholder">Write your message...</span>}
       <div className="rte-toolbar" role="toolbar" aria-label="Formatting" ref={toolbar}>
         <Btn label="Undo" command="undo" icon={<Undo2 size={s} strokeWidth={1.5} />} />
         <Btn label="Redo" command="redo" icon={<Redo2 size={s} strokeWidth={1.5} />} />

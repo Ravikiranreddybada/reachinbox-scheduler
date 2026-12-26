@@ -7,6 +7,8 @@ import { logger } from '../lib/logger.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const TIMEOUT_MS = 60_000;
+const KEY_CHECK_TIMEOUT_MS = 15_000;
+const KEY_CHECK_TOKENS = 20;
 /** True when the server has its own key. A workspace can still bring a key without it. */
 export const serverAi = Boolean(env.GEMINI_API_KEY);
 
@@ -52,20 +54,38 @@ export async function aiFor(
 
 export const aiEnabledFor = async (userId: string) => Boolean(await aiFor(userId));
 
+/** The model name Google gives in its error, without any key. Null when the body is not JSON. */
+async function geminiError(response: Response): Promise<string | null> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: string };
+  } | null;
+  return body?.error?.message?.slice(0, 300) ?? null;
+}
+
 /**
- * Checks a key with the Models API before it is stored. Tests replace `verify`,
- * so no test calls Gemini.
+ * Checks a key with one very small real request before it is stored. Reading the
+ * model's page is not enough: Google still shows a retired model that it no
+ * longer runs. Tests replace `verify`, so no test calls Gemini.
  */
 export const keyCheck = {
-  async verify(apiKey: string): Promise<'ok' | 'rejected' | 'unavailable'> {
+  async verify(apiKey: string): Promise<'ok' | 'rejected' | 'no_model' | 'unavailable'> {
     try {
-      const response = await fetch(`${API}/models/${encodeURIComponent(env.GEMINI_MODEL)}`, {
-        headers: { 'x-goog-api-key': apiKey },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (response.ok) return 'ok';
-      if ([400, 401, 403, 404].includes(response.status)) return 'rejected';
-      logger.warn({ event: 'ai.key_check_failed', status: response.status });
+      const response = await generate(
+        apiKey,
+        {
+          contents: [{ role: 'user', parts: [{ text: 'Reply with OK.' }] }],
+          generationConfig: { maxOutputTokens: KEY_CHECK_TOKENS },
+        },
+        KEY_CHECK_TIMEOUT_MS,
+        0,
+      );
+      // 429: Google knows the key, and it is only over its rate limit now.
+      if (response.ok || response.status === 429) return 'ok';
+      const { status } = response;
+      const reason = await geminiError(response);
+      logger.warn({ event: 'ai.key_check_failed', status, model: env.GEMINI_MODEL, reason });
+      if (status === 404) return 'no_model';
+      if ([400, 401, 403].includes(status)) return 'rejected';
       return 'unavailable';
     } catch (error) {
       logger.warn({ event: 'ai.key_check_failed', err: error });
@@ -74,6 +94,8 @@ export const keyCheck = {
   },
 };
 
+export const NO_MODEL =
+  'Google no longer offers the AI model this server uses. The server owner must set a new GEMINI_MODEL.';
 const OFF = 'AI is off. Add a Gemini key in Settings › Integrations, or set GEMINI_API_KEY.';
 
 type GeminiReply = {
@@ -156,7 +178,15 @@ export async function askAi<T extends z.ZodType>(
         'AI_NOT_CONFIGURED',
       );
     }
-    if (!response.ok) throw new Error(`Gemini answered ${response.status}`);
+    if (response.status === 404) {
+      const reason = await geminiError(response);
+      logger.error({ event: 'ai.model_missing', model: env.GEMINI_MODEL, reason });
+      throw new HttpError(503, NO_MODEL, 'AI_MODEL_MISSING');
+    }
+    if (!response.ok) {
+      const reason = await geminiError(response);
+      throw new Error(`Gemini answered ${response.status}: ${reason ?? 'no reason given'}`);
+    }
     const reply = (await response.json()) as GeminiReply;
     const candidate = reply.candidates?.[0];
     const text = candidate?.content?.parts?.map((part) => part.text ?? '').join('');

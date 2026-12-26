@@ -107,7 +107,7 @@ async function seed() {
   const call = await signedIn(origin, userId);
   for (const [path, body] of [
     ['/lead-lists', { name: 'List A' }],
-    ['/templates', { name: 'Template A' }],
+    ['/templates', { name: 'Template A', body: '<p>Hi</p>' }],
     ['/signatures', { name: 'Signature A' }],
     ['/saved-searches', { name: 'Search A', filters: {} }],
     ['/websites', { domain: 'a-site.example' }],

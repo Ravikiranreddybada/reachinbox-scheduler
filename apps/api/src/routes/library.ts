@@ -4,7 +4,7 @@ import { scheduleSchema } from '../domain/campaignConfig.js';
 import { asyncHandler } from '../http/asyncHandler.js';
 import { HttpError } from '../http/errors.js';
 import { idParam } from '../http/pagination.js';
-import { sanitizeEmailHtml } from '../lib/html.js';
+import { htmlToText, sanitizeEmailHtml } from '../lib/html.js';
 import { prisma } from '../lib/infra.js';
 import { leadFilters } from '../services/leads.js';
 
@@ -80,7 +80,7 @@ export const templateRoutes = ownedItems(
     name,
     category: z.string().trim().max(60).default('Custom'),
     subject: z.string().trim().max(998).default(''),
-    body: html.default(''),
+    body: html.refine((value) => htmlToText(value).trim() !== '', 'Write the template text first.'),
   }),
 );
 export const signatureRoutes = Router();

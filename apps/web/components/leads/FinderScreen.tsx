@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { countOf } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { Campaign, Lead, List, Paged } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
@@ -436,7 +437,7 @@ export function FinderScreen() {
     },
   );
   const download = useAction((from: Filters = active) => exportLeads(from, 'leads'), {
-    success: (count) => `${count.toLocaleString()} leads exported.`,
+    success: (count) => `${countOf(count, 'lead')} exported.`,
   });
   const panelProps = {
     filters,
@@ -480,7 +481,7 @@ export function FinderScreen() {
               </div>
             )}
             {started && query.data && (
-              <span className="text-neutral-600">{query.data.total.toLocaleString()} leads</span>
+              <span className="text-neutral-600">{countOf(query.data.total, 'lead')}</span>
             )}
             <div className="ml-auto flex gap-2">
               <Button variant="panel" className="lg:hidden" onClick={() => setPanel(true)}>
@@ -603,7 +604,7 @@ export function FinderScreen() {
             <li key={item.id} className="flex items-center gap-3 py-3">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">
-                  {item.rows.toLocaleString()} leads · {new Date(item.createdAt).toLocaleString()}
+                  {countOf(item.rows, 'lead')} · {new Date(item.createdAt).toLocaleString()}
                   {item.actor && <span className="text-neutral-500"> · {item.actor.name}</span>}
                 </span>
                 <span className="mt-1 flex flex-wrap gap-1">

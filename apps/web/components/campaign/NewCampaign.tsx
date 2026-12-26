@@ -9,9 +9,14 @@ import { Button, Field, Input } from '../ui/primitives';
 export function NewCampaign({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState('');
-  const create = useAction(() => send<Campaign>('POST', '/campaigns', { name: name.trim() }), {
-    onSuccess: ({ id }) => router.push(`/campaign/${id}`),
-  });
+  const create = useAction(
+    () =>
+      send<Campaign>('POST', '/campaigns', {
+        name: name.trim(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    { onSuccess: ({ id }) => router.push(`/campaign/${id}`) },
+  );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (name.trim()) create.mutate();

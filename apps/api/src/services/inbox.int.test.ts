@@ -99,6 +99,31 @@ afterAll(async () => {
 });
 
 describe('reply import', () => {
+  it('blocks a person who asks to be removed, and cancels what waits', async () => {
+    const { sender, user, campaign, sent } = await contacted();
+    expect(await ingestMessage(sender, await reply(sent, 'Please remove me from your list'))).toBe(
+      'reply',
+    );
+    expect(
+      await prisma.suppression.findUnique({
+        where: { userId_email: { userId: user.id, email: sent.recipient } },
+      }),
+    ).toMatchObject({ reason: 'UNSUBSCRIBE' });
+    expect((await leadOf(campaign.id)).status).toBe('UNSUBSCRIBED');
+    expect(await pendingOf(campaign.id)).toBe(0);
+  });
+
+  it('does not block a person who only says no, or who quotes our unsubscribe line', async () => {
+    for (const text of [
+      'Not interested, thanks',
+      'Sounds good!\r\n\r\nOn Mon, 1 Jan 2026, Ann <a@b.co> wrote:\r\n> Hi\r\n> Unsubscribe',
+    ]) {
+      const { sender, user, sent } = await contacted();
+      await ingestMessage(sender, await reply(sent, text));
+      expect(await prisma.suppression.count({ where: { userId: user.id } })).toBe(0);
+    }
+  });
+
   it('stops the sequence, tags the lead, and imports a message once', async () => {
     const { sender, campaign, sent } = await contacted();
     const message = await reply(sent, 'Sounds good, tell me more');

@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { countOf } from '@/lib/format';
 import { ago } from '@/lib/dates';
 import type { LeadList, List } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
@@ -48,7 +49,7 @@ export function ListsScreen() {
     onSuccess: () => setDeleting(null),
   });
   const download = useAction((list: LeadList) => exportLeads({ listId: list.id }, list.name), {
-    success: (count) => `${count.toLocaleString()} leads exported.`,
+    success: (count) => `${countOf(count, 'lead')} exported.`,
   });
   return (
     <Page
@@ -128,7 +129,7 @@ export function ListsScreen() {
                       </div>
                       <div className="flex items-center justify-between text-sm text-neutral-600">
                         <span className="flex items-center gap-1.5">
-                          <Users size={14} aria-hidden /> {list.leads.toLocaleString()} leads
+                          <Users size={14} aria-hidden /> {countOf(list.leads, 'lead')}
                         </span>
                         <span className="text-xs">Created {ago(list.createdAt)}</span>
                       </div>

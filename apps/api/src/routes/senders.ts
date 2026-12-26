@@ -2,10 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { effectiveDailyLimit } from '../domain/ramp.js';
 import { asyncHandler } from '../http/asyncHandler.js';
+import { explainLogin } from '../domain/loginFailure.js';
 import { HttpError } from '../http/errors.js';
+import { idParam } from '../http/pagination.js';
 import { assertStillAllowed } from '../lib/auth.js';
 import { encryptSecret } from '../lib/crypto.js';
 import { prisma } from '../lib/infra.js';
+import { logger } from '../lib/logger.js';
 import { withLeaderLock } from '../lib/leaderLock.js';
 import { env } from '../config/env.js';
 import { assertPublicHost, getText } from '../lib/safeHttp.js';
@@ -29,7 +32,6 @@ import { verifySmtpLogin } from '../services/transports.js';
  * login; a sender without one sends through the shared default account.
  */
 const router = Router();
-const idParam = z.object({ id: z.string().cuid() });
 /** A label for a group of mailboxes, such as "sales" or "warm". */
 const tag = z
   .string()
@@ -88,17 +90,28 @@ const publicFields = {
   createdAt: true,
 } as const;
 
+function loginError(kind: 'SMTP' | 'IMAP', host: string, error: unknown): HttpError {
+  const { message, code } = explainLogin(kind, host, error);
+  logger.warn({
+    event: 'mailbox.login_failed',
+    kind,
+    host,
+    reason: (error as { code?: unknown } | null)?.code ?? 'unknown',
+  });
+  return new HttpError(422, message, code);
+}
+
 /** Checks both logins first, so a wrong password shows at once and is never stored. */
 async function connectionData(input: Pick<z.infer<typeof accountSchema>, 'smtp' | 'imap'>) {
   const { smtp, imap } = input;
   if (smtp) {
-    await verifySmtpLogin(smtp.user, smtp.password, smtp).catch(() => {
-      throw new HttpError(422, 'The SMTP server rejected this login.', 'SMTP_LOGIN_REJECTED');
+    await verifySmtpLogin(smtp.user, smtp.password, smtp).catch((error) => {
+      throw loginError('SMTP', smtp.host, error);
     });
   }
   if (imap) {
-    await verifyImapLogin({ ...imap, pass: imap.password }).catch(() => {
-      throw new HttpError(422, 'The IMAP server rejected this login.', 'IMAP_LOGIN_REJECTED');
+    await verifyImapLogin({ ...imap, pass: imap.password }).catch((error) => {
+      throw loginError('IMAP', imap.host, error);
     });
   }
   return {

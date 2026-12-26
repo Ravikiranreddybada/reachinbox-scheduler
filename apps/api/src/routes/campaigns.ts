@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   addresses,
+  isTimeZone,
   optionsSchema,
   readOptions,
   readSchedule,
@@ -214,7 +215,13 @@ router.get(
 router.post(
   '/',
   asyncHandler(async (req, res) => {
-    const { name } = z.object({ name: nameSchema }).parse(req.body);
+    const { name, timezone } = z
+      .object({
+        name: nameSchema,
+        /** The browser's zone. Used until the workspace chooses its own. */
+        timezone: z.string().max(60).refine(isTimeZone, 'Unknown time zone').optional(),
+      })
+      .parse(req.body);
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! } });
     const defaults = campaignDefaults.parse(user.settings);
     const campaign = await prisma.campaign.create({
@@ -225,7 +232,9 @@ router.post(
         status: 'DRAFT',
         idempotencyKey: randomUUID(),
         payloadHash: 'sequence',
-        schedule: scheduleSchema.parse({ timezone: defaults.timezone }),
+        schedule: scheduleSchema.parse({
+          timezone: defaults.timezone === 'UTC' ? (timezone ?? 'UTC') : defaults.timezone,
+        }),
         options: optionsSchema.parse({
           cc: defaults.cc,
           bcc: defaults.bcc,

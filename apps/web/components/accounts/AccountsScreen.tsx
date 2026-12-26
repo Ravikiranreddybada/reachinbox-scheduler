@@ -12,7 +12,7 @@ import { ago } from '@/lib/dates';
 import { download } from '@/lib/leadCsv';
 import type { List, Sender } from '@/lib/models';
 import { send, useAction, useApi } from '@/lib/query';
-import { EMAIL_RE } from '@/lib/format';
+import { countOf, EMAIL_RE } from '@/lib/format';
 import { redirectError } from '@/lib/redirectErrors';
 import { Bar, Frame, Tile, Wire } from '../art';
 import { Page } from '../shell/Page';
@@ -127,7 +127,7 @@ function Connect({
     },
     {
       onSuccess: ({ added, failed }) => {
-        if (added) toast.success(`${added} accounts connected.`);
+        if (added) toast.success(`${countOf(added, 'account')} added.`);
         setResult(failed);
         if (!failed.length) onDone();
       },
@@ -459,7 +459,7 @@ export function AccountsScreen() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <SearchInput value={search} onChange={setSearch} placeholder="Search accounts" />
-                <span className="text-neutral-600">{items.length} accounts</span>
+                <span className="text-neutral-600">{countOf(items.length, 'account')}</span>
                 <Button className="ml-auto" onClick={() => setConnecting(true)}>
                   <Plus size={16} aria-hidden /> Add New
                 </Button>
