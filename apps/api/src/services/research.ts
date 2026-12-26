@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { pageFacts, plainSummary, websiteOf } from '../domain/pageFacts.js';
-import { HttpError } from '../http/errors.js';
 import { prisma } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { fetchPage } from '../lib/safeHttp.js';
 import { enqueueTasks } from '../queues/taskQueue.js';
-import { aiEnabledFor, askAi } from './ai.js';
+import { aiEnabledFor, askAi, isShortLimit } from './ai.js';
 
 const jobId = (leadId: string, at: Date) => `research:${leadId}:${at.getTime()}`;
 
@@ -94,7 +93,7 @@ export async function runResearch(leadId: string): Promise<void> {
       }
     } catch (error) {
       // A busy API is retried by the queue. Other AI errors keep the page's own summary.
-      if (error instanceof HttpError && error.status === 429) throw error;
+      if (isShortLimit(error)) throw error;
       logger.warn({ event: 'research.ai_failed', leadId, err: error });
     }
   }

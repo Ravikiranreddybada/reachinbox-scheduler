@@ -69,7 +69,16 @@ function Steps({ run }: { run: AgentRun }) {
 }
 
 /** One run: live progress while it works, then what it made and what needs a look. */
-export function RunCard({ run, open: startOpen }: { run: AgentRun; open?: boolean }) {
+export function RunCard({
+  run,
+  open: startOpen,
+  toReview = 0,
+}: {
+  run: AgentRun;
+  open?: boolean;
+  /** AI values in the workspace that wait for a person. */
+  toReview?: number;
+}) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? Boolean(startOpen);
   const stop = useAction(() => send('POST', `/ai-runs/${run.id}/stop`), { success: 'Stopped.' });
@@ -102,6 +111,11 @@ export function RunCard({ run, open: startOpen }: { run: AgentRun; open?: boolea
           <Button size="sm" busy={retry.isPending} onClick={() => retry.mutate()}>
             <RotateCcw size={13} aria-hidden /> Try Again
           </Button>
+        )}
+        {run.campaignId && toReview > 0 && run.log.some((line) => line.agent === 'personalise') && (
+          <Link href="/ai-columns" className={buttonClass({ variant: 'soft', size: 'sm' })}>
+            Approve First Lines
+          </Link>
         )}
         {run.campaignId && (
           <Link

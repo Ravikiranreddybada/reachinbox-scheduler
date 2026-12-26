@@ -194,7 +194,12 @@ export function AiScreen() {
                           What the agents made
                         </h2>
                         {earlier.map((run, index) => (
-                          <RunCard key={run.id} run={run} open={!working && index === 0} />
+                          <RunCard
+                            key={run.id}
+                            run={run}
+                            open={!working && index === 0}
+                            toReview={index === 0 ? state.valuesToReview : 0}
+                          />
                         ))}
                       </section>
                     )}

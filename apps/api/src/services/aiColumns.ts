@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { HttpError } from '../http/errors.js';
 import { prisma } from '../lib/infra.js';
 import { enqueueTasks } from '../queues/taskQueue.js';
-import { aiEnabledFor, askAi } from './ai.js';
+import { aiEnabledFor, askAi, isShortLimit } from './ai.js';
 import { requestResearch, runResearch } from './research.js';
 
 /** Column names are variables, so they follow the variable rules and do not hide a lead field. */
@@ -180,12 +180,20 @@ export async function runAiValue(valueId: string): Promise<void> {
         : { status: 'FAILED', value: '', error: 'The facts were not enough for an honest answer.' },
     });
   } catch (error) {
-    if (error instanceof HttpError && error.status === 429) throw error;
+    if (isShortLimit(error)) throw error;
     await prisma.leadAiValue.update({
       where: { id: row.id },
       data: { status: 'FAILED', error: error instanceof Error ? error.message : 'AI failed.' },
     });
   }
+}
+
+/** The queue gave up on one value: say so, and Fill can start it again. */
+export async function aiValueGaveUp(valueId: string, error: Error): Promise<void> {
+  await prisma.leadAiValue.updateMany({
+    where: { id: valueId, status: 'PENDING' },
+    data: { status: 'FAILED', error: error instanceof HttpError ? error.message : 'AI failed.' },
+  });
 }
 
 /**

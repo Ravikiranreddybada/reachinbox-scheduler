@@ -7,7 +7,7 @@ import { prisma } from '../../lib/infra.js';
 import { logger } from '../../lib/logger.js';
 import { enqueueTasks } from '../../queues/taskQueue.js';
 import { notify } from '../activity.js';
-import { aiEnabledFor } from '../ai.js';
+import { aiEnabledFor, isShortLimit } from '../ai.js';
 import { newSequenceData } from '../newCampaign.js';
 import { AGENTS, count } from './agents.js';
 import {
@@ -38,7 +38,8 @@ const BUSY = new HttpError(
   'The agents work on another campaign now. Wait until it is ready, or stop it.',
   'AGENT_BUSY',
 );
-const RETRY_LATER = new Set([429, 502]);
+const retryLater = (error: unknown): error is HttpError =>
+  isShortLimit(error) || (error instanceof HttpError && error.status === 502);
 const UNKNOWN = 'Something went wrong here. Try again.';
 const isTaken = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -197,7 +198,7 @@ export async function runAgents(runId: string): Promise<void> {
     } catch (error) {
       if (error instanceof HttpError && error.code === 'RUN_STOPPED') return;
       // Over the limit or a short failure at Google: the queue tries this agent again later.
-      if (error instanceof HttpError && RETRY_LATER.has(error.status)) {
+      if (retryLater(error)) {
         await prisma.agentRun.updateMany({
           where: { id: runId, status: 'RUNNING', node },
           data: { error: error.message.slice(0, 500) },

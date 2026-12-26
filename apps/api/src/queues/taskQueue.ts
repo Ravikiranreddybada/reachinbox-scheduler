@@ -26,6 +26,15 @@ export const taskQueue = new Queue<TaskJob, void, TaskJob['kind']>(TASK_QUEUE, {
 });
 
 /**
+ * A free Gemini key allows only a few requests per minute, so a long column
+ * waits its turn: about once a minute, for up to 40 minutes.
+ */
+const AI_VALUE_TRIES = {
+  attempts: 40,
+  backoff: { type: 'fixed', delay: 60_000, jitter: 0.5 },
+};
+
+/**
  * Each job ID names one request, so the same request is queued once. `first`
  * puts work a person waits for in front of long lists of small jobs.
  */
@@ -37,7 +46,12 @@ export async function enqueueTasks(
     jobs.map(({ id, data, delay, first }) => ({
       name: data.kind,
       data,
-      opts: { jobId: id, ...(delay ? { delay } : {}), ...(first ? { lifo: true } : {}) },
+      opts: {
+        ...(data.kind === 'aiValue' ? AI_VALUE_TRIES : {}),
+        jobId: id,
+        ...(delay ? { delay } : {}),
+        ...(first ? { lifo: true } : {}),
+      },
     })),
   );
 }

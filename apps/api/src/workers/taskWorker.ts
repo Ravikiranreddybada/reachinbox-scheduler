@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { prisma, redis } from '../lib/infra.js';
 import { logger } from '../lib/logger.js';
 import { enqueueTasks, TASK_QUEUE, type TaskJob } from '../queues/taskQueue.js';
-import { runAiValue } from '../services/aiColumns.js';
+import { aiValueGaveUp, runAiValue } from '../services/aiColumns.js';
 import { agentGaveUp, recoverRuns, runAgents } from '../services/campaignAgent/run.js';
 import { hubspotGaveUp, recoverHubspot, runHubspotSync } from '../services/hubspot.js';
 import { ensureSheetJobs, syncSheet } from '../services/leadSheets.js';
@@ -33,6 +33,7 @@ export function createTaskWorker() {
     logger.warn({ event: 'task.failed', kind: job?.data.kind, err: error });
     const last = job && job.attemptsMade >= (job.opts.attempts ?? 1);
     if (last && job.data.kind === 'hubspotSync') void hubspotGaveUp(job.data.syncId, error);
+    if (last && job.data.kind === 'aiValue') void aiValueGaveUp(job.data.valueId, error);
     if (last && job.data.kind === 'agentRun') void agentGaveUp(job.data.runId, error);
   });
   return worker;

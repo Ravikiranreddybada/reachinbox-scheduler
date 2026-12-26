@@ -4,7 +4,7 @@ Status: accepted, 26 Dec 2026
 
 ## Context
 
-The campaign agents are a small graph: research, plan, choose leads, write, review (with a way back to write), personalise, build. LangGraph is made for such graphs. We measured it: importing it added about 138 MB of memory and 68 MB of packages. The server has 1 GB of memory and is already full. It would also need its own store for saved state.
+The campaign agents are a small graph: research, plan, choose leads, write, review (with a way back to write), personalise, build. LangGraph is made for such graphs. We measured it on a Mac: importing it added about 138 MB of memory and 68 MB of packages. The server has 1 GB of memory and is already full. It would also need its own store for saved state.
 
 ## Decision
 

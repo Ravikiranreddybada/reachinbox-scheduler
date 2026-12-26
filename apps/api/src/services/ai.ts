@@ -78,6 +78,10 @@ async function geminiProblem(response: Response): Promise<GeminiProblem> {
   };
 }
 
+/** The limit per minute at Google, which ends soon. The daily one is not worth a wait. */
+export const isShortLimit = (error: unknown): boolean =>
+  error instanceof HttpError && error.status === 429 && error.code !== 'AI_DAILY_LIMIT';
+
 /** `limited`: Google knows the key, but its quota is used up now. */
 export type KeyCheck = 'ok' | 'limited' | 'rejected' | 'no_model' | 'unavailable';
 
@@ -192,7 +196,9 @@ export async function askAi<T extends z.ZodType>(
     );
     const problem = response.ok ? null : await geminiProblem(response);
     if (response.status === 429) {
-      throw new HttpError(429, problem?.daily ? DAILY_LIMIT : BUSY, 'AI_LIMIT');
+      throw problem?.daily
+        ? new HttpError(429, DAILY_LIMIT, 'AI_DAILY_LIMIT')
+        : new HttpError(429, BUSY, 'AI_LIMIT');
     }
     if (problem?.badKey) {
       logger.warn({

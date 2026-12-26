@@ -59,7 +59,7 @@ describe('a wrong key and a wrong request are different problems', () => {
     [
       429,
       { error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDay' }] }] } },
-      'AI_LIMIT',
+      'AI_DAILY_LIMIT',
       /daily limit/,
     ],
   ])('HTTP %i becomes %s', async (status, body, code, message) => {

@@ -42,6 +42,24 @@ export interface Preflight {
   } | null;
 }
 
+/** AI columns the emails use, with how many of these leads still wait for a review. */
+async function unreviewedValues(userId: string, texts: string[], leadIds: string[]) {
+  const columns = await prisma.aiColumn.findMany({ where: { userId } });
+  const used = columns.filter(({ name }) => {
+    const variable = new RegExp(`\\{\\{\\s*${name}\\s*(\\||\\}\\})`);
+    return texts.some((text) => variable.test(text));
+  });
+  const counts = await Promise.all(
+    used.map(async ({ id, name }) => ({
+      name,
+      leads: await prisma.leadAiValue.count({
+        where: { columnId: id, leadId: { in: leadIds }, status: { in: ['DRAFT', 'PENDING'] } },
+      }),
+    })),
+  );
+  return counts.filter((row) => row.leads > 0);
+}
+
 /**
  * What launch will do, without doing it: the same lead checks
  * (`checkLeads`), the same launch rules (`launchProblems`) and the same
@@ -105,6 +123,17 @@ export async function preflight(campaignId: string, now = new Date()): Promise<P
   if (placeholders.length) {
     warnings.push(
       `Your emails still have text in square brackets: ${placeholders.slice(0, 5).join(', ')}. Leads would see it as it is.`,
+    );
+  }
+
+  const unreviewed = await unreviewedValues(
+    campaign.userId,
+    campaign.steps.flatMap((step) => step.variants.map((item) => `${item.subject}\n${item.body}`)),
+    eligible.map((row) => row.leadId),
+  );
+  for (const { name, leads } of unreviewed) {
+    warnings.push(
+      `${leads === 1 ? '1 lead has' : `${leads} leads have`} a {{${name}}} from AI that you did not approve. Approve it in AI Columns, or the email goes out without it.`,
     );
   }
 

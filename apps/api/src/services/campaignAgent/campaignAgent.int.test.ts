@@ -8,6 +8,7 @@ import { emailQueue, searchSyncQueue } from '../../queues/emailQueue.js';
 import { taskQueue } from '../../queues/taskQueue.js';
 import { recoverTasks, runTask } from '../../workers/taskWorker.js';
 import { webhookQueue } from '../activity.js';
+import { aiValueGaveUp } from '../aiColumns.js';
 import { agentGaveUp } from './run.js';
 
 const ai = vi.hoisted(() => ({ askAi: vi.fn(), enabled: { value: true } }));
@@ -149,6 +150,9 @@ describe('campaign agents', () => {
     // First lines wait for a person, and no email exists yet.
     expect(await prisma.leadAiValue.count({ where: { column: { userId: user.id } } })).toBe(1);
     expect(await prisma.email.count({ where: { userId: user.id } })).toBe(0);
+    // The person hears about them before launch.
+    const check = await call('POST', `/campaigns/${run.campaignId}/preflight`);
+    expect(JSON.stringify(check.body.warnings)).toContain('1 lead has a {{first_line}} from AI');
     // Both pages of the site were read.
     expect(ai.askAi.mock.calls[0]![1].data).toContain('10 dollars a month');
   });
@@ -196,6 +200,15 @@ describe('campaign agents', () => {
     expect(await row(id)).toMatchObject({ status: 'DONE', error: '' });
     // Only the writer and the reviewer ran in the second try.
     expect(ai.askAi).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait for a daily limit', async () => {
+    now.write = () => {
+      throw new HttpError(429, 'The daily limit is used up.', 'AI_DAILY_LIMIT');
+    };
+    const { id } = await start();
+    await work(id);
+    expect(await row(id)).toMatchObject({ status: 'FAILED', error: 'The daily limit is used up.' });
   });
 
   it('can be tried again after it gave up', async () => {
@@ -274,6 +287,23 @@ describe('small AI features', () => {
     expect(
       await prisma.leadAiValue.findFirstOrThrow({ where: { leadId: done!.id } }),
     ).toMatchObject({ status: 'APPROVED', value: 'Keep me' });
+  });
+
+  it('wait at a limit per minute, and say so when the queue gives up', async () => {
+    const { user, call } = await start();
+    const column = (await call('POST', '/ai-columns', { name: 'hook', prompt: 'Write one hook.' }))
+      .body;
+    const lead = await prisma.lead.findFirstOrThrow({ where: { userId: user.id } });
+    const value = await prisma.leadAiValue.create({
+      data: { columnId: column.id, leadId: lead.id },
+    });
+    const busy = new HttpError(429, 'Google is busy.', 'AI_LIMIT');
+    ai.askAi.mockRejectedValue(busy);
+    const read = () => prisma.leadAiValue.findUniqueOrThrow({ where: { id: value.id } });
+    await expect(runTask({ kind: 'aiValue', valueId: value.id })).rejects.toThrow('busy');
+    expect((await read()).status).toBe('PENDING');
+    await aiValueGaveUp(value.id, busy);
+    expect(await read()).toMatchObject({ status: 'FAILED', error: 'Google is busy.' });
   });
 
   it('turn prepared answers on for new and current campaigns', async () => {
